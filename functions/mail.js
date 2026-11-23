@@ -43,7 +43,7 @@ function summary(list) {
 
 // Times like "18:00 - 20:00" must stay left-to-right inside Hebrew text.
 const ltr = (s) => `<span dir="ltr" style="unicode-bidi:isolate">${esc(s)}</span>`;
-const sportEmoji = (b) => (b.sport === "tennis" || b.sport === "padel" ? "🎾" : "⚽");
+const sportEmoji = (b) => (/^(tennis|padel)$/i.test(String(b.sport || "")) ? "🎾" : "⚽");
 
 const esc = (s) => String(s == null ? "" : s)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -103,7 +103,15 @@ function shell(inner) {
 }
 
 /** Daily report for one court admin. */
-function reportEmail({courtNames, yesterday, today, yList, tList}) {
+function reportEmail({courtNames, yesterday, today, yList, tList, fixedToday = []}) {
+  const fixedHtml = fixedToday.length ? `
+    <h3 style="margin:20px 0 8px">שעות קבועות היום</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:14px">${[...fixedToday]
+      .sort((a, b) => fixedTime(a).localeCompare(fixedTime(b))).map((f) => `
+      <tr>
+        <td style="padding:6px 8px;border-bottom:1px solid #eee;white-space:nowrap"><b>${ltr(fixedTime(f))}</b></td>
+        <td style="padding:6px 8px;border-bottom:1px solid #eee">${esc(f.reason || "")}<br><span style="color:#888;font-size:12px">${esc(f.stadiumName || "")} · ${f.kind === "school" ? "בית ספר" : f.kind === "other" ? "אחר" : "קבוצה"}</span></td>
+      </tr>`).join("")}</table>` : "";
   const y = summary(yList);
   const t = summary(tList);
   const stat = (label, value) => `<td style="padding:10px;background:#f4f5f7;border-radius:8px;text-align:center"><div style="font-size:20px;font-weight:900">${value}</div><div style="color:#666;font-size:12px">${label}</div></td>`;
@@ -117,6 +125,7 @@ function reportEmail({courtNames, yesterday, today, yList, tList}) {
     ${bookingRowsHtml(yList)}
     <h3 style="margin:20px 0 8px">היום · יום ${today.dayName} ${today.key} (${t.count} הזמנות)</h3>
     ${bookingRowsHtml(tList)}
+    ${fixedHtml}
     <p style="margin-top:18px">הקובץ המלא מצורף כ-Excel.</p>
     <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">לניהול המגרש</a></p>
     <p style="color:#999;font-size:11px;margin-top:16px">לא רוצה לקבל את הדוח? כתוב לנו ונפסיק לשלוח.</p>`);
@@ -124,22 +133,68 @@ function reportEmail({courtNames, yesterday, today, yList, tList}) {
   return {subject, html};
 }
 
-/** Reminder the evening before a game. */
-function reminderEmail({name, booking, day, court}) {
+/**
+ * Reminder before a game. [when] is "tomorrow" (sent at 20:00 the evening
+ * before) or "today" (a booking made the same day, a few hours before).
+ * A weekly fixed slot is passed as a booking-like object with fixed: true.
+ */
+function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
   const address = court && court.address ? esc(court.address) : "";
   const maps = court && court.mapsLink ? `<a href="${esc(court.mapsLink)}" style="color:#1a73e8">ניווט למגרש</a>` : "";
+  const fixed = booking.fixed === true;
+  const word = when === "today" ? "היום" : "מחר";
+  const headline = fixed ? `${word} יש לך את השעה הקבועה שלך` : `${word} יש לך משחק`;
+  const notComing = fixed
+    ? "לא מגיעים הפעם? ב\"ההזמנות שלי\" לוחצים \"לא מגיעים? לפנות תאריך\", כדי שאחרים יוכלו לתפוס את השעה."
+    : "לא מגיעים? בטלו או צאו מהמשחק באפליקציה, כדי שאחרים יוכלו לתפוס את השעה.";
+  const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
   const html = shell(`
-    <h2 style="margin:0 0 8px">${name ? `היי ${esc(name)}, ` : ""}מחר יש לך משחק ${sportEmoji(booking)}</h2>
+    <h2 style="margin:0 0 8px">${name ? `היי ${esc(name)}, ` : ""}${headline} ${sportEmoji(booking)}</h2>
     <table style="font-size:15px;border-spacing:0 6px">
-      <tr><td style="color:#666;padding-left:12px">מתי</td><td><b>יום ${day.dayName} ${day.key} · ${ltr(booking.time)}</b></td></tr>
-      <tr><td style="color:#666;padding-left:12px">איפה</td><td><b>${esc(booking.stadiumName)}</b>${address ? `<br>${address}` : ""}</td></tr>
-      <tr><td style="color:#666;padding-left:12px">קוד הזמנה</td><td><b>#${esc(booking.bookingCode)}</b></td></tr>
-      <tr><td style="color:#666;padding-left:12px">שחקנים</td><td>${(booking.players || []).length}</td></tr>
+      ${row("מתי", `<b>יום ${day.dayName} ${day.key} · ${ltr(booking.time)}</b>`)}
+      ${row("איפה", `<b>${esc(booking.stadiumName)}</b>${address ? `<br>${address}` : ""}`)}
+      ${booking.bookingCode ? row("קוד הזמנה", `<b>#${esc(booking.bookingCode)}</b>`) : ""}
+      ${(booking.players || []).length ? row("שחקנים", (booking.players || []).length) : ""}
+      ${fixed ? row("סוג", "שעה קבועה כל שבוע") : ""}
     </table>
     ${maps ? `<p>${maps}</p>` : ""}
-    <p style="color:#666">לא מגיעים? בטלו או צאו מהמשחק באפליקציה, כדי שאחרים יוכלו לתפוס את השעה.</p>
+    <p style="color:#666">${notComing}</p>
     <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמנות שלי</a></p>`);
-  return {subject: `תזכורת: מחר ${booking.time} · ${booking.stadiumName}`, html};
+  return {subject: `תזכורת: ${word} ${booking.time} · ${booking.stadiumName}`, html};
 }
 
-module.exports = {israelDay, bookingAmount, summary, reportWorkbook, reportEmail, reminderEmail, APP_URL};
+/** "yyyy-MM-dd" of a day from israelDay(). */
+const isoDate = (day) => day.date.toISOString().slice(0, 10);
+
+/**
+ * Whether a weekly fixed slot (recurring_blocks doc) takes place on [day]:
+ * right weekday, still active, not past its "until" date, and not freed
+ * for that date. Same rules as the app's fixed-slot helpers.
+ */
+function fixedOn(block, day) {
+  if (block.active === false) return false;
+  const days = Array.isArray(block.days) && block.days.length ? block.days : [block.dayOfWeek];
+  if (!days.map(Number).includes(day.date.getUTCDay())) return false;
+  if (block.until && isoDate(day) > block.until) return false;
+  if ((block.skipDates || []).includes(day.key)) return false;
+  return true;
+}
+
+/** Time label of a fixed slot ("16:00 - 20:00"). */
+const fixedTime = (block) => (block.startTime && block.endTime ? `${block.startTime} - ${block.endTime}` : block.time || "");
+
+/** Minutes from now (Israel) until a booking's start time today. */
+function minutesUntil(time, now = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jerusalem", hour: "numeric", minute: "numeric", hourCycle: "h23",
+  }).formatToParts(now);
+  const nowMin = Number(parts.find((p) => p.type === "hour").value) * 60 + Number(parts.find((p) => p.type === "minute").value);
+  const [h, m] = String(time || "").split("-")[0].trim().split(":").map(Number);
+  if (!Number.isFinite(h)) return null;
+  return h * 60 + (m || 0) - nowMin;
+}
+
+module.exports = {
+  israelDay, bookingAmount, summary, reportWorkbook, reportEmail, reminderEmail,
+  fixedOn, fixedTime, minutesUntil, APP_URL,
+};
