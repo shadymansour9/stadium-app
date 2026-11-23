@@ -28,7 +28,7 @@ const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const {
   israelDay, dayOfKey, isUpcoming, reportWorkbook, reportEmail, reminderEmail, cancelEmail,
-  waitlistEmail, noShowEmail, timesOverlap, fixedOn, fixedTime, minutesUntil,
+  waitlistEmail, noShowEmail, confirmEmail, timesOverlap, fixedOn, fixedTime, minutesUntil,
 } = require("./mail");
 
 const NO_SHOW_LIMIT = 3; // same as kNoShowLimit in the app and the rules
@@ -304,22 +304,30 @@ exports.onBookingCancelled = onDocumentDeleted(
   {document: "bookings/{bookingId}", secrets: [GMAIL_APP_PASSWORD]},
   async (event) => {
     const b = event.data && event.data.data();
-    if (!b || b.isDemo === true || !isUpcoming(b.date, b.time)) return;
+    if (!b || b.isDemo === true || !isUpcoming(b.date, b.time)) {
+      logger.info("cancel: nothing to send", {date: b && b.date, time: b && b.time, demo: b && b.isDemo});
+      return;
+    }
     const day = dayOfKey(b.date);
     const transport = mailer();
     const users = await usersByUid(uidsOf(b));
+    let sent = 0;
     for (const uid of uidsOf(b)) {
       const u = users[uid];
       if (!u || !u.email) continue;
       const {subject, html} = cancelEmail({to: "player", name: firstName(u), booking: b, day});
       await sendMail(transport, {to: u.email, subject, html})
+        .then(() => sent++)
         .catch((e) => logger.error("cancel mail failed", {uid, error: String(e)}));
     }
-    for (const email of await courtAdminEmails(b.stadiumId)) {
+    const adminEmails = await courtAdminEmails(b.stadiumId);
+    for (const email of adminEmails) {
       const {subject, html} = cancelEmail({to: "admin", booking: b, day});
       await sendMail(transport, {to: email, subject, html})
+        .then(() => sent++)
         .catch((e) => logger.error("cancel admin mail failed", {email, error: String(e)}));
     }
+    logger.info("cancel mails", {booking: event.params.bookingId, players: uidsOf(b).length, admins: adminEmails.length, sent});
     await push(uidsOf(b), {
       title: `❌ המשחק בוטל · ${day.key} ${b.time}`,
       body: `${b.stadiumName}. רוצים לשחק? אפשר להזמין שעה אחרת.`,
@@ -437,6 +445,9 @@ exports.migrateCourtPhotos = onSchedule(
     const db = admin.firestore();
     const isUrl = (s) => typeof s === "string" && s.startsWith("http");
     let moved = 0;
+    await admin.storage().bucket(PHOTO_BUCKET).setCorsConfiguration([{
+      origin: ["*"], method: ["GET", "HEAD"], responseHeader: ["Content-Type", "Cache-Control"], maxAgeSeconds: 3600,
+    }]);
     const snap = await db.collection("court_photos").get();
     for (const d of snap.docs) {
       const data = d.data();
@@ -475,10 +486,21 @@ exports.migrateCourtPhotos = onSchedule(
 
 // A player booked: push to the court's admin (bookings they add by hand
 // themselves are skipped).
-exports.onBookingCreated = onDocumentCreated("bookings/{bookingId}", async (event) => {
+exports.onBookingCreated = onDocumentCreated(
+  {document: "bookings/{bookingId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
   const b = event.data && event.data.data();
   if (!b || b.isDemo === true || !b.userId || b.userId === "manual" || b.isManual === true) return;
   const day = dayOfKey(b.date);
+  // "Your booking is set" to the person who booked.
+  const users = await usersByUid([b.userId]);
+  const u = users[b.userId];
+  if (u && u.email && day) {
+    const court = (await courtsById([b.stadiumId]))[b.stadiumId];
+    const {subject, html} = confirmEmail({name: firstName(u), booking: b, day, court});
+    await sendMail(mailer(), {to: u.email, subject, html})
+      .then(() => logger.info("booking confirmation sent", {booking: event.params.bookingId}))
+      .catch((e) => logger.error("confirmation mail failed", {error: String(e)}));
+  }
   await pushCourtAdmins(b.stadiumId, {
     title: `📅 הזמנה חדשה · ${day ? `יום ${day.dayName} ` : ""}${b.date} ${b.time}`,
     body: `${b.userName || ""}${b.phone ? " · " + b.phone : ""} · ${b.stadiumName}`,

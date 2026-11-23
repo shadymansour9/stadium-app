@@ -187,6 +187,25 @@ function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
   return {subject: `תזכורת: ${word} ${booking.time} · ${booking.stadiumName}`, html};
 }
 
+/** Right after booking: the booking is set. */
+function confirmEmail({name, booking, day, court}) {
+  const address = court && court.address ? esc(court.address) : "";
+  const maps = court && court.mapsLink ? `<a href="${esc(court.mapsLink)}" style="color:#1a73e8">ניווט למגרש</a>` : "";
+  const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
+  const html = shell(`
+    <h2 style="margin:0 0 8px">${name ? `${esc(name)}, ` : ""}ההזמנה נקבעה ✅</h2>
+    <table style="font-size:15px;border-spacing:0 6px">
+      ${row("מתי", `<b>יום ${day.dayName} ${day.key} · ${ltr(booking.time)}</b>`)}
+      ${row("איפה", `<b>${esc(booking.stadiumName)}</b>${address ? `<br>${address}` : ""}`)}
+      ${booking.bookingCode ? row("קוד הזמנה", `<b>#${esc(booking.bookingCode)}</b>`) : ""}
+      ${booking.price ? row("מחיר", esc(booking.price)) : ""}
+    </table>
+    ${maps ? `<p>${maps}</p>` : ""}
+    <p style="color:#666">נשלח לך תזכורת לפני המשחק. שלחו לחברים את הקישור מהאפליקציה כדי שיצטרפו. לא מגיעים? בטלו באפליקציה.</p>
+    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמנות שלי</a></p>`);
+  return {subject: `ההזמנה נקבעה: יום ${day.dayName} ${day.key} ${booking.time} · ${booking.stadiumName}`, html};
+}
+
 /** "yyyy-MM-dd" of a day from israelDay(). */
 const isoDate = (day) => day.date.toISOString().slice(0, 10);
 
@@ -307,5 +326,5 @@ function noShowEmail({name, booking, day, count, limit}) {
 
 module.exports = {
   israelDay, dayOfKey, isUpcoming, bookingAmount, summary, reportWorkbook, reportEmail, reminderEmail,
-  cancelEmail, waitlistEmail, noShowEmail, timesOverlap, fixedOn, fixedTime, minutesUntil, APP_URL,
+  cancelEmail, waitlistEmail, noShowEmail, confirmEmail, timesOverlap, fixedOn, fixedTime, minutesUntil, APP_URL,
 };
