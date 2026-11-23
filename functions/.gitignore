@@ -1,2 +1,4 @@
 node_modules/
 *.local
+# Mail sender / test address (set per project, see index.js)
+.env*
