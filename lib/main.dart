@@ -2892,7 +2892,7 @@ class NoShowButton extends StatelessWidget {
 // ---- push notifications ----
 /// Web push certificate: Firebase console > Project settings > Cloud
 /// Messaging > Web Push certificates (the public key). Empty = no web push yet.
-const String kWebPushVapidKey = '';
+const String kWebPushVapidKey = 'BBvT2yzMYzfeIGZ_S8w-cHaSkLMaSmb9Z7qEcQN6kJqe50_EzVvV8ZZPy6DXfS_m6WSG0yNi7HEpZkPAvI__6pI';
 const String _kPushTokenPref = 'pushToken';
 final appMessengerKey = GlobalKey<ScaffoldMessengerState>();
 
