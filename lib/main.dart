@@ -3089,6 +3089,19 @@ class _PushPromptBannerState extends State<PushPromptBanner> {
   }
 }
 
+/// Last data a tab loaded, per signed-in user. Opening the tab again shows
+/// it at once while fresh data loads (the web has no local Firestore cache,
+/// so without this every visit showed a spinner first).
+class TabMemory<T> {
+  String? _uid;
+  T? _value;
+  T? get value => _uid == FirebaseAuth.instance.currentUser?.uid ? _value : null;
+  void save(T v) {
+    _uid = FirebaseAuth.instance.currentUser?.uid;
+    _value = v;
+  }
+}
+
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -10944,6 +10957,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   late Future<List<dynamic>> _future;
+  static final _memory = TabMemory<List<dynamic>>();
 
   @override
   void initState() {
@@ -10973,11 +10987,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: FutureBuilder<List<dynamic>>(
         future: _future,
         builder: (ctx, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
+          if (snap.hasData) _memory.save(snap.data!);
+          final waiting = snap.connectionState == ConnectionState.waiting;
+          final results = snap.hasData ? snap.data : (waiting ? _memory.value : null);
+          if (waiting && results == null) {
             return Center(child: CircularProgressIndicator(color: accentGreen));
           }
-          final userDoc = snap.data?[0] as DocumentSnapshot<Map<String, dynamic>>?;
-          final bookingsSnap = snap.data?[1] as QuerySnapshot<Map<String, dynamic>>?;
+          final userDoc = results?[0] as DocumentSnapshot<Map<String, dynamic>>?;
+          final bookingsSnap = results?[1] as QuerySnapshot<Map<String, dynamic>>?;
           final data = userDoc?.data() ?? <String, dynamic>{};
           final total = bookingsSnap?.docs.length ?? 0;
 
@@ -11415,6 +11432,7 @@ class MyBookingsScreen extends StatefulWidget {
   @override State<MyBookingsScreen> createState() => _MyBookingsScreenState();
 }
 class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerProviderStateMixin {
+  static final _memory = TabMemory<List<QuerySnapshot>>();
   late TabController _tab;
   late Future<List<QuerySnapshot>> _future;
 
@@ -11499,8 +11517,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
         child: FutureBuilder(
           future: _future,
           builder: (ctx, AsyncSnapshot<List<QuerySnapshot>> snap) {
-          if (snap.connectionState == ConnectionState.waiting) return Center(child: CircularProgressIndicator(color: accentGreen));
-          if (!snap.hasData) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (snap.hasData) _memory.save(snap.data!);
+          final waiting = snap.connectionState == ConnectionState.waiting;
+          final results = snap.hasData ? snap.data : (waiting ? _memory.value : null);
+          if (waiting && results == null) return Center(child: CircularProgressIndicator(color: accentGreen));
+          if (results == null) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.wifi_off_rounded, color: mutedIcon, size: 56),
             const SizedBox(height: 12),
             Text(tr('לא הצלחנו לטעון את ההזמנות', "Couldn't load your bookings"), style: TextStyle(color: textSecondary, fontSize: 15)),
@@ -11513,7 +11534,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
             ),
           ]));
           final Map<String, QueryDocumentSnapshot> map = {};
-          for (final q in snap.data!) { for (final d in q.docs) map[d.id] = d; }
+          for (final q in results) { for (final d in q.docs) map[d.id] = d; }
           final docs = map.values.toList();
           final now = DateTime.now();
           final upcoming = <QueryDocumentSnapshot>[];

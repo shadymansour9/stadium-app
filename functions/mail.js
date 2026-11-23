@@ -69,6 +69,19 @@ function summary(list) {
 const ltr = (s) => `<span dir="ltr" style="unicode-bidi:isolate">${esc(s)}</span>`;
 const sportEmoji = (b) => (/^(tennis|padel)$/i.test(String(b.sport || "")) ? "🎾" : "⚽");
 
+/** {address, mapsUrl} of a court for emails. */
+function courtPlace(court, stadiumName) {
+  const c = court || {};
+  const address = String(c.address || c.location || "").trim();
+  const query = [stadiumName || c.name || "", c.address || c.location || ""].filter(Boolean).join(" ");
+  const mapsUrl = c.mapsLink || (query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : "");
+  return {address, mapsUrl};
+}
+
+const navButton = (url) => (url
+  ? `<p style="margin:14px 0"><a href="${esc(url)}" style="display:inline-block;border:1px solid #1a73e8;color:#1a73e8;padding:8px 16px;border-radius:10px;text-decoration:none;font-weight:700">📍 ניווט למגרש</a></p>`
+  : "");
+
 const esc = (s) => String(s == null ? "" : s)
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -120,7 +133,12 @@ function bookingRowsHtml(list) {
 function shell(inner) {
   return `<!doctype html><html dir="rtl" lang="he"><body style="margin:0;background:#f4f5f7;font-family:Arial,Helvetica,sans-serif;color:#1a1d21">
   <div style="max-width:560px;margin:0 auto;padding:20px">
-    <div style="background:#1a1d21;color:#d4e57a;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:900;font-size:18px">STADIUM IL</div>
+    <div style="background:#1a1d21;padding:12px 18px;border-radius:12px 12px 0 0">
+      <table style="border-collapse:collapse"><tr>
+        <td style="padding:0"><img src="${APP_URL}/icons/Icon-192.png" width="36" height="36" alt="" style="display:block;border-radius:9px"></td>
+        <td style="padding:0 10px;color:#d4e57a;font-weight:900;font-size:18px;font-family:Arial,Helvetica,sans-serif">STADIUM IL</td>
+      </tr></table>
+    </div>
     <div style="background:#fff;padding:18px;border-radius:0 0 12px 12px;direction:rtl;text-align:right">${inner}</div>
     <p style="color:#999;font-size:11px;text-align:center;margin-top:12px">נשלח אוטומטית מ-Stadium IL · <a href="${APP_URL}" style="color:#999">${APP_URL.replace("https://", "")}</a></p>
   </div></body></html>`;
@@ -163,8 +181,9 @@ function reportEmail({courtNames, yesterday, today, yList, tList, fixedToday = [
  * A weekly fixed slot is passed as a booking-like object with fixed: true.
  */
 function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
-  const address = court && court.address ? esc(court.address) : "";
-  const maps = court && court.mapsLink ? `<a href="${esc(court.mapsLink)}" style="color:#1a73e8">ניווט למגרש</a>` : "";
+  const place = courtPlace(court, booking.stadiumName);
+  const address = esc(place.address);
+  const maps = navButton(place.mapsUrl);
   const fixed = booking.fixed === true;
   const word = when === "today" ? "היום" : "מחר";
   const headline = fixed ? `${word} יש לך את השעה הקבועה שלך` : `${word} יש לך משחק`;
@@ -181,7 +200,7 @@ function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
       ${(booking.players || []).length ? row("שחקנים", (booking.players || []).length) : ""}
       ${fixed ? row("סוג", "שעה קבועה כל שבוע") : ""}
     </table>
-    ${maps ? `<p>${maps}</p>` : ""}
+    ${maps}
     <p style="color:#666">${notComing}</p>
     <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמנות שלי</a></p>`);
   return {subject: `תזכורת: ${word} ${booking.time} · ${booking.stadiumName}`, html};
@@ -189,8 +208,9 @@ function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
 
 /** Right after booking: the booking is set. */
 function confirmEmail({name, booking, day, court}) {
-  const address = court && court.address ? esc(court.address) : "";
-  const maps = court && court.mapsLink ? `<a href="${esc(court.mapsLink)}" style="color:#1a73e8">ניווט למגרש</a>` : "";
+  const place = courtPlace(court, booking.stadiumName);
+  const address = esc(place.address);
+  const maps = navButton(place.mapsUrl);
   const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
   const html = shell(`
     <h2 style="margin:0 0 8px">${name ? `${esc(name)}, ` : ""}ההזמנה נקבעה ✅</h2>
@@ -198,9 +218,9 @@ function confirmEmail({name, booking, day, court}) {
       ${row("מתי", `<b>יום ${day.dayName} ${day.key} · ${ltr(booking.time)}</b>`)}
       ${row("איפה", `<b>${esc(booking.stadiumName)}</b>${address ? `<br>${address}` : ""}`)}
       ${booking.bookingCode ? row("קוד הזמנה", `<b>#${esc(booking.bookingCode)}</b>`) : ""}
-      ${booking.price ? row("מחיר", esc(booking.price)) : ""}
+      ${booking.price ? row("מחיר", ltr(booking.price)) : ""}
     </table>
-    ${maps ? `<p>${maps}</p>` : ""}
+    ${maps}
     <p style="color:#666">נשלח לך תזכורת לפני המשחק. שלחו לחברים את הקישור מהאפליקציה כדי שיצטרפו. לא מגיעים? בטלו באפליקציה.</p>
     <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמנות שלי</a></p>`);
   return {subject: `ההזמנה נקבעה: יום ${day.dayName} ${day.key} ${booking.time} · ${booking.stadiumName}`, html};
