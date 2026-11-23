@@ -45,8 +45,11 @@ service cloud.firestore {
     // 1) USERS - each user reads/writes only their own profile.
     match /users/{uid} {
       allow read:   if isSignedIn() && request.auth.uid == uid;
-      allow create: if isMember() && request.auth.uid == uid;
-      allow update: if isMember() && request.auth.uid == uid;
+      // noShows is counted by the server (court admins mark "didn't show up").
+      allow create: if isMember() && request.auth.uid == uid
+        && !('noShows' in request.resource.data);
+      allow update: if isMember() && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['noShows']);
       allow delete: if isMember() && request.auth.uid == uid;
     }
 
@@ -55,6 +58,11 @@ service cloud.firestore {
     function withinMaxPlayers() {
       return !('maxPlayers' in request.resource.data)
         || request.resource.data.players.size() <= request.resource.data.maxPlayers;
+    }
+    // After 3 "didn't show up" marks a player books through the court only.
+    function notBlockedForNoShows() {
+      return !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('noShows', 0) < 3;
     }
     function maxPlayersUnchanged() {
       return !('maxPlayers' in resource.data)
@@ -67,7 +75,9 @@ service cloud.firestore {
       allow create: if isMember() && withinMaxPlayers()
         && (isAdmin() || managesStadium(request.resource.data.get('stadiumId', ''))
             || (request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
-                && !('paidAmount' in request.resource.data)));
+                && !('paidAmount' in request.resource.data)
+                && !('noShow' in request.resource.data)
+                && notBlockedForNoShows()));
       allow update: if isMember() && (
         resource.data.userId == request.auth.uid
         || isAdmin()
@@ -76,7 +86,7 @@ service cloud.firestore {
       ) && (isAdmin() || (withinMaxPlayers() && maxPlayersUnchanged()))
         // Paid / not paid is the court admin's call, not the player's.
         && (isAdmin() || managesStadium(resource.data.get('stadiumId', ''))
-            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['paymentStatus', 'paidAt', 'paidAmount', 'paidBy']));
+            || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['paymentStatus', 'paidAt', 'paidAmount', 'paidBy', 'noShow']));
       allow delete: if isMember() && (
         resource.data.userId == request.auth.uid
         || isAdmin()
@@ -141,6 +151,16 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['skipDates'])
       );
       allow delete: if isAdmin() || managesStadium(resource.data.get('stadiumId', ''));
+    }
+
+    // "Tell me if this time frees up": each player sees and manages only their
+    // own entries (doc id starts with their uid). The server emails and
+    // removes them when the time frees up.
+    match /waitlist/{entryId} {
+      allow read:   if isMember() && resource.data.userId == request.auth.uid;
+      allow create: if isMember() && request.resource.data.userId == request.auth.uid
+        && entryId.matches(request.auth.uid + '_.*');
+      allow delete: if isMember() && resource.data.userId == request.auth.uid;
     }
 
     // Booking types (per-stadium configurable types).

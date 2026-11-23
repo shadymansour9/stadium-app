@@ -24,8 +24,10 @@ const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const {
   israelDay, dayOfKey, isUpcoming, reportWorkbook, reportEmail, reminderEmail, cancelEmail,
-  fixedOn, fixedTime, minutesUntil,
+  waitlistEmail, noShowEmail, timesOverlap, fixedOn, fixedTime, minutesUntil,
 } = require("./mail");
+
+const NO_SHOW_LIMIT = 3; // same as kNoShowLimit in the app and the rules
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -166,6 +168,10 @@ exports.dailyCourtReport = onSchedule(
       }
     }
     logger.info("daily reports sent", {sent, bookings: bookings.length, fixed: fixedTodayAll.length});
+
+    // Waitlist entries for days that are over can go.
+    const old = await db.collection("waitlist").where("date", "==", yesterday.key).get();
+    await Promise.all(old.docs.map((d) => d.ref.delete()));
   });
 
 exports.gameReminders = onSchedule(
@@ -212,6 +218,33 @@ exports.sameDayReminders = onSchedule(
     logger.info("same-day reminders sent", {sent, games: due.length});
   });
 
+/**
+ * A time at a court freed up: email everyone waiting for an overlapping time
+ * on that date (except [skipUids]), then clear their waitlist entries.
+ */
+async function notifyWaitlist(transport, {stadiumId, dateKey, time, skipUids = []}) {
+  if (!stadiumId || !dateKey) return 0;
+  const snap = await admin.firestore().collection("waitlist")
+    .where("stadiumId", "==", stadiumId).where("date", "==", dateKey).get();
+  const entries = snap.docs.filter((d) => timesOverlap(d.data().time, time));
+  if (!entries.length) return 0;
+  const users = await usersByUid(entries.map((d) => d.data().userId));
+  const day = dayOfKey(dateKey);
+  let sent = 0;
+  for (const d of entries) {
+    const e = d.data();
+    const u = users[e.userId];
+    if (u && u.email && !skipUids.includes(e.userId)) {
+      const {subject, html} = waitlistEmail({name: firstName(u), entry: e, day});
+      await sendMail(transport, {to: u.email, subject, html})
+        .then(() => sent++)
+        .catch((err) => logger.error("waitlist mail failed", {entry: d.id, error: String(err)}));
+    }
+    await d.ref.delete().catch(() => {});
+  }
+  return sent;
+}
+
 /** Emails of the admins of a court (court_admins doc ids). */
 async function courtAdminEmails(stadiumId) {
   if (!stadiumId) return [];
@@ -243,6 +276,7 @@ exports.onBookingCancelled = onDocumentDeleted(
       await sendMail(transport, {to: email, subject, html})
         .catch((e) => logger.error("cancel admin mail failed", {email, error: String(e)}));
     }
+    await notifyWaitlist(transport, {stadiumId: b.stadiumId, dateKey: b.date, time: b.time, skipUids: uidsOf(b)});
   });
 
 // A weekly fixed slot was freed for a date ("not coming"): tell the court's admin.
@@ -255,7 +289,6 @@ exports.onFixedDateFreed = onDocumentUpdated(
     const freed = (after.skipDates || []).filter((k) => !was.has(k));
     if (!freed.length) return;
     const emails = await courtAdminEmails(after.stadiumId);
-    if (!emails.length) return;
     const transport = mailer();
     const slot = {fixed: true, time: fixedTime(after), stadiumName: after.stadiumName || "", reason: after.reason || ""};
     for (const key of freed) {
@@ -265,5 +298,36 @@ exports.onFixedDateFreed = onDocumentUpdated(
         await sendMail(transport, {to: email, subject, html})
           .catch((e) => logger.error("freed mail failed", {email, error: String(e)}));
       }
+      await notifyWaitlist(transport, {stadiumId: after.stadiumId, dateKey: key, time: slot.time, skipUids: [after.userId]});
     }
+  });
+
+// The court admin marked "didn't show up" (or undid it): count it on the
+// booker's profile and let them know. At NO_SHOW_LIMIT the rules stop them
+// booking in the app.
+exports.onNoShowMarked = onDocumentUpdated(
+  {document: "bookings/{bookingId}", secrets: [GMAIL_APP_PASSWORD]},
+  async (event) => {
+    const before = event.data.before.data() || {};
+    const after = event.data.after.data() || {};
+    if ((before.noShow === true) === (after.noShow === true)) return;
+    const uid = after.userId;
+    if (!uid || uid === "manual") return;
+    const ref = admin.firestore().collection("users").doc(uid);
+    const count = await admin.firestore().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const now = (snap.exists && Number(snap.data().noShows)) || 0;
+      const next = Math.max(0, now + (after.noShow === true ? 1 : -1));
+      tx.set(ref, {noShows: next}, {merge: true});
+      return next;
+    });
+    if (after.noShow !== true) return;
+    const users = await usersByUid([uid]);
+    const u = users[uid];
+    if (!u || !u.email) return;
+    const {subject, html} = noShowEmail({
+      name: firstName(u), booking: after, day: dayOfKey(after.date), count, limit: NO_SHOW_LIMIT,
+    });
+    await sendMail(mailer(), {to: u.email, subject, html})
+      .catch((e) => logger.error("no-show mail failed", {uid, error: String(e)}));
   });

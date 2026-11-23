@@ -2838,6 +2838,70 @@ class AdaptiveGrid extends StatelessWidget {
   }
 }
 
+/// After this many "didn't show up" marks a player books through the court
+/// (phone) instead of the app. Counted by the server on users/{uid}.noShows.
+const int kNoShowLimit = 3;
+
+/// Court admin: mark that the person who booked didn't come (or undo it).
+/// Shown once the game has started, and only for bookings made in the app.
+class NoShowButton extends StatelessWidget {
+  final String docId;
+  final Map<String, dynamic> booking;
+  const NoShowButton({super.key, required this.docId, required this.booking});
+
+  @override
+  Widget build(BuildContext context) {
+    final uid = (booking['userId'] as String?) ?? '';
+    final start = bookingStart(booking);
+    if (uid.isEmpty || uid == 'manual' || start == null || start.isAfter(DateTime.now())) {
+      return const SizedBox.shrink();
+    }
+    final marked = booking['noShow'] == true;
+    final name = ((booking['userName'] as String?) ?? '').trim();
+    return Semantics(
+      identifier: 'admin_noshow_$docId',
+      button: true,
+      container: true,
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: () async {
+            if (!marked) {
+              final ok = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  backgroundColor: cardColor,
+                  title: Text(tr('${name.isEmpty ? 'השחקן' : name} לא הגיע?', "${name.isEmpty ? 'The player' : name} didn't show up?"),
+                    style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+                  content: Text(tr('אחרי $kNoShowLimit פעמים שלא הגיע, הוא יוכל להזמין רק דרכך (בטלפון). אפשר לבטל את הסימון.',
+                      "After $kNoShowLimit times they can only book through you (by phone). You can undo this."),
+                    style: TextStyle(color: textSecondary)),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
+                    TextButton(onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(tr('סמן שלא הגיע', 'Mark no-show'), style: TextStyle(color: colorError, fontWeight: FontWeight.w900))),
+                  ],
+                ),
+              );
+              if (ok != true) return;
+            }
+            try {
+              await FirebaseFirestore.instance.collection('bookings').doc(docId).update({'noShow': !marked});
+            } catch (e) {
+              if (context.mounted) showAppError(context, e);
+            }
+          },
+          icon: Icon(marked ? Icons.person_off : Icons.person_off_outlined, size: 16, color: marked ? colorError : textSecondary),
+          label: Text(
+            marked ? tr('סומן: לא הגיע · ביטול הסימון', 'Marked no-show · undo') : tr('לא הגיע?', "Didn't show up?"),
+            style: TextStyle(color: marked ? colorError : textSecondary, fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -3927,6 +3991,7 @@ Widget _adminBookCard(Map<String,dynamic> b, {required String docId, required Bu
         ]),
         const SizedBox(height: 4),
         Text('${players.length}/${b['maxPlayers'] ?? 15} ${tr('שחקנים','players')}', style: TextStyle(color: textSecondary, fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+        NoShowButton(docId: docId, booking: b),
       ])),
   );
 }
@@ -6387,6 +6452,7 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
               Expanded(child: _adminActionButton('admin_details_${d.id}', Icons.info_outline, tr('פרטים', 'Details'), textSecondary,
                 () => showBookingDetails(context, b, isAdmin: true, docId: d.id))),
             ]),
+            NoShowButton(docId: d.id, booking: b),
           ]),
         ),
       ),
@@ -8929,6 +8995,8 @@ class _BookingScreenState extends State<BookingScreen> {
   int _photoIdx = 0;
   late List<Map<String, String>> _days;
   Set<String> _bookedSlots = {}, _blockedSlots = {};
+  /// Taken times on this day the player asked to hear about (waitlist).
+  Set<String> _waitingSlots = {};
   late List<Map<String, String>> _slots = defaultSlotsForStadium(widget.stadium);
   List<Map<String, dynamic>> _bookingTypes = [];
   Map<String, dynamic>? _selectedType;
@@ -9130,6 +9198,7 @@ class _BookingScreenState extends State<BookingScreen> {
       FirebaseFirestore.instance.collection('training_groups').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
       FirebaseFirestore.instance.collection('recurring_blocks').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
     ]);
+    _loadWaitlist(date);
     final bSnap = results[0] as QuerySnapshot<Map<String, dynamic>>;
     final sSnap = results[1] as DocumentSnapshot<Map<String, dynamic>>;
     final tSnap = results[2] as QuerySnapshot<Map<String, dynamic>>;
@@ -9164,6 +9233,82 @@ class _BookingScreenState extends State<BookingScreen> {
     });
   }
 
+  String _waitlistId(String date, String label) {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final start = label.split('-').first.trim();
+    return '${uid}_${widget.stadium['id']}_${date.replaceAll('/', '-')}_$start';
+  }
+
+  Future<void> _loadWaitlist(String date) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || isGuestUser) return;
+    try {
+      final snap = await FirebaseFirestore.instance.collection('waitlist').where('userId', isEqualTo: uid).get();
+      if (!mounted) return;
+      setState(() => _waitingSlots = {
+        for (final d in snap.docs)
+          if (d.data()['stadiumId'] == widget.stadium['id'] && d.data()['date'] == date) d.data()['time'] as String,
+      });
+    } catch (_) {/* waitlist is a nice-to-have */}
+  }
+
+  /// A taken time: ask to get an email if it frees up (or stop waiting).
+  Future<void> _toggleWaitlist(String label) async {
+    if (!await requireAccount(context) || !mounted) return;
+    final date = _days[_selDay]['date']!;
+    final waiting = _waitingSlots.contains(label);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
+        title: Semantics(identifier: 'waitlist_dialog', container: true, child: Row(children: [
+          Icon(waiting ? Icons.notifications_off_outlined : Icons.notifications_active_outlined, color: accentAmber),
+          const SizedBox(width: 8),
+          Expanded(child: Text(waiting ? tr('להפסיק לחכות לשעה הזו?', 'Stop waiting for this time?') : tr('השעה תפוסה', 'This time is taken'),
+            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+        ])),
+        content: Text(
+          waiting
+              ? tr('לא נשלח לך מייל אם $label מתפנה.', "We won't email you if $label frees up.")
+              : tr('רוצה שנשלח לך מייל אם $label מתפנה? מי שמזמין ראשון תופס.', 'Want an email if $label frees up? First to book gets it.'),
+          style: TextStyle(color: textSecondary),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
+          Semantics(identifier: 'waitlist_confirm', button: true, container: true, child: TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(waiting ? tr('הפסק לחכות', 'Stop waiting') : tr('תודיעו לי', 'Notify me'),
+              style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)),
+          )),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final ref = FirebaseFirestore.instance.collection('waitlist').doc(_waitlistId(date, label));
+    try {
+      if (waiting) {
+        await ref.delete();
+      } else {
+        await ref.set({
+          'userId': FirebaseAuth.instance.currentUser!.uid,
+          'stadiumId': widget.stadium['id'],
+          'stadiumName': widget.stadium['name'] ?? '',
+          'date': date,
+          'time': label,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+      if (!mounted) return;
+      setState(() => waiting ? _waitingSlots.remove(label) : _waitingSlots.add(label));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(waiting
+          ? tr('הוסרת מרשימת ההמתנה', 'Removed from the waitlist')
+          : tr('נשלח לך מייל אם השעה מתפנה 🔔', "We'll email you if it frees up 🔔"))));
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+  }
+
   String _status(String label) {
     if (recurringBlockForSlot(_recurringBlocks, widget.stadium['id'] as String, _days[_selDay]['date']!, label)) return 'fixed';
     if (_blockedSlots.contains(label)) return 'blocked';
@@ -9185,6 +9330,50 @@ class _BookingScreenState extends State<BookingScreen> {
       final h = int.parse(s['start']!.split(':')[0]);
       return h > now.hour;
     }).toList();
+  }
+
+  /// After kNoShowLimit "didn't show up" marks, booking goes through the court.
+  /// True (after telling them whom to call) when that's the case.
+  Future<bool> _blockedForNoShows() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return false;
+    int count;
+    try {
+      final u = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      count = (u.data()?['noShows'] as num?)?.toInt() ?? 0;
+    } catch (_) {
+      return false;
+    }
+    if (count < kNoShowLimit || !mounted) return false;
+    final phone = ((widget.stadium['contactPhone'] as String?) ?? '').trim();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: cardColor,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
+        title: Semantics(identifier: 'noshow_blocked_dialog', container: true, child: Row(children: [
+          Icon(Icons.person_off_outlined, color: colorError),
+          const SizedBox(width: 8),
+          Expanded(child: Text(tr('הזמנה דרך המגרש', 'Book through the court'),
+            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+        ])),
+        content: Text(
+          tr('סומנת $count פעמים שלא הגעת להזמנה. מעכשיו מזמינים דרך המגרש${phone.isEmpty ? '' : ' בטלפון $phone'}.',
+             'You were marked $count times as not showing up. From now on, book through the court${phone.isEmpty ? '' : ' at $phone'}.'),
+          style: TextStyle(color: textSecondary),
+        ),
+        actions: [
+          if (phone.isNotEmpty)
+            TextButton.icon(
+              onPressed: () { Navigator.pop(ctx); openExternalLink(context, Uri(scheme: 'tel', path: phone)); },
+              icon: Icon(Icons.call, color: accentGreen, size: 18),
+              label: Text(tr('התקשר', 'Call'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)),
+            ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('הבנתי', 'OK'), style: TextStyle(color: textSecondary))),
+        ],
+      ),
+    );
+    return true;
   }
 
   /// A player books one time per day at each place. Another one goes through
@@ -9276,6 +9465,7 @@ class _BookingScreenState extends State<BookingScreen> {
   Future<void> _book() async {
     if (_selSlot == null) return;
     if (!await requireAccount(context) || !mounted) return;
+    if (await _blockedForNoShows() || !mounted) return;
     if (await _alreadyBookedThatDay() || !mounted) return;
     final slot = _visibleSlots[_selSlot!];
     final label = _slotLabel(slot);
@@ -9993,9 +10183,15 @@ class _BookingScreenState extends State<BookingScreen> {
                                 trainingName: status == 'training' ? _trainingNameFor(label) : null,
                                 fixedReason: status == 'fixed' ? _recurringReasonFor(label) : null,
                                 selected: _selSlot == i,
-                                onTap: (status == 'available' && !_booking)
-                                    ? () => setState(() => _selSlot = _selSlot == i ? null : i)
-                                    : null,
+                                waiting: _waitingSlots.contains(label),
+                                onTap: _booking
+                                    ? null
+                                    : status == 'available'
+                                        ? () => setState(() => _selSlot = _selSlot == i ? null : i)
+                                        // Taken by a booking or a weekly slot: these can free up.
+                                        : (status == 'booked' || status == 'fixed') && !isGuestUser
+                                            ? () => _toggleWaitlist(label)
+                                            : null,
                               );
                             },
                           ),
@@ -10047,6 +10243,8 @@ class _SlotCard extends StatelessWidget {
   final String? fixedReason;
   final VoidCallback? onTap;
   final bool selected;
+  /// On the waitlist for this taken time.
+  final bool waiting;
 
   const _SlotCard({
     required this.label,
@@ -10055,6 +10253,7 @@ class _SlotCard extends StatelessWidget {
     this.fixedReason,
     this.onTap,
     this.selected = false,
+    this.waiting = false,
   });
 
   @override
@@ -10078,8 +10277,10 @@ class _SlotCard extends StatelessWidget {
       bgClr = cardColor.withValues(alpha: 0.4);
       brdClr = borderColor.withValues(alpha: 0.5);
       txtClr = textTertiary;
-      badge = isHebrew ? 'תפוס' : 'TAKEN';
+      badge = waiting ? tr('נודיע לך', "WE'LL TELL YOU") : (isHebrew ? 'תפוס' : 'TAKEN');
     }
+    // A taken time you can wait for shows a bell.
+    final bell = status != 'available' && onTap != null;
 
     return InkWell(
       onTap: onTap,
@@ -10103,14 +10304,21 @@ class _SlotCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 2),
-            Text(
-              badge,
-              style: TextStyle(
-                color: txtClr, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 1.2,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(
+                badge,
+                style: TextStyle(
+                  color: waiting ? accentAmber : txtClr, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 1.2,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              )),
+              if (bell) ...[
+                const SizedBox(width: 3),
+                Icon(waiting ? Icons.notifications_active : Icons.notifications_none, size: 11,
+                  color: waiting ? accentAmber : txtClr),
+              ],
+            ]),
           ],
         ),
       ),
