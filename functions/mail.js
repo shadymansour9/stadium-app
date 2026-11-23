@@ -254,7 +254,58 @@ function cancelEmail({to, name, booking, day}) {
   return {subject, html};
 }
 
+/** Minutes range of "HH:MM - HH:MM" (end 00:00 = midnight). */
+function timeRange(label) {
+  const [a, b] = String(label || "").split("-").map((t) => t.trim());
+  const toMin = (t) => {
+    const [h, m] = String(t || "").split(":").map(Number);
+    return Number.isFinite(h) ? h * 60 + (m || 0) : null;
+  };
+  const start = toMin(a);
+  let end = toMin(b);
+  if (start === null) return null;
+  if (end === null || end <= start) end = end === 0 || end === null ? 1440 : end + 1440;
+  return [start, end];
+}
+
+/** Whether two time labels overlap. */
+function timesOverlap(x, y) {
+  const a = timeRange(x);
+  const b = timeRange(y);
+  return !!a && !!b && a[0] < b[1] && b[0] < a[1];
+}
+
+/** A time someone waited for is free now. */
+function waitlistEmail({name, entry, day}) {
+  const html = shell(`
+    <h2 style="margin:0 0 8px">${name ? `היי ${esc(name)}, ` : ""}השעה שחיכית לה התפנתה! 🔔</h2>
+    <table style="font-size:15px;border-spacing:0 6px">
+      <tr><td style="color:#666;padding-left:12px">מתי</td><td><b>יום ${day.dayName} ${day.key} · ${ltr(entry.time)}</b></td></tr>
+      <tr><td style="color:#666;padding-left:12px">איפה</td><td><b>${esc(entry.stadiumName)}</b></td></tr>
+    </table>
+    <p style="color:#666">מי שמזמין ראשון תופס, אז כדאי למהר.</p>
+    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמין עכשיו</a></p>`);
+  return {subject: `התפנה! ${day.key} ${entry.time} · ${entry.stadiumName}`, html};
+}
+
+/** The court admin marked that the booker didn't come. */
+function noShowEmail({name, booking, day, count, limit}) {
+  const left = limit - count;
+  const warn = left > 0
+    ? `אחרי ${limit} פעמים אפשר יהיה להזמין רק דרך המגרש בטלפון (נשארו ${left}).`
+    : "מעכשיו מזמינים דרך המגרש בטלפון.";
+  const html = shell(`
+    <h2 style="margin:0 0 8px">${name ? `היי ${esc(name)}, ` : ""}סומן שלא הגעת להזמנה</h2>
+    <table style="font-size:15px;border-spacing:0 6px">
+      <tr><td style="color:#666;padding-left:12px">מתי</td><td><b>יום ${day.dayName} ${day.key} · ${ltr(booking.time)}</b></td></tr>
+      <tr><td style="color:#666;padding-left:12px">איפה</td><td><b>${esc(booking.stadiumName)}</b></td></tr>
+    </table>
+    <p>זו הפעם ה-${count}. ${warn}</p>
+    <p style="color:#666">לא מגיעים? מבטלים באפליקציה מראש, כדי שאחרים יוכלו לשחק. אם זו טעות, אפשר לפנות למגרש.</p>`);
+  return {subject: `סומן שלא הגעת: ${day.key} ${booking.time} · ${booking.stadiumName}`, html};
+}
+
 module.exports = {
   israelDay, dayOfKey, isUpcoming, bookingAmount, summary, reportWorkbook, reportEmail, reminderEmail,
-  cancelEmail, fixedOn, fixedTime, minutesUntil, APP_URL,
+  cancelEmail, waitlistEmail, noShowEmail, timesOverlap, fixedOn, fixedTime, minutesUntil, APP_URL,
 };
