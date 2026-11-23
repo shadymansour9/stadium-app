@@ -20,6 +20,30 @@ function israelDay(offset = 0, now = new Date()) {
   };
 }
 
+/**
+ * The day of a "d/M" key, like israelDay(). Dates carry no year, so (as in the
+ * app) one more than 180 days in the past means next year.
+ */
+function dayOfKey(key, now = new Date()) {
+  const [d, m] = String(key || "").split("/").map(Number);
+  if (!d || !m) return null;
+  const today = israelDay(0, now).date;
+  let date = new Date(Date.UTC(today.getUTCFullYear(), m - 1, d, 12));
+  if (today - date > 180 * 864e5) date = new Date(Date.UTC(today.getUTCFullYear() + 1, m - 1, d, 12));
+  return {key: `${d}/${m}`, dayName: DAY_NAMES[date.getUTCDay()], date};
+}
+
+/** Whether a game ("d/M" + "HH:MM - HH:MM") hasn't started yet, Israel time. */
+function isUpcoming(dateKey, time, now = new Date()) {
+  const day = dayOfKey(dateKey, now);
+  if (!day) return false;
+  const today = israelDay(0, now).date;
+  if (day.date > today) return true;
+  if (day.date < today) return false;
+  const m = minutesUntil(time, now);
+  return m !== null && m > 0;
+}
+
 /** Same as bookingAmount() in the app: first number in "₪200/2hr". */
 function bookingAmount(b) {
   if (typeof b.priceAmount === "number") return b.priceAmount;
@@ -194,7 +218,43 @@ function minutesUntil(time, now = new Date()) {
   return h * 60 + (m || 0) - nowMin;
 }
 
+/**
+ * A cancelled game. [to] is "player" (booker or someone who joined) or
+ * "admin" (the court's admin: the time is free again). [fixed] is a weekly
+ * fixed slot freed for one date instead of a deleted booking.
+ */
+function cancelEmail({to, name, booking, day}) {
+  const fixed = booking.fixed === true;
+  const when = `יום ${day.dayName} ${day.key} · ${ltr(booking.time)}`;
+  const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
+  let headline;
+  let text;
+  let subject;
+  if (to === "admin") {
+    headline = fixed ? "שעה קבועה התפנתה" : "הזמנה בוטלה, השעה התפנתה";
+    text = fixed
+      ? `${esc(booking.reason || "הקבוצה")} לא מגיעים בתאריך הזה. השעה פתוחה להזמנה רק הפעם, ובשבוע הבא היא חוזרת להיות קבועה.`
+      : "השעה פתוחה שוב להזמנה באפליקציה.";
+    subject = `${fixed ? "שעה קבועה התפנתה" : "הזמנה בוטלה"}: ${day.key} ${booking.time} · ${booking.stadiumName}`;
+  } else {
+    headline = `${name ? `היי ${esc(name)}, ` : ""}המשחק בוטל`;
+    text = "אם לא ביטלתם בעצמכם ויש שאלה, אפשר לפנות למגרש. רוצים לשחק בכל זאת? אפשר להזמין שעה אחרת באפליקציה.";
+    subject = `המשחק בוטל: ${day.key} ${booking.time} · ${booking.stadiumName}`;
+  }
+  const html = shell(`
+    <h2 style="margin:0 0 8px">${headline}</h2>
+    <table style="font-size:15px;border-spacing:0 6px">
+      ${row("מתי", `<b>${when}</b>`)}
+      ${row("איפה", `<b>${esc(booking.stadiumName)}</b>`)}
+      ${to === "admin" && booking.userName ? row("הזמין/ה", `${esc(booking.userName)}${booking.phone ? ` · ${ltr(booking.phone)}` : ""}`) : ""}
+      ${booking.bookingCode ? row("קוד הזמנה", `#${esc(booking.bookingCode)}`) : ""}
+    </table>
+    <p style="color:#666">${text}</p>
+    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">${to === "admin" ? "לניהול המגרש" : "להזמנה חדשה"}</a></p>`);
+  return {subject, html};
+}
+
 module.exports = {
-  israelDay, bookingAmount, summary, reportWorkbook, reportEmail, reminderEmail,
-  fixedOn, fixedTime, minutesUntil, APP_URL,
+  israelDay, dayOfKey, isUpcoming, bookingAmount, summary, reportWorkbook, reportEmail, reminderEmail,
+  cancelEmail, fixedOn, fixedTime, minutesUntil, APP_URL,
 };
