@@ -70,14 +70,34 @@ function mailer() {
   });
 }
 
+/** Plain-text copy of an email (spam filters dislike HTML-only mail). */
+function htmlToText(html) {
+  return String(html)
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, "$2 ($1)")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|h[1-6]|tr|div|table)>/gi, "\n")
+    .replace(/<\/td>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n\s*\n+/g, "\n\n")
+    .trim();
+}
+
 async function sendMail(transport, {to, subject, html, attachments}) {
   const testTo = MAIL_TEST_TO.value();
+  const from = MAIL_FROM.value();
   await transport.sendMail({
-    from: `"Stadium IL" <${MAIL_FROM.value()}>`,
+    from: `"Stadium IL" <${from}>`,
+    replyTo: from,
     to: testTo || to,
     subject: testTo ? `[בדיקה → ${to}] ${subject}` : subject,
     html,
+    text: htmlToText(html),
     attachments,
+    // Mail clients show an "unsubscribe" link; a reply asks us to stop.
+    list: {unsubscribe: {url: `mailto:${from}?subject=unsubscribe`, comment: "Unsubscribe"}},
   });
 }
 
