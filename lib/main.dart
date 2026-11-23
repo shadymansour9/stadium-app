@@ -5599,10 +5599,42 @@ Widget amenityChips(List<String> keys) => Wrap(spacing: 6, runSpacing: 6, childr
 ]);
 
 // ---- photos ----
-// Firebase Storage needs the paid plan, so photos are shrunk on the phone and
-// kept in Firestore: court_photos/{courtId} {photos, thumbs} (base64 JPEG),
-// and the first thumbnail also on the court as `thumb` for the Home cards.
-const int kMaxCourtPhotos = 4;
+// Court photos are files in Firebase Storage (courts/{courtId}/...jpg);
+// court_photos/{courtId} {urls, thumbUrls} lists them and the court keeps its
+// first thumbnail as `thumbUrl` for the Home cards.
+// Before Storage they were base64 JPEG in Firestore ({photos, thumbs} and
+// `thumb`); the server's migrateCourtPhotos moves those over, and until then
+// a "photo" here is either a URL or base64, and courtPhoto() shows both.
+const int kMaxCourtPhotos = 6;
+const String kPhotoBucket = 'gs://stadium-d5b5f.firebasestorage.app';
+
+/// Shows a court photo: a Storage URL, or (older) base64 JPEG.
+Widget courtPhoto(String src, {BoxFit fit = BoxFit.cover}) {
+  if (src.startsWith('http')) {
+    return Image.network(src, fit: fit, gaplessPlayback: true,
+      // On the web, fall back to a plain <img> if the browser blocks reading it.
+      webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+      errorBuilder: (_, __, ___) => Container(color: cardColor));
+  }
+  final bytes = photoBytes(src);
+  if (bytes == null || bytes.isEmpty) return Container(color: cardColor);
+  return Image.memory(bytes, fit: fit, gaplessPlayback: true);
+}
+
+/// The court's photos from its court_photos doc (new URLs, else old base64).
+(List<String>, List<String>) courtPhotoLists(Map<String, dynamic>? d) {
+  List<String> list(String a, String b) =>
+      ((d?[a] as List?) ?? (d?[b] as List?) ?? const []).cast<String>();
+  return (list('urls', 'photos'), list('thumbUrls', 'thumbs'));
+}
+
+/// A court's Home-card thumbnail (URL, else old base64).
+String? courtThumb(Map<String, dynamic> court) {
+  final url = (court['thumbUrl'] as String?) ?? '';
+  if (url.isNotEmpty) return url;
+  final b64 = (court['thumb'] as String?) ?? '';
+  return b64.isEmpty ? null : b64;
+}
 
 final Map<String, Uint8List> _b64Cache = {};
 
@@ -5619,28 +5651,42 @@ Uint8List? photoBytes(String? b64) {
 String? venueThumb(Map<String, dynamic> venue) {
   final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
   for (final s in allStadiums) {
-    if (ids.contains(s['id']) && (s['thumb'] as String? ?? '').isNotEmpty) return s['thumb'] as String;
+    if (ids.contains(s['id']) && courtThumb(s) != null) return courtThumb(s);
   }
   return null;
 }
 
-/// Picks a photo and returns (photo, thumbnail) as base64 JPEG, small enough
-/// that four photos fit in one Firestore document.
-Future<(String, String)?> pickCourtPhoto() async {
-  final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, imageQuality: 85);
+/// Picks a photo, shrinks it (photo + thumbnail JPEG) and uploads both to
+/// Storage under courts/{courtId}/. Returns their download URLs.
+Future<(String, String)?> pickCourtPhoto(String courtId) async {
+  final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2000, imageQuality: 90);
   if (picked == null) return null;
   final raw = await picked.readAsBytes();
   final decoded = img.decodeImage(raw);
   if (decoded == null) throw Exception(tr('לא הצלחנו לקרוא את התמונה', "Couldn't read that image"));
-  List<int> shrink(int maxWidth, int quality) {
+  Uint8List shrink(int maxWidth, int quality) {
     final resized = decoded.width > maxWidth ? img.copyResize(decoded, width: maxWidth) : decoded;
-    return img.encodeJpg(resized, quality: quality);
+    return Uint8List.fromList(img.encodeJpg(resized, quality: quality));
   }
-  var full = shrink(1024, 72);
-  if (full.length > 120 * 1024) full = shrink(900, 60);
-  if (full.length > 120 * 1024) full = shrink(760, 50);
-  final thumb = shrink(480, 60);
-  return (base64Encode(full), base64Encode(thumb));
+  final name = DateTime.now().millisecondsSinceEpoch;
+  final dir = FirebaseStorage.instanceFor(bucket: kPhotoBucket).ref('courts/$courtId');
+  final meta = SettableMetadata(contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000');
+  Future<String> upload(String file, Uint8List bytes) async {
+    final ref = dir.child(file);
+    await ref.putData(bytes, meta).timeout(const Duration(seconds: 60));
+    return ref.getDownloadURL();
+  }
+  final full = await upload('$name.jpg', shrink(1600, 80));
+  final thumb = await upload('${name}_t.jpg', shrink(640, 70));
+  return (full, thumb);
+}
+
+/// Deletes photo files from Storage (old base64 entries have none).
+Future<void> deleteCourtPhotoFiles(Iterable<String> srcs) async {
+  for (final src in srcs) {
+    if (!src.startsWith('http')) continue;
+    try { await FirebaseStorage.instance.refFromURL(src).delete(); } catch (_) {/* already gone */}
+  }
 }
 
 /// Court settings: add / remove photos (saved right away).
@@ -5665,8 +5711,9 @@ class _CourtPhotosEditorState extends State<CourtPhotosEditor> {
     _doc.get().then((d) {
       if (!mounted) return;
       setState(() {
-        _photos = ((d.data()?['photos'] as List?) ?? const []).cast<String>();
-        _thumbs = ((d.data()?['thumbs'] as List?) ?? const []).cast<String>();
+        final lists = courtPhotoLists(d.data());
+        _photos = lists.$1;
+        _thumbs = lists.$2;
         _loading = false;
       });
     }).catchError((_) { if (mounted) setState(() => _loading = false); });
@@ -5674,13 +5721,14 @@ class _CourtPhotosEditorState extends State<CourtPhotosEditor> {
 
   Future<void> _save(List<String> photos, List<String> thumbs) async {
     final batch = FirebaseFirestore.instance.batch()
-      ..set(_doc, {'photos': photos, 'thumbs': thumbs, 'updatedAt': DateTime.now().toIso8601String()})
+      ..set(_doc, {'urls': photos, 'thumbUrls': thumbs, 'updatedAt': DateTime.now().toIso8601String()})
       ..update(FirebaseFirestore.instance.collection('stadiums').doc(widget.courtId),
-          {'thumb': thumbs.isEmpty ? FieldValue.delete() : thumbs.first});
+          {'thumbUrl': thumbs.isEmpty ? FieldValue.delete() : thumbs.first, 'thumb': FieldValue.delete()});
     await batch.commit().timeout(const Duration(seconds: 30));
     final court = stadiumById(widget.courtId);
     if (court != null) {
-      if (thumbs.isEmpty) { court.remove('thumb'); } else { court['thumb'] = thumbs.first; }
+      court.remove('thumb');
+      if (thumbs.isEmpty) { court.remove('thumbUrl'); } else { court['thumbUrl'] = thumbs.first; }
     }
     if (mounted) setState(() { _photos = photos; _thumbs = thumbs; });
   }
@@ -5688,7 +5736,7 @@ class _CourtPhotosEditorState extends State<CourtPhotosEditor> {
   Future<void> _add() async {
     setState(() => _busy = true);
     try {
-      final p = await pickCourtPhoto();
+      final p = await pickCourtPhoto(widget.courtId);
       if (p != null) await _save([..._photos, p.$1], [..._thumbs, p.$2]);
     } catch (e) {
       if (mounted) showAppError(context, e);
@@ -5700,7 +5748,9 @@ class _CourtPhotosEditorState extends State<CourtPhotosEditor> {
   Future<void> _remove(int i) async {
     setState(() => _busy = true);
     try {
+      final gone = [_photos[i], _thumbs[i]];
       await _save([..._photos]..removeAt(i), [..._thumbs]..removeAt(i));
+      await deleteCourtPhotoFiles(gone);
     } catch (e) {
       if (mounted) showAppError(context, e);
     } finally {
@@ -5740,7 +5790,7 @@ class _CourtPhotosEditorState extends State<CourtPhotosEditor> {
             Semantics(identifier: 'court_photo_$i', container: true, child: ClipRRect(
               borderRadius: BorderRadius.circular(radiusMd),
               child: Stack(fit: StackFit.expand, children: [
-                Image.memory(photoBytes(_thumbs[i])!, fit: BoxFit.cover, gaplessPlayback: true),
+                courtPhoto(_thumbs[i]),
                 if (i == 0)
                   PositionedDirectional(top: 6, start: 6, child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -8828,7 +8878,7 @@ class _VenueCard extends StatelessWidget {
         if (ids.contains(s['id']) && s['pricePerHour'] is num) (s['pricePerHour'] as num).round(),
     ];
     final lowest = rates.isEmpty ? null : rates.reduce((a, b) => a < b ? a : b);
-    final photo = photoBytes(venueThumb(venue));
+    final photo = venueThumb(venue);
     final amen = <String>{
       for (final s in allStadiums) if (ids.contains(s['id'])) ...courtAmenities(s),
     }.take(3).toList();
@@ -8836,8 +8886,8 @@ class _VenueCard extends StatelessWidget {
     final picture = ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: SizedBox(height: 165, child: Stack(fit: StackFit.expand, children: [
-        if (photo != null && photo.isNotEmpty)
-          Image.memory(photo, fit: BoxFit.cover, gaplessPlayback: true)
+        if (photo != null)
+          courtPhoto(photo)
         else
           Container(
             decoration: BoxDecoration(gradient: LinearGradient(
@@ -8991,7 +9041,7 @@ class BookingScreen extends StatefulWidget {
 class _BookingScreenState extends State<BookingScreen> {
   int _selDay = 0; int? _selSlot; bool _booking = false;
   /// The court's photos (court_photos), shown at the top.
-  List<Uint8List> _photos = [];
+  List<String> _photos = [];
   int _photoIdx = 0;
   late List<Map<String, String>> _days;
   Set<String> _bookedSlots = {}, _blockedSlots = {};
@@ -9023,10 +9073,7 @@ class _BookingScreenState extends State<BookingScreen> {
   Future<void> _loadPhotos() async {
     try {
       final d = await FirebaseFirestore.instance.collection('court_photos').doc(widget.stadium['id'] as String).get();
-      final list = [
-        for (final b64 in ((d.data()?['photos'] as List?) ?? const []).cast<String>())
-          if ((photoBytes(b64) ?? Uint8List(0)).isNotEmpty) photoBytes(b64)!,
-      ];
+      final list = courtPhotoLists(d.data()).$1.where((p) => p.isNotEmpty).toList();
       if (mounted && list.isNotEmpty) setState(() => _photos = list);
     } catch (_) {/* the thumbnail or the plain header is enough */}
   }
@@ -9034,8 +9081,8 @@ class _BookingScreenState extends State<BookingScreen> {
   /// Big header: the court's photos (swipe), its name, place and address.
   Widget _hero() {
     final venue = venueForStadium(widget.stadium['id'] as String);
-    final thumb = photoBytes(widget.stadium['thumb'] as String?);
-    final images = _photos.isNotEmpty ? _photos : [if (thumb != null && thumb.isNotEmpty) thumb];
+    final thumb = courtThumb(widget.stadium);
+    final images = _photos.isNotEmpty ? _photos : [if (thumb != null) thumb];
     final sport = sportOf(widget.stadium);
     final place = [sportLabel(sport), if (venue != null) venue['name'] as String, if (venue != null) cityLabel(venueCityKey(venue))].join(' · ');
     return Semantics(identifier: 'booking_hero', container: true, child: ClipRect(
@@ -9053,7 +9100,7 @@ class _BookingScreenState extends State<BookingScreen> {
           PageView.builder(
             itemCount: images.length,
             onPageChanged: (i) => setState(() => _photoIdx = i),
-            itemBuilder: (_, i) => Image.memory(images[i], fit: BoxFit.cover, gaplessPlayback: true),
+            itemBuilder: (_, i) => courtPhoto(images[i]),
           ),
         const IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
           begin: Alignment.topCenter, end: Alignment.bottomCenter,

@@ -1,0 +1,42 @@
+rules_version = '2';
+
+// STADIUM - Cloud Storage rules
+// Deploy with: firebase deploy --only storage
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Same people as in firestore.rules: the app owner (verified email) and
+    // the court's admin (court_admins/{email}.stadiumIds).
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email == 'mansourshady69@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function managesCourt(courtId) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && firestore.exists(/databases/(default)/documents/court_admins/$(request.auth.token.email))
+        && courtId in firestore.get(/databases/(default)/documents/court_admins/$(request.auth.token.email)).data.stadiumIds;
+    }
+
+    // Court photos: everyone can see them; the owner and the court's admin
+    // upload (JPEG/PNG images up to 5 MB) and delete.
+    match /courts/{courtId}/{file} {
+      allow read: if true;
+      allow create, update: if (isOwner() || managesCourt(courtId))
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isOwner() || managesCourt(courtId);
+    }
+
+    // Older owner-only uploads (stadium / venue background images).
+    match /stadium_images/{file} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

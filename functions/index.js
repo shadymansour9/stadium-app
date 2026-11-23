@@ -331,3 +331,65 @@ exports.onNoShowMarked = onDocumentUpdated(
     await sendMail(mailer(), {to: u.email, subject, html})
       .catch((e) => logger.error("no-show mail failed", {uid, error: String(e)}));
   });
+
+// Moves court photos that are still base64 in Firestore (from before Storage)
+// into Storage, and lists them as URLs: court_photos/{id} {urls, thumbUrls},
+// stadiums/{id}.thumbUrl. Runs nightly (nothing to do once all are moved);
+// "Force run" in Cloud Scheduler moves them right away.
+const PHOTO_BUCKET = "stadium-d5b5f.firebasestorage.app";
+
+async function uploadPhoto(courtId, b64, name) {
+  const token = require("crypto").randomUUID();
+  const path = `courts/${courtId}/${name}.jpg`;
+  await admin.storage().bucket(PHOTO_BUCKET).file(path).save(Buffer.from(b64, "base64"), {
+    resumable: false,
+    metadata: {
+      contentType: "image/jpeg",
+      cacheControl: "public, max-age=31536000",
+      metadata: {firebaseStorageDownloadTokens: token},
+    },
+  });
+  return `https://firebasestorage.googleapis.com/v0/b/${PHOTO_BUCKET}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+}
+
+exports.migrateCourtPhotos = onSchedule(
+  {schedule: "0 3 * * *", timeZone: "Asia/Jerusalem", timeoutSeconds: 540, memory: "512MiB"},
+  async () => {
+    const db = admin.firestore();
+    const isUrl = (s) => typeof s === "string" && s.startsWith("http");
+    let moved = 0;
+    const snap = await db.collection("court_photos").get();
+    for (const d of snap.docs) {
+      const data = d.data();
+      const photos = data.urls || data.photos || [];
+      const thumbs = data.thumbUrls || data.thumbs || [];
+      if (photos.every(isUrl) && thumbs.every(isUrl) && data.urls) continue;
+      const stamp = Date.now();
+      const urls = [];
+      const thumbUrls = [];
+      for (let i = 0; i < photos.length; i++) {
+        urls.push(isUrl(photos[i]) ? photos[i] : await uploadPhoto(d.id, photos[i], `${stamp}-${i}`));
+        if (thumbs[i]) {
+          thumbUrls.push(isUrl(thumbs[i]) ? thumbs[i] : await uploadPhoto(d.id, thumbs[i], `${stamp}-${i}_t`));
+        } else {
+          thumbUrls.push(urls[i]);
+        }
+        moved++;
+      }
+      await d.ref.set({urls, thumbUrls, updatedAt: new Date().toISOString()});
+      await db.collection("stadiums").doc(d.id).set({
+        thumbUrl: thumbUrls[0] || admin.firestore.FieldValue.delete(),
+        thumb: admin.firestore.FieldValue.delete(),
+      }, {merge: true});
+    }
+    // A court with only an old base64 thumbnail and no photo list.
+    const courts = await db.collection("stadiums").get();
+    for (const c of courts.docs) {
+      const t = c.data().thumb;
+      if (typeof t !== "string" || !t || isUrl(t) || c.data().thumbUrl) continue;
+      const url = await uploadPhoto(c.id, t, `${Date.now()}_t`);
+      await c.ref.set({thumbUrl: url, thumb: admin.firestore.FieldValue.delete()}, {merge: true});
+      moved++;
+    }
+    logger.info("court photos moved to Storage", {moved});
+  });
