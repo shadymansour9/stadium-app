@@ -5799,14 +5799,14 @@ const String kPhotoBucket = 'gs://stadium-d5b5f.firebasestorage.app';
 /// Shows a court photo: a Storage URL, or (older) base64 JPEG.
 Widget courtPhoto(String src, {BoxFit fit = BoxFit.cover}) {
   if (src.startsWith('http')) {
-    return Image.network(src, fit: fit, gaplessPlayback: true,
+    return Image.network(src, fit: fit, gaplessPlayback: true, filterQuality: FilterQuality.medium,
       // On the web, fall back to a plain <img> if the browser blocks reading it.
       webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
       errorBuilder: (_, __, ___) => Container(color: cardColor));
   }
   final bytes = photoBytes(src);
   if (bytes == null || bytes.isEmpty) return Container(color: cardColor);
-  return Image.memory(bytes, fit: fit, gaplessPlayback: true);
+  return Image.memory(bytes, fit: fit, gaplessPlayback: true, filterQuality: FilterQuality.medium);
 }
 
 /// The court's photos from its court_photos doc (new URLs, else old base64).
@@ -5847,7 +5847,7 @@ String? venueThumb(Map<String, dynamic> venue) {
 /// Picks a photo, shrinks it (photo + thumbnail JPEG) and uploads both to
 /// Storage under courts/{courtId}/. Returns their download URLs.
 Future<(String, String)?> pickCourtPhoto(String courtId) async {
-  final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2000, imageQuality: 90);
+  final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2560, imageQuality: 92);
   if (picked == null) return null;
   final raw = await picked.readAsBytes();
   final decoded = img.decodeImage(raw);
@@ -5864,7 +5864,8 @@ Future<(String, String)?> pickCourtPhoto(String courtId) async {
     await ref.putData(bytes, meta).timeout(const Duration(seconds: 60));
     return ref.getDownloadURL();
   }
-  final full = await upload('$name.jpg', shrink(1600, 80));
+  // Sharp enough for the full-width photo on a computer screen.
+  final full = await upload('$name.jpg', shrink(2048, 82));
   final thumb = await upload('${name}_t.jpg', shrink(640, 70));
   return (full, thumb);
 }
@@ -9275,8 +9276,10 @@ class _BookingScreenState extends State<BookingScreen> {
     final images = _photos.isNotEmpty ? _photos : [if (thumb != null) thumb];
     final sport = sportOf(widget.stadium);
     final place = [sportLabel(sport), if (venue != null) venue['name'] as String, if (venue != null) cityLabel(venueCityKey(venue))].join(' · ');
+    // Taller on a computer, where the photo spans a wide screen.
+    final heroHeight = MediaQuery.of(context).size.width >= 1000 ? 420.0 : 300.0;
     return Semantics(identifier: 'booking_hero', container: true, child: ClipRect(
-      child: SizedBox(height: 300, child: Stack(fit: StackFit.expand, children: [
+      child: SizedBox(height: heroHeight, child: Stack(fit: StackFit.expand, children: [
         if (images.isEmpty)
           Container(
             decoration: BoxDecoration(gradient: LinearGradient(
