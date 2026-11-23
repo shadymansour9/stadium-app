@@ -107,7 +107,7 @@ service cloud.firestore {
       allow update: if managesStadium(stadiumId)
         && request.resource.data.diff(resource.data).affectedKeys()
              .hasOnly(['pricePerHour', 'price', 'openTime', 'closeTime', 'slotMinutes', 'maxPlayers', 'contactPhone',
-                       'payCash', 'payPaybox', 'payboxLink', 'address', 'mapsLink', 'amenities', 'thumb']);
+                       'payCash', 'payPaybox', 'payboxLink', 'address', 'mapsLink', 'amenities', 'thumb', 'thumbUrl']);
     }
 
     // A court's photos (base64 JPEG): anyone signed in sees them; the
