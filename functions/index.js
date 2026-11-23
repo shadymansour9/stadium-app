@@ -3,6 +3,7 @@
 //                                   (bookings and weekly fixed slots), with Excel.
 //   20:00       gameReminders     - everyone in tomorrow's games, and owners of
 //                                   tomorrow's fixed slots, get a reminder.
+//   on cancel   onBookingCancelled / onFixedDateFreed - players and the court admin hear about it.
 //   every hour  sameDayReminders  - games booked after last evening's reminders
 //                                   get one 45 minutes to 3 hours before they start.
 // A booking that got a reminder is marked reminderSentFor: "<d/M>", so nobody
@@ -15,13 +16,15 @@
 //
 // SMS can be added later next to sendMail() once there is an SMS provider.
 const {onSchedule} = require("firebase-functions/v2/scheduler");
+const {onDocumentDeleted, onDocumentUpdated} = require("firebase-functions/v2/firestore");
 const {setGlobalOptions} = require("firebase-functions/v2");
 const {defineSecret, defineString} = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const {
-  israelDay, reportWorkbook, reportEmail, reminderEmail, fixedOn, fixedTime, minutesUntil,
+  israelDay, dayOfKey, isUpcoming, reportWorkbook, reportEmail, reminderEmail, cancelEmail,
+  fixedOn, fixedTime, minutesUntil,
 } = require("./mail");
 
 admin.initializeApp();
@@ -207,4 +210,60 @@ exports.sameDayReminders = onSchedule(
     if (!due.length) return;
     const sent = await remindBookings(mailer(), due, day, "today");
     logger.info("same-day reminders sent", {sent, games: due.length});
+  });
+
+/** Emails of the admins of a court (court_admins doc ids). */
+async function courtAdminEmails(stadiumId) {
+  if (!stadiumId) return [];
+  const snap = await admin.firestore().collection("court_admins")
+    .where("stadiumIds", "array-contains", stadiumId).get();
+  return snap.docs.map((d) => d.id);
+}
+
+// A booking was cancelled (bookings are deleted on cancel). For a game that
+// hasn't started yet: tell its players, and tell the court's admin the time
+// is free again.
+exports.onBookingCancelled = onDocumentDeleted(
+  {document: "bookings/{bookingId}", secrets: [GMAIL_APP_PASSWORD]},
+  async (event) => {
+    const b = event.data && event.data.data();
+    if (!b || b.isDemo === true || !isUpcoming(b.date, b.time)) return;
+    const day = dayOfKey(b.date);
+    const transport = mailer();
+    const users = await usersByUid(uidsOf(b));
+    for (const uid of uidsOf(b)) {
+      const u = users[uid];
+      if (!u || !u.email) continue;
+      const {subject, html} = cancelEmail({to: "player", name: firstName(u), booking: b, day});
+      await sendMail(transport, {to: u.email, subject, html})
+        .catch((e) => logger.error("cancel mail failed", {uid, error: String(e)}));
+    }
+    for (const email of await courtAdminEmails(b.stadiumId)) {
+      const {subject, html} = cancelEmail({to: "admin", booking: b, day});
+      await sendMail(transport, {to: email, subject, html})
+        .catch((e) => logger.error("cancel admin mail failed", {email, error: String(e)}));
+    }
+  });
+
+// A weekly fixed slot was freed for a date ("not coming"): tell the court's admin.
+exports.onFixedDateFreed = onDocumentUpdated(
+  {document: "recurring_blocks/{blockId}", secrets: [GMAIL_APP_PASSWORD]},
+  async (event) => {
+    const before = event.data.before.data() || {};
+    const after = event.data.after.data() || {};
+    const was = new Set(before.skipDates || []);
+    const freed = (after.skipDates || []).filter((k) => !was.has(k));
+    if (!freed.length) return;
+    const emails = await courtAdminEmails(after.stadiumId);
+    if (!emails.length) return;
+    const transport = mailer();
+    const slot = {fixed: true, time: fixedTime(after), stadiumName: after.stadiumName || "", reason: after.reason || ""};
+    for (const key of freed) {
+      if (!isUpcoming(key, slot.time)) continue;
+      const {subject, html} = cancelEmail({to: "admin", booking: slot, day: dayOfKey(key)});
+      for (const email of emails) {
+        await sendMail(transport, {to: email, subject, html})
+          .catch((e) => logger.error("freed mail failed", {email, error: String(e)}));
+      }
+    }
   });
