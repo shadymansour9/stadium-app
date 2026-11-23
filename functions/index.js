@@ -6,6 +6,10 @@
 //   on cancel   onBookingCancelled / onFixedDateFreed - players and the court admin hear about it.
 //   every hour  sameDayReminders  - games booked after last evening's reminders
 //                                   get one 45 minutes to 3 hours before they start.
+//   on booking  onBookingCreated / onBookingUpdated - push to the court admin on a
+//               new booking, to the booker when someone joins; no-show counting.
+// Reminders, cancellations, freed times and the waitlist also go out as push
+// notifications (push.js) to devices that turned them on.
 // A booking that got a reminder is marked reminderSentFor: "<d/M>", so nobody
 // gets the same reminder twice.
 //
@@ -16,7 +20,7 @@
 //
 // SMS can be added later next to sendMail() once there is an SMS provider.
 const {onSchedule} = require("firebase-functions/v2/scheduler");
-const {onDocumentDeleted, onDocumentUpdated} = require("firebase-functions/v2/firestore");
+const {onDocumentCreated, onDocumentDeleted, onDocumentUpdated} = require("firebase-functions/v2/firestore");
 const {setGlobalOptions} = require("firebase-functions/v2");
 const {defineSecret, defineString} = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
@@ -28,6 +32,7 @@ const {
 } = require("./mail");
 
 const NO_SHOW_LIMIT = 3; // same as kNoShowLimit in the app and the rules
+const {sendPush, uidsByEmails} = require("./push");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -35,6 +40,28 @@ setGlobalOptions({region: "europe-west1", maxInstances: 1});
 const GMAIL_APP_PASSWORD = defineSecret("GMAIL_APP_PASSWORD");
 const MAIL_FROM = defineString("MAIL_FROM");
 const MAIL_TEST_TO = defineString("MAIL_TEST_TO", {default: ""});
+// While testing (MAIL_TEST_TO set), pushes only go to these accounts (comma
+// separated emails); empty = no pushes at all while testing.
+const PUSH_TEST_TO = defineString("PUSH_TEST_TO", {default: ""});
+
+/** Push to [uids]; in test mode only to the PUSH_TEST_TO accounts. */
+async function push(uids, msg) {
+  let list = [...new Set(uids)].filter((u) => typeof u === "string" && u && u !== "manual");
+  if (!list.length) return 0;
+  if (MAIL_TEST_TO.value()) {
+    const allowed = new Set(PUSH_TEST_TO.value().split(",").map((e) => e.trim().toLowerCase()).filter(Boolean));
+    const users = await usersByUid(list);
+    list = list.filter((u) => users[u] && allowed.has(String(users[u].email || "").toLowerCase()));
+  }
+  return sendPush(list, msg);
+}
+
+/** Push to a court's admins (by their court_admins emails). */
+async function pushCourtAdmins(stadiumId, msg) {
+  const emails = await courtAdminEmails(stadiumId);
+  if (!emails.length) return 0;
+  return push(await uidsByEmails(emails), msg);
+}
 
 function mailer() {
   return nodemailer.createTransport({
@@ -112,6 +139,11 @@ async function remindBookings(transport, bookings, day, when) {
         logger.error("reminder mail failed", {booking: b.id, uid, error: String(e)});
       }
     }
+    await push(uidsOf(b), {
+      title: `⏰ ${when === "today" ? "היום" : "מחר"} ${b.time} · ${b.stadiumName}`,
+      body: `תזכורת למשחק ביום ${day.dayName} ${day.key}. לא מגיעים? בטלו באפליקציה.`,
+      tag: `reminder-${b.id}`,
+    });
     await admin.firestore().collection("bookings").doc(b.id)
       .set({reminderSentFor: day.key}, {merge: true}).catch(() => {});
   }
@@ -191,6 +223,11 @@ exports.gameReminders = onSchedule(
         const u = users[f.userId];
         if (!u || !u.email) continue;
         const slot = {fixed: true, time: fixedTime(f), stadiumName: f.stadiumName || "", sport: (courts[f.stadiumId] || {}).type};
+        await push([f.userId], {
+          title: `⏰ מחר ${slot.time} · ${slot.stadiumName}`,
+          body: "השעה הקבועה שלך. לא מגיעים? פנו את התאריך ב\"ההזמנות שלי\".",
+          tag: `fixed-${f.id}-${day.key}`,
+        });
         const {subject, html} = reminderEmail({name: firstName(u), booking: slot, day, court: courts[f.stadiumId]});
         try {
           await sendMail(transport, {to: u.email, subject, html});
@@ -234,6 +271,13 @@ async function notifyWaitlist(transport, {stadiumId, dateKey, time, skipUids = [
   for (const d of entries) {
     const e = d.data();
     const u = users[e.userId];
+    if (!skipUids.includes(e.userId)) {
+      await push([e.userId], {
+        title: `🔔 התפנה! ${day.key} ${e.time}`,
+        body: `${e.stadiumName} · מי שמזמין ראשון תופס`,
+        tag: `waitlist-${d.id}`,
+      });
+    }
     if (u && u.email && !skipUids.includes(e.userId)) {
       const {subject, html} = waitlistEmail({name: firstName(u), entry: e, day});
       await sendMail(transport, {to: u.email, subject, html})
@@ -276,6 +320,16 @@ exports.onBookingCancelled = onDocumentDeleted(
       await sendMail(transport, {to: email, subject, html})
         .catch((e) => logger.error("cancel admin mail failed", {email, error: String(e)}));
     }
+    await push(uidsOf(b), {
+      title: `❌ המשחק בוטל · ${day.key} ${b.time}`,
+      body: `${b.stadiumName}. רוצים לשחק? אפשר להזמין שעה אחרת.`,
+      tag: `cancel-${event.params.bookingId}`,
+    });
+    await pushCourtAdmins(b.stadiumId, {
+      title: `הזמנה בוטלה · ${day.key} ${b.time}`,
+      body: `${b.userName || ""} · ${b.stadiumName}. השעה פנויה שוב.`,
+      tag: `cancel-${event.params.bookingId}`,
+    });
     await notifyWaitlist(transport, {stadiumId: b.stadiumId, dateKey: b.date, time: b.time, skipUids: uidsOf(b)});
   });
 
@@ -298,18 +352,39 @@ exports.onFixedDateFreed = onDocumentUpdated(
         await sendMail(transport, {to: email, subject, html})
           .catch((e) => logger.error("freed mail failed", {email, error: String(e)}));
       }
+      await pushCourtAdmins(after.stadiumId, {
+        title: `שעה קבועה התפנתה · ${key} ${slot.time}`,
+        body: `${slot.reason || "הקבוצה"} לא מגיעים. השעה פתוחה להזמנה הפעם.`,
+        tag: `freed-${event.params.blockId}-${key}`,
+      });
       await notifyWaitlist(transport, {stadiumId: after.stadiumId, dateKey: key, time: slot.time, skipUids: [after.userId]});
     }
   });
 
-// The court admin marked "didn't show up" (or undid it): count it on the
-// booker's profile and let them know. At NO_SHOW_LIMIT the rules stop them
-// booking in the app.
-exports.onNoShowMarked = onDocumentUpdated(
+// A booking changed:
+//  - someone joined the game: push to the booker;
+//  - the court admin marked "didn't show up" (or undid it): count it on the
+//    booker's profile and tell them. At NO_SHOW_LIMIT the rules stop them
+//    booking in the app.
+exports.onBookingUpdated = onDocumentUpdated(
   {document: "bookings/{bookingId}", secrets: [GMAIL_APP_PASSWORD]},
   async (event) => {
     const before = event.data.before.data() || {};
     const after = event.data.after.data() || {};
+
+    const was = new Set(before.playerIds || []);
+    const joinedIds = (after.playerIds || []).filter((u) => !was.has(u) && u !== after.userId);
+    if (joinedIds.length && after.userId && after.userId !== "manual" && isUpcoming(after.date, after.time)) {
+      const oldNames = new Set(before.players || []);
+      const names = (after.players || []).filter((n) => !oldNames.has(n));
+      const count = (after.players || []).length;
+      await push([after.userId], {
+        title: `⚽ ${names.join(", ") || "שחקן"} הצטרף למשחק שלך`,
+        body: `${after.stadiumName} · ${after.date} ${after.time} · ${count}${after.maxPlayers ? "/" + after.maxPlayers : ""} שחקנים`,
+        tag: `join-${event.params.bookingId}`,
+      });
+    }
+
     if ((before.noShow === true) === (after.noShow === true)) return;
     const uid = after.userId;
     if (!uid || uid === "manual") return;
@@ -322,6 +397,10 @@ exports.onNoShowMarked = onDocumentUpdated(
       return next;
     });
     if (after.noShow !== true) return;
+    await push([uid], {
+      title: "סומן שלא הגעת להזמנה",
+      body: `${after.stadiumName} · ${after.date} ${after.time}. זו הפעם ה-${count} מתוך ${NO_SHOW_LIMIT}.`,
+    });
     const users = await usersByUid([uid]);
     const u = users[uid];
     if (!u || !u.email) return;
@@ -393,3 +472,16 @@ exports.migrateCourtPhotos = onSchedule(
     }
     logger.info("court photos moved to Storage", {moved});
   });
+
+// A player booked: push to the court's admin (bookings they add by hand
+// themselves are skipped).
+exports.onBookingCreated = onDocumentCreated("bookings/{bookingId}", async (event) => {
+  const b = event.data && event.data.data();
+  if (!b || b.isDemo === true || !b.userId || b.userId === "manual" || b.isManual === true) return;
+  const day = dayOfKey(b.date);
+  await pushCourtAdmins(b.stadiumId, {
+    title: `📅 הזמנה חדשה · ${day ? `יום ${day.dayName} ` : ""}${b.date} ${b.time}`,
+    body: `${b.userName || ""}${b.phone ? " · " + b.phone : ""} · ${b.stadiumName}`,
+    tag: `new-${event.params.bookingId}`,
+  });
+});
