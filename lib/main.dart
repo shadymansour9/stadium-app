@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'push_env.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -351,6 +352,8 @@ class _PlayerShellState extends State<PlayerShell> {
   void initState() {
     super.initState();
     current = this;
+    // Apps ask once; the web asks only after a tap (banner / profile).
+    syncPushToken(ask: !kIsWeb);
   }
 
   @override
@@ -1405,6 +1408,7 @@ Future<void> deleteMyAccount(BuildContext context) async {
 }
 
 Future<void> _signOut([BuildContext? context]) async {
+  await forgetPushToken();
   await FirebaseAuth.instance.signOut();
   // After login uses pushReplacement to admin/venue screens, the auth-gate
   // StreamBuilder is no longer in the widget tree, so it can't route us back
@@ -2695,27 +2699,9 @@ void main() async {
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
   );
 
-  // FCM (push notifications) — only on native platforms. On web it requires
-  // a `firebase-messaging-sw.js` service worker in the `web/` folder, which
-  // isn't set up here, so we skip it to avoid the noisy MIME-type error.
-  if (!kIsWeb) {
-    try {
-      final messaging = FirebaseMessaging.instance;
-      await messaging.requestPermission(alert: true, badge: true, sound: true);
-      final token = await messaging.getToken();
-      if (token != null) {
-        final uid = FirebaseAuth.instance.currentUser?.uid;
-        if (uid != null && !isGuestUser) {
-          await FirebaseFirestore.instance.collection('users').doc(uid).set({'fcmToken': token}, SetOptions(merge: true));
-        }
-      }
-      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-        // No-op: rely on Firestore notifications collection for in-app display.
-      });
-    } catch (_) {
-      // Silent: FCM is optional; failures don't block the app.
-    }
-  }
+  // Push notifications: tokens are saved once someone signed in (see
+  // syncPushToken); here only notifications arriving while the app is open.
+  listenForegroundPush();
   runApp(const StadiumApp());
 }
 
@@ -2729,6 +2715,7 @@ class _StadiumAppState extends State<StadiumApp> {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'STADIUM', debugShowCheckedModeBanner: false,
+    scaffoldMessengerKey: appMessengerKey,
     theme: appThemeData(),
     builder: (context, child) => Directionality(
       textDirection: isHebrew ? TextDirection.rtl : TextDirection.ltr,
@@ -2898,6 +2885,206 @@ class NoShowButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+// ---- push notifications ----
+/// Web push certificate: Firebase console > Project settings > Cloud
+/// Messaging > Web Push certificates (the public key). Empty = no web push yet.
+const String kWebPushVapidKey = '';
+const String _kPushTokenPref = 'pushToken';
+final appMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
+enum PushState { on, off, blocked, unsupported, iosHomeScreen }
+
+Future<PushState> pushState() async {
+  if (isGuestUser) return PushState.unsupported;
+  if (kIsWeb) {
+    if (iosNeedsHomeScreen()) return PushState.iosHomeScreen;
+    if (!webPushSupported() || kWebPushVapidKey.isEmpty) return PushState.unsupported;
+  }
+  try {
+    final s = await FirebaseMessaging.instance.getNotificationSettings();
+    switch (s.authorizationStatus) {
+      case AuthorizationStatus.authorized:
+      case AuthorizationStatus.provisional:
+        return PushState.on;
+      case AuthorizationStatus.denied:
+        return PushState.blocked;
+      default:
+        return PushState.off;
+    }
+  } catch (_) {
+    return PushState.unsupported;
+  }
+}
+
+/// Saves this device's push token on the signed-in user's profile (when
+/// notifications are allowed). [ask] asks for permission first; on the web
+/// that has to come right after a tap.
+Future<PushState> syncPushToken({bool ask = false}) async {
+  var state = await pushState();
+  if (state == PushState.off && ask) {
+    try {
+      await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
+    } catch (_) {}
+    state = await pushState();
+  }
+  if (state != PushState.on) return state;
+  try {
+    final token = await FirebaseMessaging.instance
+        .getToken(vapidKey: kIsWeb ? kWebPushVapidKey : null)
+        .timeout(const Duration(seconds: 20));
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (token != null && uid != null) {
+      await FirebaseFirestore.instance.collection('users').doc(uid)
+          .set({'fcmTokens': FieldValue.arrayUnion([token])}, SetOptions(merge: true));
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kPushTokenPref, token);
+    }
+  } catch (_) {/* notifications are optional */}
+  return state;
+}
+
+/// On sign-out: this device stops getting the account's notifications.
+Future<void> forgetPushToken() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_kPushTokenPref);
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (token != null && uid != null) {
+      await FirebaseFirestore.instance.collection('users').doc(uid)
+          .set({'fcmTokens': FieldValue.arrayRemove([token])}, SetOptions(merge: true))
+          .timeout(const Duration(seconds: 5));
+    }
+    await prefs.remove(_kPushTokenPref);
+  } catch (_) {}
+}
+
+bool _pushListening = false;
+
+/// A notification that arrives while the app is open shows as a snack bar.
+void listenForegroundPush() {
+  if (_pushListening) return;
+  _pushListening = true;
+  try {
+    FirebaseMessaging.onMessage.listen((m) {
+      final n = m.notification;
+      if (n == null) return;
+      appMessengerKey.currentState?.showSnackBar(SnackBar(
+        content: Text([n.title, n.body].whereType<String>().join('\n')),
+        duration: const Duration(seconds: 6),
+      ));
+    });
+  } catch (_) {}
+}
+
+/// Turns notifications on, or explains why they can't be.
+Future<void> openPushSettings(BuildContext context) async {
+  final state = await syncPushToken(ask: true);
+  if (!context.mounted) return;
+  final (String title, String body) = switch (state) {
+    PushState.on => (
+      tr('ההתראות פועלות 🔔', 'Notifications are on 🔔'),
+      tr('תקבל התראה על תזכורות לפני משחק, מי שמצטרף אליך, ביטולים ושעות שהתפנו.',
+         'You get reminders before games, who joins you, cancellations and freed times.'),
+    ),
+    PushState.blocked => (
+      tr('ההתראות חסומות', 'Notifications are blocked'),
+      kIsWeb
+          ? tr('חסמת התראות מהאתר. כדי לפתוח: לוחצים על המנעול שליד הכתובת ← הרשאות ← התראות ← אפשר.',
+               'You blocked notifications for this site. Tap the lock next to the address > Permissions > Notifications > Allow.')
+          : tr('כדי לפתוח: הגדרות הטלפון ← אפליקציות ← Stadium IL ← התראות.',
+               'Phone settings > Apps > Stadium IL > Notifications.'),
+    ),
+    PushState.iosHomeScreen => (
+      tr('באייפון: קודם להוסיף למסך הבית', 'On iPhone: add to Home Screen first'),
+      tr('אפל מאפשרת התראות רק לאתר שנוסף למסך הבית:\n1. בספארי לוחצים "שיתוף" ⬆️\n2. "הוסף למסך הבית"\n3. פותחים מהאייקון החדש ומפעילים כאן שוב.\n(צריך iOS 16.4 ומעלה)',
+         'Apple allows notifications only for sites on the Home Screen:\n1. In Safari tap Share ⬆️\n2. "Add to Home Screen"\n3. Open it from the new icon and turn them on here.\n(iOS 16.4 or later)'),
+    ),
+    _ => (
+      tr('התראות לא זמינות כאן', "Notifications aren't available here"),
+      tr('הדפדפן הזה לא תומך בהתראות. נסו בכרום או באפליקציה.', "This browser doesn't support them. Try Chrome or the app."),
+    ),
+  };
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: cardColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
+      title: Semantics(identifier: 'push_dialog', container: true,
+        child: Text(title, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+      content: Text(body, style: TextStyle(color: textSecondary, height: 1.4)),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx),
+          child: Text(tr('הבנתי', 'OK'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900))),
+      ],
+    ),
+  );
+}
+
+/// Home: "turn on notifications" card, until they're on or it's closed.
+class PushPromptBanner extends StatefulWidget {
+  const PushPromptBanner({super.key});
+  @override
+  State<PushPromptBanner> createState() => _PushPromptBannerState();
+}
+
+class _PushPromptBannerState extends State<PushPromptBanner> {
+  static const _kClosed = 'pushBannerClosed';
+  bool _show = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    var closed = false;
+    try { closed = (await SharedPreferences.getInstance()).getBool(_kClosed) ?? false; } catch (_) {}
+    final state = await pushState();
+    if (mounted) setState(() => _show = !closed && (state == PushState.off || state == PushState.iosHomeScreen));
+  }
+
+  Future<void> _close() async {
+    setState(() => _show = false);
+    try { (await SharedPreferences.getInstance()).setBool(_kClosed, true); } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_show) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: spaceMd),
+      child: Semantics(identifier: 'push_banner', container: true, child: Container(
+        padding: const EdgeInsets.all(spaceSm),
+        decoration: BoxDecoration(
+          color: accentAmber.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(radiusLg),
+          border: Border.all(color: accentAmber.withValues(alpha: 0.35)),
+        ),
+        child: Row(children: [
+          Icon(Icons.notifications_active_outlined, color: accentAmber, size: 22),
+          const SizedBox(width: spaceSm),
+          Expanded(child: Text(
+            tr('קבל תזכורת לפני משחק והודעה כשמישהו מצטרף או כששעה מתפנה',
+               'Get a reminder before games and a note when someone joins or a time frees up'),
+            style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w700))),
+          TextButton(
+            onPressed: () async {
+              await openPushSettings(context);
+              await _check();
+            },
+            style: TextButton.styleFrom(backgroundColor: accentAmber, foregroundColor: Colors.black,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
+            child: Text(tr('הפעל', 'Turn on'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+          ),
+          IconButton(onPressed: _close, visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.close_rounded, color: textSecondary, size: 18)),
+        ]),
+      )),
     );
   }
 }
@@ -5444,6 +5631,7 @@ class _CourtAdminVerifyScreenState extends State<CourtAdminVerifyScreen> with Wi
               const SizedBox(height: spaceMd),
               TextButton(
                 onPressed: () async {
+                  await forgetPushToken();
                   await FirebaseAuth.instance.signOut();
                   if (!context.mounted) return;
                   Navigator.of(context).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false);
@@ -8089,6 +8277,8 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
                         ],
 
                         const NextGameCard(),
+
+                        if (!isGuestUser) const PushPromptBanner(),
 
                         if (isGuestUser) ...[
                           const SizedBox(height: spaceMd),
@@ -10914,6 +11104,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       () => navigateTo(context, const MyTrainingRegistrationsScreen())),
                 ],
                 const SizedBox(height: 10),
+                _menuItem(Icons.notifications_active_outlined, tr('התראות', 'Notifications'), accentAmber,
+                    () => openPushSettings(context)),
+                const SizedBox(height: 10),
                 _menuItem(Icons.contact_support_outlined, tr('צור קשר', 'Contact Us'), accentAmber,
                     () => navigateTo(context, const ContactScreen())),
                 const SizedBox(height: 10),
@@ -13636,6 +13829,10 @@ class _AdminAppBarState extends State<AdminAppBar> {
                   child: _adminMenuRow(Icons.edit_note_outlined, tr('ערוך פרטי קשר', 'Edit Contact Info'), Colors.purple),
                 ),
               PopupMenuItem<String>(
+                value: 'push',
+                child: _adminMenuRow(Icons.notifications_active_outlined, tr('התראות על הזמנות', 'Booking notifications'), accentAmber),
+              ),
+              PopupMenuItem<String>(
                 value: 'theme',
                 child: _adminMenuRow(isLightMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined, isLightMode ? tr('מצב כהה', 'Dark mode') : tr('מצב בהיר', 'Light mode'), textPrimary),
               ),
@@ -13660,6 +13857,9 @@ class _AdminAppBarState extends State<AdminAppBar> {
                 break;
               case 'edit_contact':
                 navigateTo(context, const AppContactConfigScreen());
+                break;
+              case 'push':
+                await openPushSettings(context);
                 break;
               case 'theme':
                 toggleAppTheme();
