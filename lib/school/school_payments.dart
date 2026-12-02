@@ -1,7 +1,8 @@
 part of '../main.dart';
 
 // ==================== KIDS SCHOOL: PAYMENTS ====================
-// Payments go through a PaymentProvider. Today there is one: the venue admin
+// Payments (school sign-ups and store orders) go through a PaymentProvider.
+// Today there is one: the venue admin
 // records money they received (cash, PayBox, transfer). A card provider
 // (Cardcom / Grow) can be added later behind the same interface: it would
 // start a checkout (and, for monthly plans, a standing charge) from a Cloud
@@ -18,9 +19,10 @@ abstract class PaymentProvider {
   /// Whether the parent can pay in the app (card). The manual provider can't.
   bool get parentCanPay;
 
-  /// Records a payment for [regId].
+  /// Records a payment on [target]: a school sign-up or a store order (any
+  /// doc with price, amountPaid, paymentStatus and a payments subcollection).
   Future<void> record({
-    required String regId,
+    required DocumentReference<Map<String, dynamic>> target,
     required num amount,
     required String method,
     String? month,
@@ -28,7 +30,7 @@ abstract class PaymentProvider {
   });
 
   /// Removes a payment recorded by mistake.
-  Future<void> remove({required String regId, required String paymentId});
+  Future<void> remove({required DocumentReference<Map<String, dynamic>> target, required String paymentId});
 }
 
 /// Money the venue admin received themselves.
@@ -63,9 +65,9 @@ class ManualPaymentProvider implements PaymentProvider {
   }
 
   @override
-  Future<void> record({required String regId, required num amount, required String method, String? month, String note = ''}) =>
+  Future<void> record({required DocumentReference<Map<String, dynamic>> target, required num amount, required String method, String? month, String note = ''}) =>
       _db.runTransaction((tx) async {
-        final rRef = _db.collection('school_registrations').doc(regId);
+        final rRef = target;
         final r = (await tx.get(rRef)).data() ?? const {};
         tx.set(rRef.collection('payments').doc(), {
           'amount': amount, 'method': method, 'provider': id, 'month': month ?? '', 'note': note,
@@ -75,8 +77,8 @@ class ManualPaymentProvider implements PaymentProvider {
       });
 
   @override
-  Future<void> remove({required String regId, required String paymentId}) => _db.runTransaction((tx) async {
-        final rRef = _db.collection('school_registrations').doc(regId);
+  Future<void> remove({required DocumentReference<Map<String, dynamic>> target, required String paymentId}) => _db.runTransaction((tx) async {
+        final rRef = target;
         final pRef = rRef.collection('payments').doc(paymentId);
         final r = (await tx.get(rRef)).data() ?? const {};
         final p = (await tx.get(pRef)).data();
@@ -120,19 +122,23 @@ String monthLabel(String key) {
 }
 
 /// Venue admin: a registration's payments and "record a payment".
-Future<void> openPaymentSheet(BuildContext context, String regId, Map<String, dynamic> reg) {
+Future<void> openPaymentSheet(BuildContext context, String regId, Map<String, dynamic> reg) =>
+    openPaymentSheetFor(context, _db.collection('school_registrations').doc(regId));
+
+/// The payment sheet for any payable doc (school sign-up, store order).
+Future<void> openPaymentSheetFor(BuildContext context, DocumentReference<Map<String, dynamic>> target) {
   return showModalBottomSheet(
     context: context,
     backgroundColor: cardColor,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (_) => _PaymentSheet(regId: regId),
+    builder: (_) => _PaymentSheet(target: target),
   );
 }
 
 class _PaymentSheet extends StatefulWidget {
-  final String regId;
-  const _PaymentSheet({required this.regId});
+  final DocumentReference<Map<String, dynamic>> target;
+  const _PaymentSheet({required this.target});
   @override State<_PaymentSheet> createState() => _PaymentSheetState();
 }
 
@@ -144,7 +150,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
   bool _busy = false;
   bool _filled = false;
 
-  DocumentReference<Map<String, dynamic>> get _ref => _db.collection('school_registrations').doc(widget.regId);
+  DocumentReference<Map<String, dynamic>> get _ref => widget.target;
 
   @override
   void dispose() {
@@ -167,7 +173,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     setState(() => _busy = true);
     try {
       await schoolPayments.record(
-        regId: widget.regId,
+        target: _ref,
         amount: amount,
         method: _method,
         month: r['planType'] == kPlanMonthly ? (_month ?? monthKey(DateTime.now())) : null,
@@ -190,7 +196,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
       return;
     }
     try {
-      await schoolPayments.remove(regId: widget.regId, paymentId: payId);
+      await schoolPayments.remove(target: _ref, paymentId: payId);
     } catch (e) {
       if (mounted) showAppError(context, e);
     }
@@ -217,12 +223,12 @@ class _PaymentSheetState extends State<_PaymentSheet> {
             constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
             child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(spaceMd), children: [
               Row(children: [
-                Expanded(child: Text(tr('תשלום · ${r['childName'] ?? ''}', 'Payment · ${r['childName'] ?? ''}'),
+                Expanded(child: Text(tr('תשלום · ${r['childName'] ?? r['userName'] ?? ''}', 'Payment · ${r['childName'] ?? r['userName'] ?? ''}'),
                   style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w900))),
                 _tag(label.$1, label.$2),
               ]),
               const SizedBox(height: 4),
-              Text('${r['planName'] ?? ''} · ₪${(r['price'] as num?)?.round() ?? 0}${monthly ? tr(' לחודש', ' a month') : ''}'
+              Text('${r['planName'] ?? tr('הזמנה מהחנות', 'Store order')} · ₪${(r['price'] as num?)?.round() ?? 0}${monthly ? tr(' לחודש', ' a month') : ''}'
                   '  ·  ${tr('שולם', 'paid')} ₪${state.paid.round()}${monthly ? tr(' החודש', ' this month') : ''}',
                 style: TextStyle(color: textSecondary, fontSize: 13)),
               const SizedBox(height: spaceMd),
