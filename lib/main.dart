@@ -24,6 +24,7 @@ import 'excel_report.dart';
 import 'export_stub.dart' if (dart.library.html) 'export_web.dart';
 import 'school/school_logic.dart';
 import 'modules/license.dart';
+import 'modules/crm_logic.dart';
 
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
