@@ -482,6 +482,9 @@ service cloud.firestore {
       );
       allow create: if isSignedIn()
         && request.resource.data.authorUid == request.auth.uid
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+        && !('sentTo' in request.resource.data)
         && groupDoc(request.resource.data.groupId).data.venueId == request.resource.data.venueId
         && (schoolAdmin(request.resource.data.venueId) || coachesGroup(request.resource.data.groupId));
     }

@@ -138,4 +138,16 @@ function staffPush(kind, {reg, group, waiting = 0}) {
   }
 }
 
-module.exports = {groupTitle, groupWhen, holds, regChange, parentMessage, staffPush};
+/** An update from the school to a group's parents. */
+function messageEmail({name, msg, groupTitle: title, venueName}) {
+  const text = esc(String(msg.text || "")).split(String.fromCharCode(10)).join("<br>");
+  const from = [msg.authorName, venueName].filter(Boolean).map(esc).join(" · ");
+  const html = shell(`
+    <h2 style="margin:0 0 8px">${name ? `${esc(name)}, ` : ""}עדכון מ${esc(title)} 📣</h2>
+    <div style="font-size:16px;line-height:1.6;background:#f4f5f7;border-radius:10px;padding:12px 14px">${text}</div>
+    ${from ? `<p style="color:#666;font-size:13px">${from}</p>` : ""}
+    ${button("לאפליקציה")}`);
+  return {subject: `עדכון: ${title}${venueName ? " · " + venueName : ""}`, html};
+}
+
+module.exports = {groupTitle, groupWhen, holds, regChange, parentMessage, staffPush, messageEmail};

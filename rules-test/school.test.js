@@ -306,6 +306,37 @@ describe("coach decisions", () => {
   });
 });
 
+describe("updates to parents", () => {
+  const msg = (uid, groupId, text = "Training cancelled tomorrow") =>
+    ({venueId: "v1", groupId, authorUid: uid, authorName: "x", text});
+
+  it("the coach writes to their own groups, the venue admin to any", async () => {
+    await assertSucceeds(admin("coach1@test.com").collection("school_messages").add(msg("coach1@test.com", "g1")));
+    await assertFails(admin("coach1@test.com").collection("school_messages").add(msg("coach1@test.com", "g2")));
+    await assertSucceeds(admin("admin1@test.com").collection("school_messages").add(msg("admin1@test.com", "g2")));
+    await assertFails(admin("admin2@test.com").collection("school_messages").add(msg("admin2@test.com", "g2")));
+    await assertFails(parent(0).collection("school_messages").add(msg("parent0", "g1")));
+  });
+
+  it("no empty or huge messages, no faked delivery, no writing as someone else", async () => {
+    const c = admin("coach1@test.com");
+    await assertFails(c.collection("school_messages").add(msg("coach1@test.com", "g1", "")));
+    await assertFails(c.collection("school_messages").add(msg("coach1@test.com", "g1", "x".repeat(1001))));
+    await assertFails(c.collection("school_messages").add({...msg("coach1@test.com", "g1"), sentTo: 99}));
+    await assertFails(c.collection("school_messages").add(msg("admin1@test.com", "g1")));
+  });
+
+  it("the coach reads their own sent updates; the coach's home queries work", async () => {
+    const c = admin("coach1@test.com");
+    await c.collection("school_messages").add(msg("coach1@test.com", "g1"));
+    await assertSucceeds(c.collection("school_messages").where("authorUid", "==", "coach1@test.com").get());
+    await assertFails(c.collection("school_messages").where("venueId", "==", "v1").get());
+    await assertSucceeds(c.collection("school_coaches").where("email", "==", "coach1@test.com").where("active", "==", true).get());
+    await assertSucceeds(c.collection("school_groups").where("coachId", "in", ["c1"]).get());
+    await assertSucceeds(c.collection("school_registrations").where("venueId", "==", "v1").where("groupId", "==", "g1").where("status", "==", "pending").get());
+  });
+});
+
 describe("punch card attendance", () => {
   // The app's mark: read the day (may not exist yet) and the sign-up, then
   // write both.

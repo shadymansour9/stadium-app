@@ -647,3 +647,41 @@ exports.onSchoolPaymentCreated = onDocumentCreated(
     tag: `school-pay-${event.params.payId}`,
   });
 });
+
+// An update from the venue admin or a coach to a group's parents: email,
+// push and an in-app notification to each parent of a child signed up to the
+// group (approved or holding a place). The message doc gets sentTo.
+exports.onSchoolMessageCreated = onDocumentCreated(
+  {document: "school_messages/{msgId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const m = event.data && event.data.data();
+  if (!m || !m.groupId || !m.text) return;
+  const db = admin.firestore();
+  const regs = await db.collection("school_registrations")
+    .where("groupId", "==", m.groupId).where("status", "in", ["approved", "pending"]).get();
+  const parents = [...new Set(regs.docs.map((d) => d.data().parentUserId).filter(Boolean))];
+  const ctx = await schoolContext({venueId: m.venueId}, m.groupId);
+  const title = school.groupTitle(ctx.group);
+  const users = await usersByUid(parents);
+  const transport = mailer();
+  let mailed = 0;
+  for (const uid of parents) {
+    const u = users[uid];
+    if (!u || !u.email) continue;
+    const {subject, html} = school.messageEmail({name: firstName(u), msg: m, groupTitle: title, venueName: ctx.venueName});
+    await sendMail(transport, {to: u.email, subject, html})
+      .then(() => mailed++)
+      .catch((e) => logger.error("school message mail failed", {error: String(e)}));
+  }
+  await push(parents, {title: `📣 ${title}`, body: String(m.text).slice(0, 180), tag: `school-msg-${event.params.msgId}`});
+  const now = new Date().toISOString();
+  const batch = db.batch();
+  for (const uid of parents) {
+    batch.set(db.collection("notifications").doc(), {
+      userId: uid, title: `📣 ${title}${ctx.venueName ? " · " + ctx.venueName : ""}`, body: String(m.text),
+      read: false, createdAt: now, type: "school_message",
+    });
+  }
+  batch.update(event.data.ref, {sentTo: parents.length, sentAt: admin.firestore.FieldValue.serverTimestamp()});
+  await batch.commit();
+  logger.info("school message sent", {group: m.groupId, parents: parents.length, mailed});
+});

@@ -29,6 +29,7 @@ part 'school/school_parent.dart';
 part 'school/school_registrations.dart';
 part 'school/school_attendance.dart';
 part 'school/school_payments.dart';
+part 'school/school_coach.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -324,6 +325,11 @@ Future<Widget> homeScreenForUser(User user) async {
       // A court admin who hasn't opened the verification email yet is told
       // so, instead of silently landing on the player screens.
       return const CourtAdminVerifyScreen();
+    }
+    // A kids-school coach (the email on an active coach card).
+    if (lower.isNotEmpty && (await myCoachCards(lower)).isNotEmpty) {
+      if (await _refreshVerified(user)) return const CoachHomeScreen();
+      return const CourtAdminVerifyScreen(coach: true);
     }
   } catch (_) {/* fall through to the player home */}
   return const PlayerShell();
@@ -5543,7 +5549,9 @@ Widget _adminHint(String text) => Container(
 /// bar with plain-language tabs, and today's bookings first.
 /// Shown to someone listed as a court admin whose email isn't verified yet.
 class CourtAdminVerifyScreen extends StatefulWidget {
-  const CourtAdminVerifyScreen({super.key});
+  /// A kids-school coach rather than a court manager (only the wording changes).
+  final bool coach;
+  const CourtAdminVerifyScreen({super.key, this.coach = false});
   @override State<CourtAdminVerifyScreen> createState() => _CourtAdminVerifyScreenState();
 }
 
@@ -5614,7 +5622,7 @@ class _CourtAdminVerifyScreenState extends State<CourtAdminVerifyScreen> with Wi
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Icon(Icons.mark_email_unread_outlined, color: accentGreen, size: 64),
               const SizedBox(height: spaceMd),
-              Text(tr('אתה מנהל מגרש! עוד צעד אחד', "You're a court manager! One more step"),
+              Text(widget.coach ? tr('אתה מאמן בבית הספר! עוד צעד אחד', "You're a school coach! One more step") : tr('אתה מנהל מגרש! עוד צעד אחד', "You're a court manager! One more step"),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900)),
               const SizedBox(height: spaceSm),
@@ -5628,7 +5636,7 @@ class _CourtAdminVerifyScreenState extends State<CourtAdminVerifyScreen> with Wi
                 textAlign: TextAlign.center, style: TextStyle(color: textSecondary, fontSize: 14, height: 1.4)),
               const SizedBox(height: spaceLg),
               appPrimaryButton(
-                label: _checking ? tr('בודק...', 'Checking...') : tr('אימתתי — פתח את ניהול המגרש', "I've verified — open my court"),
+                label: _checking ? tr('בודק...', 'Checking...') : widget.coach ? tr('אימתתי — פתח את הקבוצות שלי', "I've verified — open my groups") : tr('אימתתי — פתח את ניהול המגרש', "I've verified — open my court"),
                 icon: _checking ? null : Icons.check_rounded,
                 onPressed: _checking ? null : _check,
                 identifier: 'court_admin_verify_check',
@@ -7278,6 +7286,11 @@ class SchoolAdminView extends StatelessWidget {
         title: tr('נוכחות', 'Attendance'),
         subtitle: tr('מי הגיע לאימון (לא חובה). בכרטיסייה יורד אימון.', 'Who came (optional). Punch cards go down.'),
         onTap: () => navigateTo(context, SchoolAttendanceGroupsScreen(venueId: venueId))),
+      const SizedBox(height: spaceSm),
+      schoolMenuTile(context, id: 'school_message_open', icon: Icons.campaign_rounded,
+        title: tr('עדכון להורים', 'Update the parents'),
+        subtitle: tr('הודעה לקבוצה במייל ובהתראה', 'A message to a group by email and notification'),
+        onTap: () => navigateTo(context, SchoolMessageScreen(venueId: venueId))),
       const SizedBox(height: spaceSm),
       schoolMenuTile(context, id: 'school_coaches_open', icon: Icons.sports_rounded,
         title: tr('מאמנים', 'Coaches'),
