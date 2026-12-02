@@ -88,6 +88,26 @@ void main() {
     expect(isRetryableRegError('invalid-argument'), isFalse);
   });
 
+  group('attendance', () {
+    test('punch card: charge once, give back only what was charged', () {
+      var p = punchAfterMark(left: 2, charged: false, present: true);
+      expect((p.left, p.charged), (1, true));
+      p = punchAfterMark(left: p.left, charged: p.charged, present: false);
+      expect((p.left, p.charged), (2, false));
+      final empty = punchAfterMark(left: 0, charged: false, present: true);
+      expect((empty.left, empty.charged), (0, false));
+      final undo = punchAfterMark(left: 0, charged: false, present: false);
+      expect(undo.left, 0);
+    });
+    test('recent training days, newest first, not before the season', () {
+      // 2026-12-02 is a Wednesday.
+      final r = recentSessions(days: [DateTime.sunday, DateTime.wednesday], today: DateTime(2026, 12, 2, 20), count: 3);
+      expect(r, [DateTime(2026, 12, 2), DateTime(2026, 11, 29), DateTime(2026, 11, 25)]);
+      final s = recentSessions(days: [DateTime.sunday], today: DateTime(2026, 12, 2), seasonStart: DateTime(2026, 11, 25));
+      expect(s, [DateTime(2026, 11, 29)]);
+    });
+  });
+
   test('session id', () {
     expect(sessionId('g1', DateTime(2026, 3, 7)), 'g1_2026-03-07');
   });

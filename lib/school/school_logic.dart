@@ -150,3 +150,31 @@ List<DateTime> upcomingSessions({
 /// then say permission-denied rather than a conflict).
 bool isRetryableRegError(String code) =>
     code == 'permission-denied' || code == 'aborted' || code == 'failed-precondition' || code == 'unavailable';
+
+/// Punch card when a child is marked for one session. A session is charged
+/// only when there was one left, and un-marking gives back only a charged
+/// one, so marking with an empty card and undoing it can't add a session.
+({int left, bool charged}) punchAfterMark({required int left, required bool charged, required bool present}) {
+  if (present && !charged) return left > 0 ? (left: left - 1, charged: true) : (left: 0, charged: false);
+  if (!present && charged) return (left: left + 1, charged: false);
+  return (left: left, charged: charged);
+}
+
+/// Training days of a group up to [today] (newest first), within the season.
+List<DateTime> recentSessions({
+  required Iterable<int> days,
+  required DateTime today,
+  int count = 6,
+  DateTime? seasonStart,
+}) {
+  final want = days.toSet();
+  if (want.isEmpty) return const [];
+  final out = <DateTime>[];
+  var d = DateTime(today.year, today.month, today.day);
+  for (var i = 0; i < 120 && out.length < count; i++) {
+    if (seasonStart != null && d.isBefore(seasonStart)) break;
+    if (want.contains(d.weekday)) out.add(d);
+    d = DateTime(d.year, d.month, d.day - 1);
+  }
+  return out;
+}

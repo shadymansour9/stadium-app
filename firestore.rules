@@ -462,8 +462,9 @@ service cloud.firestore {
 
     // Attendance per group per day: the venue admin or the group's coach.
     match /school_sessions/{sessionId} {
+      // (resource == null: a day nobody marked yet reads as empty.)
       allow read: if isSignedIn() && (
-        schoolAdmin(resource.data.venueId) || coachesGroup(resource.data.groupId)
+        resource == null || schoolAdmin(resource.data.venueId) || coachesGroup(resource.data.groupId)
       );
       allow create: if schoolAdmin(request.resource.data.get('venueId', ''))
         || (coachesGroup(request.resource.data.get('groupId', ''))

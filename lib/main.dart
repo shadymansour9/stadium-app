@@ -27,6 +27,7 @@ import 'school/school_logic.dart';
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
 part 'school/school_registrations.dart';
+part 'school/school_attendance.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -7271,6 +7272,11 @@ class SchoolAdminView extends StatelessWidget {
             onTap: () => navigateTo(context, SchoolRegistrationsScreen(venueId: venueId)));
         },
       ),
+      const SizedBox(height: spaceSm),
+      schoolMenuTile(context, id: 'school_attendance_open', icon: Icons.fact_check_rounded,
+        title: tr('נוכחות', 'Attendance'),
+        subtitle: tr('מי הגיע לאימון (לא חובה). בכרטיסייה יורד אימון.', 'Who came (optional). Punch cards go down.'),
+        onTap: () => navigateTo(context, SchoolAttendanceGroupsScreen(venueId: venueId))),
       const SizedBox(height: spaceSm),
       schoolMenuTile(context, id: 'school_coaches_open', icon: Icons.sports_rounded,
         title: tr('מאמנים', 'Coaches'),

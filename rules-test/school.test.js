@@ -293,6 +293,38 @@ describe("coach decisions", () => {
 });
 
 describe("punch card attendance", () => {
+  // The app's mark: read the day (may not exist yet) and the sign-up, then
+  // write both.
+  const mark = (db, regId, present, day = "g1_2026-12-02") => db.runTransaction(async (tx) => {
+    const sRef = db.doc(`school_sessions/${day}`);
+    const rRef = db.doc(`school_registrations/${regId}`);
+    const s = await tx.get(sRef);
+    const r = (await tx.get(rRef)).data();
+    const charged = !!(s.exists && (s.data().charged || {})[regId]);
+    const take = present && !charged && r.sessionsLeft > 0;
+    const give = !present && charged;
+    if (take || give) tx.update(rRef, {sessionsLeft: r.sessionsLeft + (take ? -1 : 1), sessionsUsed: (r.sessionsUsed || 0) + (take ? 1 : -1)});
+    const ch = take ? true : give ? false : charged;
+    if (s.exists) tx.update(sRef, {[`attendance.${regId}`]: present, [`charged.${regId}`]: ch});
+    else tx.set(sRef, {venueId: "v1", groupId: "g1", date: "2026-12-02", attendance: {[regId]: present}, charged: {[regId]: ch}});
+  });
+
+  it("marking a new day, undoing, and the venue admin marking too", async () => {
+    await register(parent(0), {uid: "parent0", regId: "r0", childId: "k0", planId: "p10", price: 500, sessions: 10});
+    await register(parent(1), {uid: "parent1", regId: "r1", childId: "k1", planId: "p10", price: 500, sessions: 10});
+    const coach = admin("coach1@test.com");
+    await assertSucceeds(mark(coach, "r0", true));
+    await assertSucceeds(mark(coach, "r0", false));
+    await assertSucceeds(mark(admin("admin1@test.com"), "r1", true));
+    await assertFails(mark(admin("admin2@test.com"), "r1", false));
+    await assertFails(mark(admin("coach2@test.com"), "r1", false));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      assert.strictEqual((await db.doc("school_registrations/r0").get()).data().sessionsLeft, 10);
+      assert.strictEqual((await db.doc("school_registrations/r1").get()).data().sessionsLeft, 9);
+    });
+  });
+
   it("the coach marks present and the card goes down by one", async () => {
     await register(parent(0), {uid: "parent0", regId: "r0", childId: "k0", planId: "p10", price: 500, sessions: 10});
     const coach = admin("coach1@test.com");

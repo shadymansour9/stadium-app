@@ -396,6 +396,16 @@ class _RegistrationCardState extends State<_RegistrationCard> {
           const SizedBox(height: 4),
           Text('${g == null ? tr('קבוצה שנמחקה', 'Deleted group') : groupTitle(g)}  ·  ${r['planName'] ?? ''} ₪${(r['price'] as num?)?.round() ?? 0}',
             style: TextStyle(color: textSecondary, fontSize: 13)),
+          if (r['planType'] == kPlanPunch && status != kRegWaitlisted)
+            Row(children: [
+              _tag(tr('נשארו ${(r['sessionsLeft'] as num?)?.toInt() ?? 0} אימונים', '${(r['sessionsLeft'] as num?)?.toInt() ?? 0} sessions left'),
+                ((r['sessionsLeft'] as num?) ?? 0) > 0 ? colorInfo : colorError),
+              if (!widget.isCoach && (status == kRegApproved || status == kRegPending))
+                Semantics(identifier: 'school_reg_punch_${widget.id}', button: true, container: true, child: TextButton(
+                  onPressed: () => editPunchCard(context, widget.id, r),
+                  child: Text(tr('עדכן', 'Update'), style: TextStyle(color: colorInfo, fontWeight: FontWeight.w800)),
+                )),
+            ]),
           if (!fits)
             Text(tr('שימו לב: לא בשנתון של הקבוצה', "Note: not the group's birth year"), style: TextStyle(color: colorWarning, fontSize: 12, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
