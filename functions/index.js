@@ -24,7 +24,7 @@
 //
 // SMS can be added later next to sendMail() once there is an SMS provider.
 const {onSchedule} = require("firebase-functions/v2/scheduler");
-const {onDocumentCreated, onDocumentDeleted, onDocumentUpdated} = require("firebase-functions/v2/firestore");
+const {onDocumentCreated, onDocumentDeleted, onDocumentUpdated, onDocumentWritten} = require("firebase-functions/v2/firestore");
 const {setGlobalOptions} = require("firebase-functions/v2");
 const {defineSecret, defineString} = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
@@ -764,3 +764,41 @@ exports.schoolWeeklyReport = onSchedule(
     }
     logger.info("school weekly reports sent", {sent});
   });
+
+// ==================== COURT ADMINS -> VENUES ====================
+// A court admin runs the kids school of the venues their courts belong to:
+// court_admins/{email}.venueIds, kept in step with stadiumIds and each
+// court's venueId (firestore.rules read venueIds). Runs on every change of an
+// admin or of a court's venue, and nightly for everyone.
+
+async function syncAdminVenues(ref, data) {
+  const ids = (data && data.stadiumIds) || [];
+  const courts = await courtsById(ids);
+  const want = [...new Set(ids.map((id) => (courts[id] || {}).venueId).filter(Boolean))].sort();
+  const have = [...((data && data.venueIds) || [])].sort();
+  if (want.join(",") === have.join(",")) return false;
+  await ref.set({venueIds: want}, {merge: true});
+  return true;
+}
+
+exports.onCourtAdminWritten = onDocumentWritten("court_admins/{email}", async (event) => {
+  const after = event.data && event.data.after;
+  if (!after || !after.exists) return;
+  if (await syncAdminVenues(after.ref, after.data())) logger.info("admin venues synced", {admin: event.params.email});
+});
+
+exports.onCourtVenueChanged = onDocumentWritten("stadiums/{courtId}", async (event) => {
+  const before = event.data.before.exists ? event.data.before.data() : {};
+  const after = event.data.after.exists ? event.data.after.data() : {};
+  if (before.venueId === after.venueId) return;
+  const admins = await admin.firestore().collection("court_admins")
+    .where("stadiumIds", "array-contains", event.params.courtId).get();
+  for (const a of admins.docs) await syncAdminVenues(a.ref, a.data());
+});
+
+exports.syncAllAdminVenues = onSchedule({schedule: "30 3 * * *", timeZone: "Asia/Jerusalem"}, async () => {
+  const admins = await admin.firestore().collection("court_admins").get();
+  let changed = 0;
+  for (const a of admins.docs) if (await syncAdminVenues(a.ref, a.data())) changed++;
+  logger.info("admin venues nightly sync", {changed});
+});
