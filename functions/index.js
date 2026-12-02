@@ -39,6 +39,7 @@ const NO_SHOW_LIMIT = 3; // same as kNoShowLimit in the app and the rules
 const {sendPush, uidsByEmails} = require("./push");
 const school = require("./school");
 const {bookingSlot} = require("./slots");
+const crm = require("./crm");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -844,4 +845,116 @@ exports.syncBookingSlots = onSchedule({schedule: "0 4 * * *", timeZone: "Asia/Je
   }
   await batch.commit();
   logger.info("booking slots synced", {bookings: ids.size});
+});
+
+// ==================== CRM: customers per venue ====================
+// venue_customers is rebuilt from bookings (functions/crm.js) for venues
+// that bought the CRM: on every booking change for the customers involved,
+// when the owner turns the CRM on, and every night (debts move as days pass).
+// Notes and tags (the venue admin's) are never touched here.
+
+const crmOn = (venue) => !!(venue && venue.license && venue.license.modules && venue.license.modules.crm === true);
+const israelYmd = () => school.ymd(israelDay(0).date);
+
+async function venueOfCourt(courtId) {
+  if (!courtId) return null;
+  const c = await admin.firestore().collection("stadiums").doc(courtId).get();
+  const venueId = c.exists ? c.data().venueId : null;
+  if (!venueId) return null;
+  const v = await admin.firestore().collection("venues").doc(venueId).get();
+  return v.exists ? {id: venueId, ...v.data()} : null;
+}
+
+async function courtsOfVenue(venueId) {
+  const snap = await admin.firestore().collection("stadiums").where("venueId", "==", venueId).get();
+  return snap.docs.map((d) => d.id);
+}
+
+async function bookingsAt(courtIds) {
+  const db = admin.firestore();
+  const out = [];
+  for (let i = 0; i < courtIds.length; i += 30) {
+    const snap = await db.collection("bookings").where("stadiumId", "in", courtIds.slice(i, i + 30)).get();
+    snap.docs.forEach((d) => out.push(d.data()));
+  }
+  return out;
+}
+
+/** Writes cards (server fields only; notes, tags and cancellations stay). */
+async function saveCards(venueId, cards) {
+  const db = admin.firestore();
+  const list = Object.values(cards);
+  for (let i = 0; i < list.length; i += 400) {
+    const batch = db.batch();
+    for (const card of list.slice(i, i + 400)) {
+      batch.set(db.collection("venue_customers").doc(`${venueId}__${card.key}`),
+        {...card, updatedAt: admin.firestore.FieldValue.serverTimestamp()}, {merge: true});
+    }
+    await batch.commit();
+  }
+  return list.length;
+}
+
+async function rebuildVenueCustomers(venueId) {
+  const courtIds = await courtsOfVenue(venueId);
+  if (!courtIds.length) return 0;
+  const cards = crm.buildCustomers({venueId, courtIds, bookings: await bookingsAt(courtIds), today: israelYmd()});
+  return saveCards(venueId, cards);
+}
+
+/** Recomputes the cards of the customers in one booking (before and after). */
+async function refreshCustomers(venue, keys) {
+  const db = admin.firestore();
+  const courtIds = await courtsOfVenue(venue.id);
+  // By id: one booking can come back from several queries.
+  const byId = new Map();
+  const add = (snap) => snap.docs.forEach((d) => byId.set(d.id, d.data()));
+  let manualRead = false;
+  for (const key of keys) {
+    if (key.startsWith("tel_")) {
+      // Hand-entered bookings (userId "manual"): read once, the phone is matched in buildCustomers.
+      if (!manualRead) add(await db.collection("bookings").where("userId", "==", "manual").get());
+      manualRead = true;
+    } else {
+      add(await db.collection("bookings").where("userId", "==", key).get());
+      add(await db.collection("bookings").where("playerIds", "array-contains", key).get());
+    }
+  }
+  const all = crm.buildCustomers({venueId: venue.id, courtIds, bookings: [...byId.values()], today: israelYmd()});
+  const wanted = {};
+  for (const key of keys) if (all[key]) wanted[key] = all[key];
+  return saveCards(venue.id, wanted);
+}
+
+exports.onBookingWrittenCrm = onDocumentWritten("bookings/{bookingId}", async (event) => {
+  const before = event.data.before.exists ? event.data.before.data() : null;
+  const after = event.data.after.exists ? event.data.after.data() : null;
+  const b = after || before;
+  const venue = await venueOfCourt(b && b.stadiumId);
+  if (!crmOn(venue)) return;
+  const keys = new Set();
+  for (const x of [before, after]) if (x) crm.customersOf(x).forEach((c) => keys.add(c.key));
+  if (!keys.size) return;
+  // A cancelled booking is deleted: count it for the booker if it was still ahead.
+  if (before && !after && crm.bookingYmd(before) >= israelYmd()) {
+    const booker = crm.customersOf(before).find((c) => c.role === "booker");
+    if (booker) {
+      await admin.firestore().collection("venue_customers").doc(`${venue.id}__${booker.key}`)
+        .set({venueId: venue.id, key: booker.key, cancellations: admin.firestore.FieldValue.increment(1)}, {merge: true});
+    }
+  }
+  await refreshCustomers(venue, [...keys]);
+});
+
+exports.onVenueCrmTurnedOn = onDocumentUpdated("venues/{venueId}", async (event) => {
+  if (crmOn(event.data.before.data()) || !crmOn(event.data.after.data())) return;
+  const n = await rebuildVenueCustomers(event.params.venueId);
+  logger.info("crm built", {venue: event.params.venueId, customers: n});
+});
+
+exports.rebuildCustomersNightly = onSchedule({schedule: "30 4 * * *", timeZone: "Asia/Jerusalem"}, async () => {
+  const venues = await admin.firestore().collection("venues").get();
+  for (const v of venues.docs) {
+    if (crmOn(v.data())) await rebuildVenueCustomers(v.id).catch((e) => logger.error("crm rebuild failed", {venue: v.id, error: String(e)}));
+  }
 });

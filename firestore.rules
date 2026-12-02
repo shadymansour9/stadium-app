@@ -249,6 +249,20 @@ service cloud.firestore {
       );
     }
 
+    // CRM: a card per customer per venue, built by the server from bookings.
+    // Only the venue's admins (module on) and the owner see it; the admins
+    // (module live) change only their notes and tags.
+    match /venue_customers/{cardId} {
+      allow read: if isAdmin() || (managesVenue(resource.data.venueId) && moduleOn(resource.data.venueId, 'crm'));
+      allow update: if (isAdmin() || (managesVenue(resource.data.venueId) && moduleLive(resource.data.venueId, 'crm')))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'tags', 'notesUpdatedAt'])
+        && request.resource.data.get('notes', '') is string
+        && request.resource.data.get('notes', '').size() <= 2000
+        && request.resource.data.get('tags', []) is list
+        && request.resource.data.get('tags', []).size() <= 20;
+      allow create, delete: if isOwner();
+    }
+
     // Plan name, monthly price and the owner's notes: the owner only.
     match /venue_licenses/{venueId} {
       allow read, write: if isOwner();
