@@ -23,6 +23,7 @@ import 'israel_cities.dart';
 import 'excel_report.dart';
 import 'export_stub.dart' if (dart.library.html) 'export_web.dart';
 import 'school/school_logic.dart';
+import 'modules/license.dart';
 
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
@@ -31,6 +32,10 @@ part 'school/school_attendance.dart';
 part 'school/school_payments.dart';
 part 'school/school_coach.dart';
 part 'school/school_summary.dart';
+part 'modules/owner_licenses.dart';
+part 'modules/venue_modules.dart';
+part 'modules/crm_screens.dart';
+part 'modules/store_admin.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -328,7 +333,7 @@ Future<Widget> homeScreenForUser(User user) async {
       return const CourtAdminVerifyScreen();
     }
     // A kids-school coach (the email on an active coach card).
-    if (lower.isNotEmpty && (await myCoachCards(lower)).isNotEmpty) {
+    if (lower.isNotEmpty && (await myCoachCards(lower)).isNotEmpty && await coachSchoolOpen(lower)) {
       if (await _refreshVerified(user)) return const CoachHomeScreen();
       return const CourtAdminVerifyScreen(coach: true);
     }
@@ -442,7 +447,7 @@ class _PlayerShellState extends State<PlayerShell> {
               _item(0, 'tab_home', Icons.home_rounded, tr('בית', 'Home')),
               _item(1, 'tab_bookings', Icons.calendar_month_rounded, tr('ההזמנות שלי', 'My bookings')),
               _item(3, 'tab_join', Icons.group_add_rounded, tr('הצטרף', 'Join')),
-              _item(2, 'tab_school', Icons.school_rounded, tr('בית ספר', 'School')),
+              if (anySchoolOpen()) _item(2, 'tab_school', Icons.school_rounded, tr('בית ספר', 'School')),
               _item(4, 'tab_profile', Icons.person_rounded, tr('פרופיל', 'Profile')),
             ]),
           ),
@@ -4201,6 +4206,27 @@ const double kAdminMaxWidth = 1200;
 /// The owner's screen: open clubs and courts, pick their admins, turn the
 /// kids school on. Bookings and reports belong to each court's admin.
 class _SuperAdminScreenState extends State<SuperAdminScreen> {
+  /// 'courts' (courts and admins) or 'plans' (paid modules per venue).
+  String _tab = 'courts';
+
+  Widget _tabChip(String id, IconData icon, String label) => Semantics(
+    identifier: 'owner_tab_$id',
+    button: true,
+    selected: _tab == id,
+    container: true,
+    child: ChoiceChip(
+      selected: _tab == id,
+      onSelected: (_) => setState(() => _tab = id),
+      avatar: Icon(icon, size: 18, color: _tab == id ? onAccent : accentGreen),
+      label: Text(label),
+      showCheckmark: false,
+      selectedColor: accentGreen,
+      backgroundColor: cardColor,
+      labelStyle: TextStyle(color: _tab == id ? onAccent : textPrimary, fontWeight: FontWeight.w800),
+      side: BorderSide(color: _tab == id ? accentGreen : borderColor),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: bgColor,
@@ -4211,13 +4237,24 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         child: Row(children: [
           Icon(Icons.shield_outlined, color: accentAmber, size: 20),
           const SizedBox(width: 8),
-          Text(tr('מגרשים ומנהלים', 'Courts & admins'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+          Text(_tab == 'plans' ? tr('חבילות ומודולים', 'Plans & modules') : tr('מגרשים ומנהלים', 'Courts & admins'),
+            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
         ]),
       ),
     ),
     body: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: kAdminMaxWidth),
-      child: CourtsAdminTab(),
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
+          child: Row(children: [
+            _tabChip('courts', Icons.stadium_outlined, tr('מגרשים ומנהלים', 'Courts & admins')),
+            const SizedBox(width: 8),
+            _tabChip('plans', Icons.workspace_premium_outlined, tr('חבילות ומודולים', 'Plans & modules')),
+          ]),
+        ),
+        Expanded(child: _tab == 'plans' ? const OwnerLicensesView() : CourtsAdminTab()),
+      ]),
     )),
   );
 }
@@ -6585,8 +6622,7 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
     final name = court['name'] as String;
     final price = (court['price'] as num?)?.round() ?? 0;
     final venue = venueForStadium(id);
-    final hasSchool = venue?['hasTraining'] == true;
-    if (_tab == 'school' && venue == null) _tab = 'today';
+    if (_tab == 'school' || _tab == 'reports') _tab = 'more';
 
     final Widget body;
     switch (_tab) {
@@ -6596,14 +6632,18 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
       case 'requests':
         body = FixedRequestsAdminView(key: ValueKey('req_$id'), court: court);
         break;
-      case 'school':
-        void refresh() { if (mounted) setState(() {}); }
-        body = hasSchool
-            ? SchoolAdminView(key: ValueKey('school_$id'), court: court, venue: venue!, onChanged: refresh)
-            : SchoolOffView(key: ValueKey('school_off_$id'), venue: venue!, onChanged: refresh);
+      case 'customers':
+        final crm = venueModule(venue, kModCrm);
+        body = crm == ModuleAccess.off
+            ? const LockedModuleCard(module: kModCrm)
+            : Column(children: [
+                if (crm == ModuleAccess.readOnly) readOnlyBanner(),
+                Expanded(child: CrmHome(key: ValueKey('crm_${venue?['id']}'), venueId: venue?['id'] as String? ?? '', readOnly: crm == ModuleAccess.readOnly)),
+              ]);
         break;
-      case 'reports':
-        body = AdminStadiumTab(key: ValueKey('rep_$id'), stadiumName: name, stadiumId: id, price: price, limitedTools: true, mode: AdminTabMode.reports);
+      case 'more':
+        body = VenueMoreView(key: ValueKey('more_$id'), court: court, venue: venue,
+          onChanged: () => loadCatalog().then((_) { if (mounted) setState(() {}); }));
         break;
       default:
         body = CourtBookingsView(key: ValueKey('today_$id'), court: court, onOpenRequests: () => setState(() => _tab = 'requests'));
@@ -6657,8 +6697,8 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
             _navItem('today', Icons.event_note_rounded, tr('הזמנות', 'Bookings')),
             _navItem('schedule', Icons.calendar_month_rounded, tr('לוח שעות', 'Schedule')),
             _navItem('requests', Icons.event_repeat_rounded, tr('בקשות', 'Requests')),
-            if (venue != null) _navItem('school', Icons.school_rounded, tr('בית ספר', 'School')),
-            _navItem('reports', Icons.bar_chart_rounded, tr('דוחות', 'Reports')),
+            _navItem('customers', Icons.people_alt_rounded, tr('לקוחות', 'Customers')),
+            _navItem('more', Icons.grid_view_rounded, tr('עוד', 'More')),
           ]),
         ),
       ),
@@ -8934,7 +8974,7 @@ class SchoolsScreen extends StatelessWidget {
         stream: FirebaseFirestore.instance.collection('school_groups').where('active', isEqualTo: true).snapshots(),
         builder: (context, snap) {
         final open = {for (final g in snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) g.data()['venueId']};
-        final schools = venues.where((v) => v['hasTraining'] == true && open.contains(v['id'])).toList();
+        final schools = venues.where((v) => schoolOpenAt(v) && open.contains(v['id'])).toList();
         if (!snap.hasData && !snap.hasError) return appLoading();
         return ListView(padding: const EdgeInsets.all(spaceMd), children: [
         Text(tr('בחר בית ספר והירשם לקבוצת אימון', 'Pick a school and join a training group'),
@@ -11308,7 +11348,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 _menuItem(Icons.calendar_month_outlined, tr('ההזמנות שלי', 'My Bookings'), accentGreen,
                     () => openPlayerTab(context, 1)),
-                if (venues.any((v) => v['hasTraining'] == true)) ...[
+                if (anySchoolOpen()) ...[
                   const SizedBox(height: 10),
                   _menuItem(Icons.school_outlined, tr('הילדים והרישומים שלי', 'My kids & sign-ups'), colorInfo,
                       () => navigateTo(context, const MySchoolScreen())),

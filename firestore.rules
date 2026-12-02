@@ -207,6 +207,35 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ================= PAID MODULES (licensing) =================
+    // venues/{id}.license = {modules: {crm, store, kids_school: bool},
+    // status: trial | active | suspended, trialEnds: timestamp}; only the owner
+    // writes it (venues are owner-written). On = the venue bought the module:
+    // its admins may read the module's data. Live = on, and active or in a
+    // trial that hasn't ended: they may also change it. Suspended or an ended
+    // trial keeps everything readable but read-only.
+    function licenseOf(venueId) {
+      return get(/databases/$(database)/documents/venues/$(venueId)).data.get('license', {});
+    }
+    function moduleOn(venueId, module) {
+      return venueId is string && venueId != ''
+        && exists(/databases/$(database)/documents/venues/$(venueId))
+        && licenseOf(venueId).get('modules', {}).get(module, false) == true;
+    }
+    function moduleLive(venueId, module) {
+      return moduleOn(venueId, module) && (
+        licenseOf(venueId).get('status', '') == 'active'
+        || (licenseOf(venueId).get('status', '') == 'trial'
+            && (licenseOf(venueId).get('trialEnds', null) == null
+                || request.time < licenseOf(venueId).trialEnds))
+      );
+    }
+
+    // Plan name, monthly price and the owner's notes: the owner only.
+    match /venue_licenses/{venueId} {
+      allow read, write: if isOwner();
+    }
+
     // ================= KIDS SCHOOL (scoped by venueId) =================
     // Venue admin: a court admin whose appointment lists the venue
     // (court_admins/{email}.venueIds), or the owner. Coach: the email on a
@@ -218,8 +247,12 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/court_admins/$(request.auth.token.email))
         && venueId in get(/databases/$(database)/documents/court_admins/$(request.auth.token.email)).data.get('venueIds', []);
     }
+    // Changes: the module must be live. Reads: the module must be on.
     function schoolAdmin(venueId) {
-      return isAdmin() || managesVenue(venueId);
+      return isAdmin() || (managesVenue(venueId) && moduleLive(venueId, 'kids_school'));
+    }
+    function schoolRead(venueId) {
+      return isAdmin() || (managesVenue(venueId) && moduleOn(venueId, 'kids_school'));
     }
     function coachDoc(coachId) {
       return get(/databases/$(database)/documents/school_coaches/$(coachId));
@@ -230,7 +263,8 @@ service cloud.firestore {
         && coachId is string && coachId != ''
         && exists(/databases/$(database)/documents/school_coaches/$(coachId))
         && coachDoc(coachId).data.get('email', '') == request.auth.token.email
-        && coachDoc(coachId).data.get('active', true) == true;
+        && coachDoc(coachId).data.get('active', true) == true
+        && moduleLive(coachDoc(coachId).data.get('venueId', ''), 'kids_school');
     }
     function groupDoc(groupId) {
       return get(/databases/$(database)/documents/school_groups/$(groupId));
@@ -344,7 +378,7 @@ service cloud.firestore {
     match /school_registrations/{regId} {
       allow read: if isSignedIn() && (
         resource.data.parentUserId == request.auth.uid
-        || schoolAdmin(resource.data.venueId)
+        || schoolRead(resource.data.venueId)
         || coachesGroup(resource.data.groupId)
       );
       // A parent registers their own child; price and punch sessions come from
@@ -353,6 +387,7 @@ service cloud.firestore {
         isMember()
         && request.resource.data.parentUserId == request.auth.uid
         && get(/databases/$(database)/documents/children/$(request.resource.data.childId)).data.parentUserId == request.auth.uid
+        && moduleLive(request.resource.data.venueId, 'kids_school')
         && groupDoc(request.resource.data.groupId).data.venueId == request.resource.data.venueId
         && groupDoc(request.resource.data.groupId).data.get('active', true) == true
         && get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.venueId == request.resource.data.venueId
@@ -408,7 +443,7 @@ service cloud.firestore {
       match /private/{docId} {
         allow read: if isSignedIn() && (
           get(regPath(regId)).data.parentUserId == request.auth.uid
-          || schoolAdmin(get(regPath(regId)).data.venueId)
+          || schoolRead(get(regPath(regId)).data.venueId)
           || coachesGroup(get(regPath(regId)).data.groupId)
         );
         allow write: if isSignedIn() && (
@@ -422,7 +457,7 @@ service cloud.firestore {
       match /payments/{payId} {
         allow read: if isSignedIn() && (
           get(regPath(regId)).data.parentUserId == request.auth.uid
-          || schoolAdmin(get(regPath(regId)).data.venueId)
+          || schoolRead(get(regPath(regId)).data.venueId)
         );
         allow write: if schoolAdmin(get(regPath(regId)).data.venueId);
       }
@@ -432,7 +467,7 @@ service cloud.firestore {
     match /school_sessions/{sessionId} {
       // (resource == null: a day nobody marked yet reads as empty.)
       allow read: if isSignedIn() && (
-        resource == null || schoolAdmin(resource.data.venueId) || coachesGroup(resource.data.groupId)
+        resource == null || schoolRead(resource.data.venueId) || coachesGroup(resource.data.groupId)
       );
       allow create: if schoolAdmin(request.resource.data.get('venueId', ''))
         || (coachesGroup(request.resource.data.get('groupId', ''))
@@ -446,7 +481,7 @@ service cloud.firestore {
     // the venue admin or the group's coach; the server delivers them.
     match /school_messages/{msgId} {
       allow read: if isSignedIn() && (
-        resource.data.authorUid == request.auth.uid || schoolAdmin(resource.data.venueId)
+        resource.data.authorUid == request.auth.uid || schoolRead(resource.data.venueId)
       );
       allow create: if isSignedIn()
         && request.resource.data.authorUid == request.auth.uid
