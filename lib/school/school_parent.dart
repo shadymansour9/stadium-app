@@ -948,7 +948,7 @@ class _MyRegistrationCardState extends State<_MyRegistrationCard> {
     final status = r['status'] as String? ?? '';
     final active = _regActive(r);
     final st = regStatusLabel(status);
-    final pay = payStatusLabel(r['paymentStatus'] as String? ?? kPayUnpaid);
+    final pay = paymentStateLabel(r);
     final venue = venueById(r['venueId'] as String? ?? '');
     final venueName = isHebrew ? (venue?['name'] as String? ?? '') : (venue?['nameEn'] as String? ?? venue?['name'] as String? ?? '');
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -986,6 +986,25 @@ class _MyRegistrationCardState extends State<_MyRegistrationCard> {
                   if (r['planType'] == kPlanPunch && status != kRegWaitlisted)
                     _tag(tr('נשארו ${(r['sessionsLeft'] as num?)?.toInt() ?? 0} אימונים', '${(r['sessionsLeft'] as num?)?.toInt() ?? 0} sessions left'), colorInfo),
                 ]),
+                if (active && status != kRegWaitlisted && owesMoney(r, DateTime.now())) ...[
+                  const SizedBox(height: 6),
+                  Builder(builder: (_) {
+                    final court = g == null ? null : allStadiums.cast<Map<String, dynamic>?>().firstWhere(
+                        (c) => c?['id'] == g['stadiumId'], orElse: () => null);
+                    final link = court?['payPaybox'] == true ? payboxLinkOf(court) : '';
+                    final due = paymentState(r, DateTime.now()).due.round();
+                    if (link.isEmpty) {
+                      return Text(tr('לתשלום ₪$due: מזומן לבית הספר או לפי מה שבית הספר יגיד.', 'To pay ₪$due: cash to the school or as the school tells you.'),
+                        style: TextStyle(color: textSecondary, fontSize: 12));
+                    }
+                    return Semantics(identifier: 'my_registration_paybox_${widget.id}', button: true, container: true, child: OutlinedButton.icon(
+                      onPressed: () => openExternalLink(context, Uri.parse(link.startsWith('http') ? link : 'https://$link')),
+                      icon: const Icon(Icons.phone_iphone, color: Color(0xFF00A3E0)),
+                      label: Text(tr('לתשלום ₪$due ב-PayBox', 'Pay ₪$due with PayBox'),
+                        style: const TextStyle(color: Color(0xFF00A3E0), fontWeight: FontWeight.w800)),
+                    ));
+                  }),
+                ],
                 if (sessions.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(tr('האימונים הבאים: ', 'Next: ') + sessions.map((d) => '${dayShort(d.weekday)} ${d.day}/${d.month}').join(' · '),

@@ -178,3 +178,31 @@ List<DateTime> recentSessions({
   }
   return out;
 }
+
+/// Payment methods the school records by hand.
+const String kPayCash = 'cash';
+const String kPayPaybox = 'paybox';
+const String kPayTransfer = 'transfer';
+const String kPayOther = 'other';
+
+/// "yyyy-MM".
+String monthKey(DateTime d) => '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}';
+
+/// What a registration owes now. Monthly plans: this month's payments
+/// (registrations.paidMonths {"yyyy-MM": amount}); season and punch card:
+/// everything paid (amountPaid).
+({String status, num paid, num due}) paymentState(Map<String, dynamic> reg, DateTime now) {
+  final price = (reg['price'] as num?) ?? 0;
+  final num paid = reg['planType'] == kPlanMonthly
+      ? (((reg['paidMonths'] as Map?) ?? const {})[monthKey(now)] as num? ?? 0)
+      : ((reg['amountPaid'] as num?) ?? 0);
+  final due = price - paid;
+  return (status: paymentStatusFor(price, paid), paid: paid, due: due > 0 ? due : 0);
+}
+
+/// Whether the school expects money from this registration now.
+bool owesMoney(Map<String, dynamic> reg, DateTime now) {
+  final s = reg['status'] as String? ?? '';
+  if (s != kRegApproved && s != kRegPending) return false;
+  return paymentState(reg, now).status != kPayPaid;
+}

@@ -633,3 +633,17 @@ exports.onSchoolRegistrationUpdated = onDocumentUpdated(
     }
   }
 });
+
+// The school recorded a payment: a push to the parent.
+exports.onSchoolPaymentCreated = onDocumentCreated(
+  {document: "school_registrations/{regId}/payments/{payId}"}, async (event) => {
+  const p = event.data && event.data.data();
+  if (!p) return;
+  const reg = (await admin.firestore().collection("school_registrations").doc(event.params.regId).get()).data();
+  if (!reg || !reg.parentUserId) return;
+  await push([reg.parentUserId], {
+    title: `💳 התקבל תשלום ₪${Math.round(p.amount || 0)}`,
+    body: `${reg.childName || ""} · ${reg.planName || ""}`.trim(),
+    tag: `school-pay-${event.params.payId}`,
+  });
+});

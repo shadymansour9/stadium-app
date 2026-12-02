@@ -28,6 +28,7 @@ part 'school/school_admin.dart';
 part 'school/school_parent.dart';
 part 'school/school_registrations.dart';
 part 'school/school_attendance.dart';
+part 'school/school_payments.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;

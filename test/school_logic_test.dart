@@ -108,6 +108,31 @@ void main() {
     });
   });
 
+  group('payments', () {
+    final dec = DateTime(2026, 12, 15);
+    test('monthly: only this month counts', () {
+      final reg = {'planType': kPlanMonthly, 'price': 200, 'status': kRegApproved, 'amountPaid': 400,
+        'paidMonths': {'2026-11': 200, '2026-12': 50}};
+      final s = paymentState(reg, dec);
+      expect((s.status, s.paid, s.due), (kPayPartial, 50, 150));
+      expect(paymentState(reg, DateTime(2026, 11, 3)).status, kPayPaid);
+      expect(paymentState(reg, DateTime(2027, 1, 1)).status, kPayUnpaid);
+      expect(monthKey(dec), '2026-12');
+    });
+    test('season and punch card: the total paid', () {
+      final reg = {'planType': kPlanPunch, 'price': 500, 'status': kRegApproved, 'amountPaid': 500};
+      expect(paymentState(reg, dec).status, kPayPaid);
+      expect(owesMoney(reg, dec), isFalse);
+      expect(owesMoney({...reg, 'amountPaid': 100}, dec), isTrue);
+    });
+    test('only approved or pending sign-ups owe money', () {
+      final reg = {'planType': kPlanSeason, 'price': 900, 'amountPaid': 0};
+      expect(owesMoney({...reg, 'status': kRegWaitlisted}, dec), isFalse);
+      expect(owesMoney({...reg, 'status': kRegCancelled}, dec), isFalse);
+      expect(owesMoney({...reg, 'status': kRegPending}, dec), isTrue);
+    });
+  });
+
   test('session id', () {
     expect(sessionId('g1', DateTime(2026, 3, 7)), 'g1_2026-03-07');
   });

@@ -135,16 +135,21 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
             if (_groupFilter != null && !groups.containsKey(_groupFilter)) _groupFilter = null;
             final all = rSnap.data!.where((r) => _groupFilter == null || r.data()['groupId'] == _groupFilter).toList()
               ..sort((a, b) => _createdMs(a.data()).compareTo(_createdMs(b.data())));
+            final now = DateTime.now();
             List<QueryDocumentSnapshot<Map<String, dynamic>>> of(String tab) => all.where((r) {
               final s = r.data()['status'] as String? ?? '';
+              if (tab == 'unpaid') return owesMoney(r.data(), now);
               return tab == 'past' ? (s == kRegRejected || s == kRegCancelled) : s == tab;
             }).toList();
             final tabs = [
               (kRegPending, tr('ממתינים לאישור', 'To approve')),
               (kRegWaitlisted, tr('רשימת המתנה', 'Waitlist')),
               (kRegApproved, tr('רשומים', 'Signed up')),
+              if (!_isCoach) ('unpaid', tr('לא שילמו', "Didn't pay")),
               ('past', tr('נדחו / בוטלו', 'Rejected / cancelled')),
             ];
+            final unpaidTotal = _tab == 'unpaid'
+                ? of('unpaid').fold<num>(0, (total, r) => total + paymentState(r.data(), now).due) : 0;
             final shown = of(_tab);
             if (_tab == 'past') shown.sort((a, b) => _createdMs(b.data()).compareTo(_createdMs(a.data())));
             // Waiting children's place in their group's line.
@@ -210,6 +215,10 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
                     Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: _adminHint(tr(
                       'ב${groupTitle(e.value)} יש מקום פנוי ו-${perGroup[e.key]} ממתינים. אשר את הראשון ברשימה כדי לתת לו את המקום.',
                       '${groupTitle(e.value)} has a free place and ${perGroup[e.key]} waiting. Approve the first in line to give them the place.'))),
+                if (_tab == 'unpaid' && shown.isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: _adminHint(tr(
+                    '${shown.length} לא שילמו עדיין, סה"כ ₪${unpaidTotal.round()}. במנוי חודשי נבדק החודש הנוכחי.',
+                    "${shown.length} haven't paid yet, ₪${unpaidTotal.round()} in all. Monthly plans: this month."))),
                 if (shown.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: spaceXl),
@@ -219,6 +228,7 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
                         kRegPending => tr('אין הרשמות שמחכות לאישור', 'Nothing waiting for approval'),
                         kRegWaitlisted => tr('אין אף אחד ברשימת המתנה', 'Nobody on the waitlist'),
                         kRegApproved => tr('עוד אין ילדים רשומים', 'No children signed up yet'),
+                        'unpaid' => tr('כולם שילמו 👏', 'Everyone paid 👏'),
                         _ => tr('אין', 'None'),
                       },
                     ),
@@ -396,6 +406,15 @@ class _RegistrationCardState extends State<_RegistrationCard> {
           const SizedBox(height: 4),
           Text('${g == null ? tr('קבוצה שנמחקה', 'Deleted group') : groupTitle(g)}  ·  ${r['planName'] ?? ''} ₪${(r['price'] as num?)?.round() ?? 0}',
             style: TextStyle(color: textSecondary, fontSize: 13)),
+          if (!widget.isCoach && (status == kRegApproved || status == kRegPending))
+            Row(children: [
+              _tag(paymentStateLabel(r).$1, paymentStateLabel(r).$2),
+              Semantics(identifier: 'school_reg_pay_${widget.id}', button: true, container: true, child: TextButton.icon(
+                onPressed: () => openPaymentSheet(context, widget.id, r),
+                icon: Icon(Icons.payments_outlined, size: 18, color: accentGreen),
+                label: Text(tr('תשלום', 'Payment'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+              )),
+            ]),
           if (r['planType'] == kPlanPunch && status != kRegWaitlisted)
             Row(children: [
               _tag(tr('נשארו ${(r['sessionsLeft'] as num?)?.toInt() ?? 0} אימונים', '${(r['sessionsLeft'] as num?)?.toInt() ?? 0} sessions left'),

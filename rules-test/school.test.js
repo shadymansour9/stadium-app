@@ -209,6 +209,20 @@ describe("who sees what", () => {
     await assertSucceeds(admin(OWNER).doc("school_registrations/r0").get());
   });
 
+  it("only the venue admin records a payment; the parent sees it", async () => {
+    const pay = (db) => db.runTransaction(async (tx) => {
+      const rRef = db.doc("school_registrations/r0");
+      const r = (await tx.get(rRef)).data();
+      tx.set(rRef.collection("payments").doc("pay1"), {amount: 200, method: "cash", provider: "manual", month: "2026-12"});
+      tx.update(rRef, {amountPaid: (r.amountPaid || 0) + 200, paidMonths: {"2026-12": 200}, paymentStatus: "paid"});
+    });
+    await assertFails(pay(admin("coach1@test.com")));
+    await assertFails(pay(parent(0)));
+    await assertSucceeds(pay(admin("admin1@test.com")));
+    await assertSucceeds(parent(0).doc("school_registrations/r0/payments/pay1").get());
+    await assertFails(parent(1).doc("school_registrations/r0/payments/pay1").get());
+  });
+
   it("an unverified email gets nothing", async () => {
     const db = env.authenticatedContext("x", {email: "admin1@test.com", email_verified: false, firebase: {sign_in_provider: "password"}}).firestore();
     await assertFails(db.doc("school_registrations/r0").get());
