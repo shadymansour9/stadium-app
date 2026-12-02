@@ -74,8 +74,8 @@ after(async () => env && env.cleanup());
 beforeEach(async () => {
   await env.clearFirestore();
   const docs = {
-    "venues/v1": {name: "V1", hasTraining: true},
-    "venues/v2": {name: "V2"},
+    "venues/v1": {name: "V1", hasTraining: true, license: {modules: {kids_school: true}, status: "active"}},
+    "venues/v2": {name: "V2", license: {modules: {kids_school: true}, status: "active"}},
     "court_admins/admin1@test.com": {stadiumIds: ["s1"], venueIds: ["v1"]},
     "court_admins/admin2@test.com": {stadiumIds: ["s2"], venueIds: ["v2"]},
     "school_plans/p1": {venueId: "v1", type: "monthly", price: 200, sessions: 0},
@@ -403,5 +403,56 @@ describe("punch card attendance", () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       assert.strictEqual((await ctx.firestore().doc("school_registrations/r0").get()).data().sessionsLeft, 9);
     });
+  });
+});
+
+describe("paid modules (licensing)", () => {
+  const lic = (license) => seed({"venues/v1": {name: "V1", hasTraining: true, license}});
+  const DAY = 24 * 3600 * 1000;
+
+  beforeEach(async () => {
+    await register(parent(0), {uid: "parent0", regId: "r0", childId: "k0"});
+  });
+
+  it("only the owner sets a venue's license, plan and price", async () => {
+    await assertFails(admin("admin1@test.com").doc("venues/v1").update({"license.modules.crm": true}));
+    await assertFails(admin("admin1@test.com").doc("venue_licenses/v1").get());
+    await assertFails(admin("admin1@test.com").doc("venue_licenses/v1").set({monthlyPrice: 0}));
+    await assertSucceeds(admin(OWNER).doc("venue_licenses/v1").set({plan: "Pro", monthlyPrice: 99}));
+    await assertSucceeds(admin(OWNER).doc("venues/v1").update({"license.modules.crm": true}));
+  });
+
+  it("module off: the venue admin, the coach and parents are locked out", async () => {
+    await lic({modules: {kids_school: false}, status: "active"});
+    await assertFails(admin("admin1@test.com").doc("school_registrations/r0").get());
+    await assertFails(admin("admin1@test.com").doc("school_groups/g9").set({venueId: "v1", capacity: 5, seatCount: 0}));
+    await assertFails(admin("coach1@test.com").doc("school_registrations/r0").get());
+    await assertFails(registerOnce(parent(1), {uid: "parent1", regId: "r1", childId: "k1"}));
+    // The parent still sees their own sign-up; the owner sees everything.
+    await assertSucceeds(parent(0).doc("school_registrations/r0").get());
+    await assertSucceeds(admin(OWNER).doc("school_registrations/r0").get());
+  });
+
+  it("trial over or suspended: read-only for the venue admin", async () => {
+    for (const license of [
+      {modules: {kids_school: true}, status: "trial", trialEnds: new Date(Date.now() - DAY)},
+      {modules: {kids_school: true}, status: "suspended"},
+    ]) {
+      await lic(license);
+      await assertSucceeds(admin("admin1@test.com").doc("school_registrations/r0").get());
+      await assertFails(admin("admin1@test.com").doc("school_registrations/r0").update({status: "approved"}));
+      await assertFails(admin("admin1@test.com").doc("school_groups/g9").set({venueId: "v1", capacity: 5, seatCount: 0}));
+    }
+  });
+
+  it("a trial that is still running works fully", async () => {
+    await lic({modules: {kids_school: true}, status: "trial", trialEnds: new Date(Date.now() + DAY)});
+    await assertSucceeds(admin("admin1@test.com").doc("school_groups/g9").set({venueId: "v1", capacity: 5, seatCount: 0}));
+    await assertSucceeds(registerOnce(parent(1), {uid: "parent1", regId: "r1", childId: "k1"}));
+  });
+
+  it("no license at all = everything paid is off", async () => {
+    await seed({"venues/v1": {name: "V1", hasTraining: true}});
+    await assertFails(admin("admin1@test.com").doc("school_registrations/r0").get());
   });
 });
