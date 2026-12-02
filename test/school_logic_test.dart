@@ -59,6 +59,28 @@ void main() {
     expect(registerInto(seatCount: 0, capacity: 0).status, kRegWaitlisted);
   });
 
+  group('days and sessions', () {
+    test('days sort Sunday first', () {
+      expect(sortedDays([DateTime.monday, DateTime.sunday, DateTime.thursday]),
+          [DateTime.sunday, DateTime.monday, DateTime.thursday]);
+    });
+    test('dates round-trip', () {
+      expect(ymd(DateTime(2026, 9, 1)), '2026-09-01');
+      expect(parseYmd('2026-09-01'), DateTime(2026, 9, 1));
+      expect(parseYmd(''), isNull);
+    });
+    test('next sessions follow the days and the season', () {
+      // 2026-12-02 is a Wednesday.
+      final s = upcomingSessions(days: [DateTime.sunday, DateTime.wednesday], from: DateTime(2026, 12, 2, 18), count: 3);
+      expect(s, [DateTime(2026, 12, 2), DateTime(2026, 12, 6), DateTime(2026, 12, 9)]);
+      final late = upcomingSessions(days: [DateTime.sunday], from: DateTime(2026, 12, 2), seasonStart: DateTime(2027, 1, 1));
+      expect(late.first, DateTime(2027, 1, 3));
+      final ended = upcomingSessions(days: [DateTime.sunday], from: DateTime(2026, 12, 2), seasonEnd: DateTime(2026, 12, 7));
+      expect(ended, [DateTime(2026, 12, 6)]);
+      expect(upcomingSessions(days: const [], from: DateTime(2026, 12, 2)), isEmpty);
+    });
+  });
+
   test('session id', () {
     expect(sessionId('g1', DateTime(2026, 3, 7)), 'g1_2026-03-07');
   });

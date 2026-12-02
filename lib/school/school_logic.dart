@@ -101,3 +101,46 @@ bool holdsSeat(String status) => status == kRegPending || status == kRegApproved
 /// Session doc id for a group on a day.
 String sessionId(String groupId, DateTime day) =>
     '${groupId}_${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+
+/// Group training days are DateTime weekdays (1 = Monday … 7 = Sunday),
+/// shown Sunday first like an Israeli week.
+const List<int> kWeekOrderIL = [
+  DateTime.sunday, DateTime.monday, DateTime.tuesday, DateTime.wednesday,
+  DateTime.thursday, DateTime.friday, DateTime.saturday,
+];
+
+List<int> sortedDays(Iterable<int> days) =>
+    kWeekOrderIL.where(days.toSet().contains).toList();
+
+/// "yyyy-MM-dd".
+String ymd(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+DateTime? parseYmd(String? s) {
+  if (s == null || s.length != 10) return null;
+  final y = int.tryParse(s.substring(0, 4)), m = int.tryParse(s.substring(5, 7)), d = int.tryParse(s.substring(8, 10));
+  if (y == null || m == null || d == null) return null;
+  return DateTime(y, m, d);
+}
+
+/// The next [count] training days of a group from [from] (inclusive), inside
+/// its season when it has one.
+List<DateTime> upcomingSessions({
+  required Iterable<int> days,
+  required DateTime from,
+  int count = 4,
+  DateTime? seasonStart,
+  DateTime? seasonEnd,
+}) {
+  final want = days.toSet();
+  if (want.isEmpty || count <= 0) return const [];
+  var d = DateTime(from.year, from.month, from.day);
+  if (seasonStart != null && d.isBefore(seasonStart)) d = DateTime(seasonStart.year, seasonStart.month, seasonStart.day);
+  final out = <DateTime>[];
+  for (var i = 0; i < 400 && out.length < count; i++) {
+    if (seasonEnd != null && d.isAfter(seasonEnd)) break;
+    if (want.contains(d.weekday)) out.add(d);
+    d = DateTime(d.year, d.month, d.day + 1);
+  }
+  return out;
+}

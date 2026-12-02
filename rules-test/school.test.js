@@ -204,6 +204,21 @@ describe("who sees what", () => {
     await assertFails(db.doc("school_registrations/r0").get());
   });
 
+  it("the venue admin opens groups empty and edits them without touching seats", async () => {
+    const a = admin("admin1@test.com");
+    await assertSucceeds(a.doc("school_groups/g5").set({venueId: "v1", capacity: 10, seatCount: 0, days: [7, 3]}));
+    await assertFails(a.doc("school_groups/g6").set({venueId: "v1", capacity: 10, seatCount: 3}));
+    await assertSucceeds(a.doc("school_groups/g1").update({capacity: 8, startTime: "17:00", coachId: "c2"}));
+    await assertFails(a.doc("school_groups/g1").update({venueId: "v2"}));
+  });
+
+  it("the venue admin can look up a group's waitlist", async () => {
+    await assertSucceeds(admin("admin1@test.com").collection("school_registrations")
+        .where("venueId", "==", "v1").where("groupId", "==", "g1").where("status", "==", "waitlisted").limit(1).get());
+    await assertFails(admin("admin2@test.com").collection("school_registrations")
+        .where("venueId", "==", "v1").where("groupId", "==", "g1").get());
+  });
+
   it("the venue admin turns the school on and off, nothing else", async () => {
     await assertSucceeds(admin("admin1@test.com").doc("venues/v1").update({hasTraining: false}));
     await assertFails(admin("admin1@test.com").doc("venues/v1").update({name: "x"}));

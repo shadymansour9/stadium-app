@@ -214,10 +214,17 @@ class SchoolCoachesScreen extends StatelessWidget {
           label: Text(tr('מאמן חדש', 'New coach'), style: const TextStyle(fontWeight: FontWeight.w900)),
         )),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _db.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
+        builder: (context, groupSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _db.collection('school_coaches').where('venueId', isEqualTo: venueId).snapshots(),
         builder: (context, snap) {
           if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
           if (!snap.hasData) return appLoading();
+          final groupsOf = <String, List<String>>{};
+          for (final g in groupSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+            if (g.data()['active'] == false) continue;
+            groupsOf.putIfAbsent((g.data()['coachId'] as String?) ?? '', () => []).add(groupTitle(g.data()));
+          }
           final docs = snap.data!.docs.toList()
             ..sort((a, b) {
               final act = ((b.data()['active'] != false) ? 1 : 0) - ((a.data()['active'] != false) ? 1 : 0);
@@ -234,11 +241,13 @@ class SchoolCoachesScreen extends StatelessWidget {
           return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
             padding: const EdgeInsets.fromLTRB(spaceMd, spaceMd, spaceMd, 96),
             children: [
-              AdaptiveGrid(children: [for (final d in docs) _CoachCard(venueId: venueId, id: d.id, data: d.data())]),
+              AdaptiveGrid(children: [
+                for (final d in docs) _CoachCard(venueId: venueId, id: d.id, data: d.data(), groups: groupsOf[d.id] ?? const []),
+              ]),
             ],
           )));
         },
-      ),
+      )),
     );
   }
 }
@@ -259,7 +268,8 @@ class _CoachCard extends StatelessWidget {
   final String venueId;
   final String id;
   final Map<String, dynamic> data;
-  const _CoachCard({required this.venueId, required this.id, required this.data});
+  final List<String> groups;
+  const _CoachCard({required this.venueId, required this.id, required this.data, this.groups = const []});
 
   @override
   Widget build(BuildContext context) {
@@ -290,6 +300,9 @@ class _CoachCard extends StatelessWidget {
                     style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
                   if (phone.isNotEmpty)
                     Text(phone, textDirection: TextDirection.ltr, style: TextStyle(color: textSecondary, fontSize: 12)),
+                  if (groups.isNotEmpty)
+                    Text(groups.join(' · '), maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Wrap(spacing: 6, runSpacing: 4, children: [
                     if (!active) _tag(tr('לא פעיל', 'Inactive'), textSecondary),
@@ -802,6 +815,545 @@ class _SchoolPlanEditScreenState extends State<SchoolPlanEditScreen> {
               onPressed: _busy ? null : _delete,
               icon: Icon(Icons.delete_outline, color: colorError),
               label: Text(tr('מחק מנוי', 'Delete plan'), style: TextStyle(color: colorError, fontWeight: FontWeight.w800)),
+            )),
+          ],
+          const SizedBox(height: spaceXl),
+        ]),
+      ))),
+    );
+  }
+}
+
+// ---------------- groups ----------------
+
+/// Short day name for a DateTime weekday: א׳ … ש׳ / Sun … Sat.
+String dayShort(int weekday) {
+  const he = ['ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳', 'א׳'];
+  const en = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  return (isHebrew ? he : en)[(weekday - 1) % 7];
+}
+
+/// "א׳, ד׳ · 17:00–18:30".
+String groupWhenLabel(Map<String, dynamic> g) {
+  final days = sortedDays(((g['days'] as List?) ?? const []).cast<int>()).map(dayShort).join(', ');
+  final time = '${g['startTime'] ?? ''}–${g['endTime'] ?? ''}';
+  return days.isEmpty ? time : '$days · $time';
+}
+
+/// The group's name, else "שנתון 2016–2017".
+String groupTitle(Map<String, dynamic> g) {
+  final n = ((g['name'] as String?) ?? '').trim();
+  if (n.isNotEmpty) return n;
+  final years = birthYearsLabel(g['birthYearFrom'] as int?, g['birthYearTo'] as int?);
+  return years.isEmpty ? tr('קבוצה', 'Group') : tr('שנתון $years', 'Born $years');
+}
+
+String _dmy(DateTime d) => '${d.day}/${d.month}/${d.year}';
+
+/// "1/9/2026 – 30/6/2027", or '' without a season.
+String seasonLabel(Map<String, dynamic> g) {
+  final a = parseYmd(g['seasonStart'] as String?), b = parseYmd(g['seasonEnd'] as String?);
+  if (a == null && b == null) return '';
+  return '${a == null ? '' : _dmy(a)} – ${b == null ? '' : _dmy(b)}';
+}
+
+String _courtName(String? id) {
+  for (final s in allStadiums) {
+    if (s['id'] == id) return (s['name'] as String?) ?? '';
+  }
+  return '';
+}
+
+Stream<QuerySnapshot<Map<String, dynamic>>> _venueCoaches(String venueId) =>
+    _db.collection('school_coaches').where('venueId', isEqualTo: venueId).snapshots();
+
+class SchoolGroupsScreen extends StatelessWidget {
+  final String venueId;
+  final String? defaultCourtId;
+  const SchoolGroupsScreen({super.key, required this.venueId, this.defaultCourtId});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: _schoolAppBar(tr('קבוצות', 'Groups'), 'school_groups_screen'),
+      floatingActionButton: Semantics(identifier: 'school_group_add', button: true, container: true,
+        child: FloatingActionButton.extended(
+          backgroundColor: accentGreen,
+          foregroundColor: onAccent,
+          onPressed: () => navigateTo(context, SchoolGroupEditScreen(venueId: venueId, defaultCourtId: defaultCourtId)),
+          icon: const Icon(Icons.group_add_rounded),
+          label: Text(tr('קבוצה חדשה', 'New group'), style: const TextStyle(fontWeight: FontWeight.w900)),
+        )),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _venueCoaches(venueId),
+        builder: (context, coachSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _db.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
+          builder: (context, snap) {
+            if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
+            if (!snap.hasData) return appLoading();
+            final coaches = {for (final d in coachSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) d.id: d.data()};
+            final docs = snap.data!.docs.toList()
+              ..sort((a, b) {
+                final act = ((b.data()['active'] != false) ? 1 : 0) - ((a.data()['active'] != false) ? 1 : 0);
+                if (act != 0) return act;
+                return ((b.data()['birthYearFrom'] as int?) ?? 0).compareTo((a.data()['birthYearFrom'] as int?) ?? 0);
+              });
+            if (docs.isEmpty) {
+              return appEmptyState(
+                icon: Icons.groups_rounded,
+                title: tr('עוד אין קבוצות', 'No groups yet'),
+                subtitle: tr('פתח קבוצה לפי שנתון לידה, בחר מאמן, ימים, שעות וכמה ילדים נכנסים.',
+                    'Open a group by birth year, pick a coach, days, times and how many kids fit.'),
+              );
+            }
+            return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
+              padding: const EdgeInsets.fromLTRB(spaceMd, spaceMd, spaceMd, 96),
+              children: [
+                AdaptiveGrid(children: [
+                  for (final d in docs)
+                    _GroupCard(venueId: venueId, id: d.id, data: d.data(), coach: coaches[d.data()['coachId']]),
+                ]),
+              ],
+            )));
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupCard extends StatelessWidget {
+  final String venueId;
+  final String id;
+  final Map<String, dynamic> data;
+  final Map<String, dynamic>? coach;
+  const _GroupCard({required this.venueId, required this.id, required this.data, this.coach});
+
+  @override
+  Widget build(BuildContext context) {
+    final active = data['active'] != false;
+    final cap = (data['capacity'] as num?)?.toInt() ?? 0;
+    final seats = (data['seatCount'] as num?)?.toInt() ?? 0;
+    final full = cap > 0 && seats >= cap;
+    final years = birthYearsLabel(data['birthYearFrom'] as int?, data['birthYearTo'] as int?);
+    final hasName = ((data['name'] as String?) ?? '').trim().isNotEmpty;
+    final court = _courtName(data['stadiumId'] as String?);
+    final season = seasonLabel(data);
+    Widget line(IconData icon, String text) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(children: [
+        Icon(icon, size: 15, color: textSecondary),
+        const SizedBox(width: 6),
+        Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textSecondary, fontSize: 13))),
+      ]),
+    );
+    return Semantics(
+      identifier: 'school_group_$id',
+      button: true,
+      container: true,
+      child: Material(
+        color: cardColor,
+        borderRadius: BorderRadius.circular(radiusXl),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radiusXl),
+          onTap: () => navigateTo(context, SchoolGroupEditScreen(venueId: venueId, id: id, data: data)),
+          child: Opacity(
+            opacity: active ? 1 : 0.55,
+            child: Container(
+              padding: const EdgeInsets.all(spaceMd),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusXl), border: Border.all(color: borderColor)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(groupTitle(data), maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
+                  if (!active) _tag(tr('לא פעילה', 'Inactive'), textSecondary)
+                  else if (full) _tag(tr('מלאה', 'Full'), colorWarning),
+                  const SizedBox(width: 4),
+                  Icon(Icons.edit_outlined, color: textSecondary, size: 18),
+                ]),
+                if (hasName && years.isNotEmpty) line(Icons.cake_outlined, tr('שנתון $years', 'Born $years')),
+                line(Icons.schedule_rounded, groupWhenLabel(data)),
+                line(Icons.sports_rounded, coach == null ? tr('בלי מאמן עדיין', 'No coach yet') : (coach!['name'] as String? ?? '')),
+                if (court.isNotEmpty) line(Icons.stadium_outlined, court),
+                if (season.isNotEmpty) line(Icons.date_range_rounded, season),
+                const SizedBox(height: spaceSm),
+                Row(children: [
+                  Expanded(child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: cap > 0 ? (seats / cap).clamp(0.0, 1.0) : 0,
+                      minHeight: 8,
+                      backgroundColor: borderColor,
+                      color: full ? colorWarning : accentGreen,
+                    ),
+                  )),
+                  const SizedBox(width: spaceSm),
+                  Text(tr('$seats/$cap ילדים', '$seats/$cap kids'),
+                    style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
+                ]),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Add or edit a group. Never writes seatCount (registrations move it), so an
+/// edit can't clash with a parent signing up at the same moment.
+class SchoolGroupEditScreen extends StatefulWidget {
+  final String venueId;
+  final String? id;
+  final Map<String, dynamic>? data;
+  final String? defaultCourtId;
+  const SchoolGroupEditScreen({super.key, required this.venueId, this.id, this.data, this.defaultCourtId});
+  @override State<SchoolGroupEditScreen> createState() => _SchoolGroupEditScreenState();
+}
+
+class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name, _capacity;
+  int? _yearFrom, _yearTo;
+  String? _coachId;
+  late Set<int> _days;
+  late String _start, _end;
+  String? _courtId;
+  DateTime? _seasonStart, _seasonEnd;
+  late bool _active;
+  bool _busy = false;
+  String _error = '';
+
+  bool get _isNew => widget.id == null;
+
+  List<Map<String, dynamic>> get _courts {
+    final ids = ((venueById(widget.venueId)?['stadiumIds'] as List?) ?? const []).cast<String>();
+    return allStadiums.where((s) => ids.contains(s['id'])).toList();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final d = widget.data ?? const {};
+    _name = TextEditingController(text: (d['name'] as String?) ?? '');
+    _capacity = TextEditingController(text: '${(d['capacity'] as num?)?.toInt() ?? 15}');
+    _yearFrom = d['birthYearFrom'] as int?;
+    _yearTo = d['birthYearTo'] as int?;
+    final coach = (d['coachId'] as String?) ?? '';
+    _coachId = coach.isEmpty ? null : coach;
+    _days = ((d['days'] as List?) ?? const []).cast<int>().toSet();
+    _start = kCourtTimes.contains(d['startTime']) ? d['startTime'] as String : '17:00';
+    _end = kCourtTimes.contains(d['endTime']) ? d['endTime'] as String : '18:30';
+    final courts = _courts;
+    final wanted = (d['stadiumId'] as String?) ?? widget.defaultCourtId;
+    _courtId = courts.any((c) => c['id'] == wanted) ? wanted : (courts.isEmpty ? null : courts.first['id'] as String);
+    _seasonStart = parseYmd(d['seasonStart'] as String?);
+    _seasonEnd = parseYmd(d['seasonEnd'] as String?);
+    _active = d['active'] != false;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _capacity.dispose();
+    super.dispose();
+  }
+
+  Widget _dropdown<T>(String id, String label, T? value, List<(T, String)> items, ValueChanged<T?> onChanged) => Semantics(
+    identifier: id,
+    container: true,
+    child: DropdownButtonFormField<T>(
+      value: items.any((i) => i.$1 == value) ? value : null,
+      items: [for (final i in items) DropdownMenuItem<T>(value: i.$1, child: Text(i.$2, overflow: TextOverflow.ellipsis))],
+      isExpanded: true,
+      dropdownColor: cardColor,
+      style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
+      decoration: InputDecoration(
+        labelText: label,
+        labelStyle: TextStyle(color: textSecondary),
+        filled: true,
+        fillColor: cardColor,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
+      ),
+      onChanged: onChanged,
+    ),
+  );
+
+  Future<void> _pickDate(bool start) async {
+    final now = DateTime.now();
+    final current = start ? _seasonStart : _seasonEnd;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current ?? (start ? now : (_seasonStart ?? now).add(const Duration(days: 300))),
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 3),
+      builder: (_, child) => Theme(data: appThemeData(), child: child!),
+    );
+    if (picked == null) return;
+    setState(() {
+      if (start) {
+        _seasonStart = picked;
+      } else {
+        _seasonEnd = picked;
+      }
+    });
+  }
+
+  Widget _dateButton(String id, String label, DateTime? value, bool start) => Expanded(child: Semantics(
+    identifier: id,
+    button: true,
+    container: true,
+    child: InkWell(
+      borderRadius: BorderRadius.circular(radiusMd),
+      onTap: () => _pickDate(start),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 14),
+        decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
+        child: Row(children: [
+          Icon(Icons.event_rounded, size: 18, color: textSecondary),
+          const SizedBox(width: 6),
+          Expanded(child: Text(value == null ? label : _dmy(value),
+            style: TextStyle(color: value == null ? textSecondary : textPrimary, fontWeight: FontWeight.w700))),
+          if (value != null)
+            InkWell(
+              onTap: () => setState(() {
+                if (start) {
+                  _seasonStart = null;
+                } else {
+                  _seasonEnd = null;
+                }
+              }),
+              child: Icon(Icons.close_rounded, size: 18, color: textSecondary),
+            ),
+        ]),
+      ),
+    ),
+  ));
+
+  int _minutes(String t) => t == '00:00' ? 24 * 60 : int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3));
+
+  Future<void> _save() async {
+    setState(() => _error = '');
+    if (!_formKey.currentState!.validate()) return;
+    String? err;
+    if (_yearFrom == null || _yearTo == null) {
+      err = tr('בחר שנתון', 'Choose the birth years');
+    } else if (_days.isEmpty) {
+      err = tr('בחר לפחות יום אימון אחד', 'Choose at least one training day');
+    } else if (_minutes(_end) <= _minutes(_start)) {
+      err = tr('שעת הסיום צריכה להיות אחרי שעת ההתחלה', 'The end time must be after the start time');
+    } else if (_seasonStart != null && _seasonEnd != null && !_seasonEnd!.isAfter(_seasonStart!)) {
+      err = tr('סוף העונה צריך להיות אחרי ההתחלה', 'The season must end after it starts');
+    }
+    if (err != null) {
+      setState(() => _error = err!);
+      return;
+    }
+    final capacity = int.parse(_capacity.text.trim());
+    setState(() => _busy = true);
+    try {
+      if (!_isNew) {
+        // Never below the kids already in the group.
+        final fresh = await _db.collection('school_groups').doc(widget.id).get();
+        final seats = (fresh.data()?['seatCount'] as num?)?.toInt() ?? 0;
+        if (capacity < seats) {
+          if (!mounted) return;
+          setState(() {
+            _busy = false;
+            _error = tr('כבר רשומים $seats ילדים. אי אפשר פחות מקומות מזה.', "$seats kids are already in. Capacity can't be lower.");
+          });
+          return;
+        }
+      }
+      final from = _yearFrom! <= _yearTo! ? _yearFrom! : _yearTo!;
+      final to = _yearFrom! <= _yearTo! ? _yearTo! : _yearFrom!;
+      final data = <String, dynamic>{
+        'venueId': widget.venueId,
+        'name': _name.text.trim(),
+        'birthYearFrom': from,
+        'birthYearTo': to,
+        'coachId': _coachId ?? '',
+        'days': sortedDays(_days),
+        'startTime': _start,
+        'endTime': _end,
+        'stadiumId': _courtId ?? '',
+        'capacity': capacity,
+        'seasonStart': _seasonStart == null ? '' : ymd(_seasonStart!),
+        'seasonEnd': _seasonEnd == null ? '' : ymd(_seasonEnd!),
+        'active': _active,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+      if (_isNew) {
+        await _db.collection('school_groups').add({...data, 'seatCount': 0, 'createdAt': FieldValue.serverTimestamp()})
+            .timeout(const Duration(seconds: 15));
+      } else {
+        await _db.collection('school_groups').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
+      }
+      if (!mounted) return;
+      _schoolSaved(context);
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showAppError(context, e);
+    }
+  }
+
+  Future<void> _delete() async {
+    setState(() => _busy = true);
+    try {
+      final fresh = await _db.collection('school_groups').doc(widget.id).get();
+      final seats = (fresh.data()?['seatCount'] as num?)?.toInt() ?? 0;
+      final waiting = await _db.collection('school_registrations')
+          .where('venueId', isEqualTo: widget.venueId)
+          .where('groupId', isEqualTo: widget.id)
+          .where('status', isEqualTo: kRegWaitlisted).limit(1).get();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (seats > 0 || waiting.docs.isNotEmpty) {
+        showDialog(context: context, builder: (ctx) => AlertDialog(
+          backgroundColor: cardColor,
+          title: Text(tr('יש ילדים בקבוצה', 'The group has kids'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+          content: Text(tr('אי אפשר למחוק קבוצה שיש בה ילדים רשומים או ממתינים. אפשר לסמן אותה "לא פעילה", ואז הורים חדשים לא יראו אותה.',
+              "A group with kids signed up or waiting can't be deleted. Mark it inactive instead so new parents don't see it."),
+            style: TextStyle(color: textSecondary, height: 1.4)),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('הבנתי', 'OK')))],
+        ));
+        return;
+      }
+      final title = groupTitle(widget.data ?? const {});
+      if (!await _schoolConfirm(context, tr('למחוק את הקבוצה?', 'Delete this group?'),
+          tr('$title תימחק.', '$title will be deleted.'), tr('מחק', 'Delete'))) {
+        return;
+      }
+      setState(() => _busy = true);
+      await _db.collection('school_groups').doc(widget.id).delete().timeout(const Duration(seconds: 15));
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showAppError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final thisYear = DateTime.now().year;
+    final years = [for (var y = thisYear - 3; y >= thisYear - 19; y--) (y, '$y')];
+    final courts = _courts;
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: _schoolAppBar(_isNew ? tr('קבוצה חדשה', 'New group') : tr('עריכת קבוצה', 'Edit group'), 'school_group_edit_screen'),
+      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Form(
+        key: _formKey,
+        child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
+          choiceLabel(tr('שנתון לידה', 'Birth years')),
+          Row(children: [
+            Expanded(child: _dropdown<int>('school_group_year_from', tr('משנת', 'From'), _yearFrom, years,
+              (v) => setState(() { _yearFrom = v; _yearTo ??= v; }))),
+            const SizedBox(width: spaceSm),
+            Expanded(child: _dropdown<int>('school_group_year_to', tr('עד שנת', 'To'), _yearTo, years,
+              (v) => setState(() => _yearTo = v))),
+          ]),
+          const SizedBox(height: 4),
+          Text(tr('שנתון אחד? בחר את אותה שנה בשניהם. הורים יראו רק קבוצות שמתאימות לשנת הלידה של הילד.',
+              "One year? Pick the same year in both. Parents only see groups that fit their child's birth year."),
+            style: TextStyle(color: textSecondary, fontSize: 12, height: 1.4)),
+          const SizedBox(height: spaceLg),
+          choiceLabel(tr('מאמן', 'Coach')),
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _venueCoaches(widget.venueId),
+            builder: (context, snap) {
+              final list = [
+                for (final d in snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[])
+                  if (d.data()['active'] != false || d.id == _coachId) (d.id, (d.data()['name'] as String?) ?? ''),
+              ];
+              return _dropdown<String>('school_group_coach', tr('בחר מאמן', 'Pick a coach'), _coachId ?? '',
+                [('', tr('בלי מאמן עדיין', 'No coach yet')), ...list],
+                (v) => setState(() => _coachId = (v ?? '').isEmpty ? null : v));
+            },
+          ),
+          const SizedBox(height: spaceLg),
+          choiceLabel(tr('ימי אימון', 'Training days')),
+          Semantics(identifier: 'school_group_days', container: true, child: Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final d in kWeekOrderIL)
+              FilterChip(
+                selected: _days.contains(d),
+                onSelected: (v) => setState(() => v ? _days.add(d) : _days.remove(d)),
+                label: Text(dayShort(d)),
+                showCheckmark: false,
+                selectedColor: accentGreen,
+                backgroundColor: cardColor,
+                labelStyle: TextStyle(color: _days.contains(d) ? onAccent : textPrimary, fontWeight: FontWeight.w800),
+                side: BorderSide(color: _days.contains(d) ? accentGreen : borderColor),
+              ),
+          ])),
+          const SizedBox(height: spaceSm),
+          Row(children: [
+            Expanded(child: _dropdown<String>('school_group_start', tr('מתחיל ב-', 'Starts'), _start,
+              [for (final t in kCourtTimes.where((t) => t != '00:00')) (t, t)], (v) => setState(() => _start = v ?? _start))),
+            const SizedBox(width: spaceSm),
+            Expanded(child: _dropdown<String>('school_group_end', tr('נגמר ב-', 'Ends'), _end,
+              [for (final t in kCourtTimes) (t, t)], (v) => setState(() => _end = v ?? _end))),
+          ]),
+          const SizedBox(height: spaceLg),
+          if (courts.length > 1) ...[
+            choiceLabel(tr('מגרש', 'Court')),
+            _dropdown<String>('school_group_court', tr('איפה מתאמנים', 'Where they train'), _courtId,
+              [for (final c in courts) (c['id'] as String, (c['name'] as String?) ?? '')], (v) => setState(() => _courtId = v)),
+            const SizedBox(height: spaceLg),
+          ],
+          choiceLabel(tr('כמה ילדים בקבוצה', 'How many kids fit')),
+          appTextField(
+            controller: _capacity,
+            label: tr('מספר מקומות', 'Places'),
+            icon: Icons.people_outline,
+            keyboardType: TextInputType.number,
+            identifier: 'school_group_capacity',
+            validator: (v) {
+              final n = int.tryParse((v ?? '').trim());
+              return (n == null || n < 1 || n > 100) ? tr('מספר בין 1 ל-100', 'A number from 1 to 100') : null;
+            },
+          ),
+          const SizedBox(height: 4),
+          Text(tr('כשהקבוצה מלאה, הורים נכנסים לרשימת המתנה.', 'When the group is full, parents join a waitlist.'),
+            style: TextStyle(color: textSecondary, fontSize: 12)),
+          const SizedBox(height: spaceLg),
+          choiceLabel(tr('עונה (לא חובה)', 'Season (optional)')),
+          Row(children: [
+            _dateButton('school_group_season_start', tr('התחלה', 'Starts'), _seasonStart, true),
+            const SizedBox(width: spaceSm),
+            _dateButton('school_group_season_end', tr('סוף', 'Ends'), _seasonEnd, false),
+          ]),
+          const SizedBox(height: spaceLg),
+          appTextField(
+            controller: _name,
+            label: tr('שם הקבוצה (לא חובה), למשל "טרום א׳"', 'Group name (optional)'),
+            icon: Icons.label_outline,
+            identifier: 'school_group_name',
+          ),
+          const SizedBox(height: spaceLg),
+          _schoolSwitch('school_group_active', _active, (v) => setState(() => _active = v),
+            tr('פעילה', 'Active'), tr('הורים חדשים לא רואים קבוצה לא פעילה', "New parents don't see an inactive group")),
+          if (_error.isNotEmpty) ...[
+            const SizedBox(height: spaceSm),
+            Text(_error, style: TextStyle(color: colorError, fontWeight: FontWeight.w700)),
+          ],
+          const SizedBox(height: spaceLg),
+          appPrimaryButton(
+            label: _busy ? tr('שומר...', 'Saving...') : tr('שמור', 'Save'),
+            icon: _busy ? null : Icons.check_rounded,
+            onPressed: _busy ? null : _save,
+            identifier: 'school_group_save',
+          ),
+          if (!_isNew) ...[
+            const SizedBox(height: spaceSm),
+            Semantics(identifier: 'school_group_delete', button: true, container: true, child: TextButton.icon(
+              onPressed: _busy ? null : _delete,
+              icon: Icon(Icons.delete_outline, color: colorError),
+              label: Text(tr('מחק קבוצה', 'Delete group'), style: TextStyle(color: colorError, fontWeight: FontWeight.w800)),
             )),
           ],
           const SizedBox(height: spaceXl),

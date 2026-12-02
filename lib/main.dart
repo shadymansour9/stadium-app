@@ -7271,6 +7271,11 @@ class SchoolAdminView extends StatelessWidget {
         title: tr('מנויים ומחירים', 'Plans & prices'),
         subtitle: tr('חודשי, עונתי או כרטיסייה', 'Monthly, season or punch card'),
         onTap: () => navigateTo(context, SchoolPlansScreen(venueId: venueId))),
+      const SizedBox(height: spaceSm),
+      schoolMenuTile(context, id: 'school_groups_open', icon: Icons.groups_rounded,
+        title: tr('קבוצות', 'Groups'),
+        subtitle: tr('שנתון, מאמן, ימים, שעות ומספר מקומות', 'Birth years, coach, days, times and places'),
+        onTap: () => navigateTo(context, SchoolGroupsScreen(venueId: venueId, defaultCourtId: court['id'] as String))),
       const SizedBox(height: spaceMd),
       Container(
         padding: const EdgeInsets.all(spaceMd),
@@ -7333,35 +7338,6 @@ class SchoolAdminView extends StatelessWidget {
         ]),
       ),
       const SizedBox(height: spaceMd),
-      Semantics(
-        identifier: 'school_groups_open',
-        button: true,
-        container: true,
-        child: Material(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(radiusXl),
-          child: InkWell(
-            onTap: () => navigateTo(context, TrainingGroupsAdminScreen(stadiumId: court['id'] as String, stadiumName: court['name'] as String)),
-            borderRadius: BorderRadius.circular(radiusXl),
-            child: Container(
-              padding: const EdgeInsets.all(spaceMd),
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusXl), border: Border.all(color: borderColor)),
-              child: Row(children: [
-                Icon(Icons.groups_rounded, color: accentGreen, size: 30),
-                const SizedBox(width: spaceSm),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(tr('קבוצות האימון והנרשמים', 'Training groups & sign-ups'),
-                    style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 2),
-                  Text(tr('פתיחת קבוצה, ימים, שעות, מחיר, ומי נרשם', 'Open a group, days, hours, price, and who signed up'),
-                    style: TextStyle(color: textSecondary, fontSize: 12)),
-                ])),
-                Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: textSecondary),
-              ]),
-            ),
-          ),
-        ),
-      ),
     ]);
   }
 }
