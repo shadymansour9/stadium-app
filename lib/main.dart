@@ -23,6 +23,7 @@ import 'israel_cities.dart';
 import 'excel_report.dart';
 import 'export_stub.dart' if (dart.library.html) 'export_web.dart';
 import 'school/school_logic.dart';
+import 'modules/license.dart';
 
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
@@ -31,6 +32,7 @@ part 'school/school_attendance.dart';
 part 'school/school_payments.dart';
 part 'school/school_coach.dart';
 part 'school/school_summary.dart';
+part 'modules/owner_licenses.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -4201,6 +4203,27 @@ const double kAdminMaxWidth = 1200;
 /// The owner's screen: open clubs and courts, pick their admins, turn the
 /// kids school on. Bookings and reports belong to each court's admin.
 class _SuperAdminScreenState extends State<SuperAdminScreen> {
+  /// 'courts' (courts and admins) or 'plans' (paid modules per venue).
+  String _tab = 'courts';
+
+  Widget _tabChip(String id, IconData icon, String label) => Semantics(
+    identifier: 'owner_tab_$id',
+    button: true,
+    selected: _tab == id,
+    container: true,
+    child: ChoiceChip(
+      selected: _tab == id,
+      onSelected: (_) => setState(() => _tab = id),
+      avatar: Icon(icon, size: 18, color: _tab == id ? onAccent : accentGreen),
+      label: Text(label),
+      showCheckmark: false,
+      selectedColor: accentGreen,
+      backgroundColor: cardColor,
+      labelStyle: TextStyle(color: _tab == id ? onAccent : textPrimary, fontWeight: FontWeight.w800),
+      side: BorderSide(color: _tab == id ? accentGreen : borderColor),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: bgColor,
@@ -4211,13 +4234,24 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         child: Row(children: [
           Icon(Icons.shield_outlined, color: accentAmber, size: 20),
           const SizedBox(width: 8),
-          Text(tr('מגרשים ומנהלים', 'Courts & admins'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+          Text(_tab == 'plans' ? tr('חבילות ומודולים', 'Plans & modules') : tr('מגרשים ומנהלים', 'Courts & admins'),
+            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
         ]),
       ),
     ),
     body: Center(child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: kAdminMaxWidth),
-      child: CourtsAdminTab(),
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
+          child: Row(children: [
+            _tabChip('courts', Icons.stadium_outlined, tr('מגרשים ומנהלים', 'Courts & admins')),
+            const SizedBox(width: 8),
+            _tabChip('plans', Icons.workspace_premium_outlined, tr('חבילות ומודולים', 'Plans & modules')),
+          ]),
+        ),
+        Expanded(child: _tab == 'plans' ? const OwnerLicensesView() : CourtsAdminTab()),
+      ]),
     )),
   );
 }
