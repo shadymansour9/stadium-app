@@ -22,6 +22,9 @@ import 'firebase_options.dart';
 import 'israel_cities.dart';
 import 'excel_report.dart';
 import 'export_stub.dart' if (dart.library.html) 'export_web.dart';
+import 'school/school_logic.dart';
+
+part 'school/school_admin.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -6445,7 +6448,7 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
     final price = (court['price'] as num?)?.round() ?? 0;
     final venue = venueForStadium(id);
     final hasSchool = venue?['hasTraining'] == true;
-    if (_tab == 'school' && !hasSchool) _tab = 'today';
+    if (_tab == 'school' && venue == null) _tab = 'today';
 
     final Widget body;
     switch (_tab) {
@@ -6456,7 +6459,10 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
         body = FixedRequestsAdminView(key: ValueKey('req_$id'), court: court);
         break;
       case 'school':
-        body = SchoolAdminView(key: ValueKey('school_$id'), court: court, venue: venue!);
+        void refresh() { if (mounted) setState(() {}); }
+        body = hasSchool
+            ? SchoolAdminView(key: ValueKey('school_$id'), court: court, venue: venue!, onChanged: refresh)
+            : SchoolOffView(key: ValueKey('school_off_$id'), venue: venue!, onChanged: refresh);
         break;
       case 'reports':
         body = AdminStadiumTab(key: ValueKey('rep_$id'), stadiumName: name, stadiumId: id, price: price, limitedTools: true, mode: AdminTabMode.reports);
@@ -6512,7 +6518,7 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
             _navItem('today', Icons.event_note_rounded, tr('הזמנות', 'Bookings')),
             _navItem('schedule', Icons.calendar_month_rounded, tr('לוח שעות', 'Schedule')),
             _navItem('requests', Icons.event_repeat_rounded, tr('בקשות', 'Requests')),
-            if (hasSchool) _navItem('school', Icons.school_rounded, tr('בית ספר', 'School')),
+            if (venue != null) _navItem('school', Icons.school_rounded, tr('בית ספר', 'School')),
             _navItem('reports', Icons.bar_chart_rounded, tr('דוחות', 'Reports')),
           ]),
         ),
@@ -7241,7 +7247,8 @@ class FixedRequestsAdminView extends StatelessWidget {
 class SchoolAdminView extends StatelessWidget {
   final Map<String, dynamic> court;
   final Map<String, dynamic> venue;
-  const SchoolAdminView({super.key, required this.court, required this.venue});
+  final VoidCallback onChanged;
+  const SchoolAdminView({super.key, required this.court, required this.venue, required this.onChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -7249,7 +7256,22 @@ class SchoolAdminView extends StatelessWidget {
     final link = schoolSignupLink(venue['id'] as String);
     final message = tr('ההרשמה לבית הספר של $venueName פתוחה! ⚽\nלפרטים ולהרשמה: $link',
         'Sign-up for the $venueName school is open! ⚽\nDetails and sign-up: $link');
+    final venueId = venue['id'] as String;
     return ListView(padding: const EdgeInsets.all(spaceMd), children: [
+      _schoolSwitch('school_on_off', true, (v) async {
+        if (await setSchoolOn(context, venueId, v)) onChanged();
+      }, tr('בית הספר פעיל', 'The school is on'), tr('ההורים רואים אותו ויכולים להירשם', 'Parents can see it and sign up')),
+      const SizedBox(height: spaceMd),
+      schoolMenuTile(context, id: 'school_coaches_open', icon: Icons.sports_rounded,
+        title: tr('מאמנים', 'Coaches'),
+        subtitle: tr('תמונה, טלפון, כמה מילים, וכניסה לאפליקציה', 'Photo, phone, a few words, and an app login'),
+        onTap: () => navigateTo(context, SchoolCoachesScreen(venueId: venueId))),
+      const SizedBox(height: spaceSm),
+      schoolMenuTile(context, id: 'school_plans_open', icon: Icons.card_membership_rounded,
+        title: tr('מנויים ומחירים', 'Plans & prices'),
+        subtitle: tr('חודשי, עונתי או כרטיסייה', 'Monthly, season or punch card'),
+        onTap: () => navigateTo(context, SchoolPlansScreen(venueId: venueId))),
+      const SizedBox(height: spaceMd),
       Container(
         padding: const EdgeInsets.all(spaceMd),
         decoration: BoxDecoration(
