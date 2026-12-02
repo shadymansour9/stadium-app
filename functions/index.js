@@ -40,6 +40,7 @@ const {sendPush, uidsByEmails} = require("./push");
 const school = require("./school");
 const {bookingSlot} = require("./slots");
 const crm = require("./crm");
+const store = require("./store");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -957,4 +958,70 @@ exports.rebuildCustomersNightly = onSchedule({schedule: "30 4 * * *", timeZone: 
   for (const v of venues.docs) {
     if (crmOn(v.data())) await rebuildVenueCustomers(v.id).catch((e) => logger.error("crm rebuild failed", {venue: v.id, error: String(e)}));
   }
+});
+
+// ==================== STORE ====================
+// Orders are placed here (prices and stock from the products, in one
+// transaction); a cancelled order gives its stock back; the venue's admins
+// hear about new orders and the customer hears when it's ready. Store
+// purchases show on the customer's CRM card.
+
+const storeFs = () => ({FieldValue: admin.firestore.FieldValue, FieldPath: admin.firestore.FieldPath});
+
+async function venueAdminUids(venueId) {
+  const snap = await admin.firestore().collection("court_admins").where("venueIds", "array-contains", venueId).get();
+  if (snap.empty) return [];
+  try {
+    return await uidsByEmails(snap.docs.map((d) => d.id));
+  } catch (e) {
+    return [];
+  }
+}
+
+/** The customer's store total on their CRM card at the venue (CRM on). */
+async function syncStoreOnCard(order) {
+  if (!order || !order.userId || !order.venueId) return;
+  const v = await admin.firestore().collection("venues").doc(order.venueId).get();
+  if (!v.exists || !crmOn(v.data())) return;
+  const db = admin.firestore();
+  const orders = await db.collection("store_orders").where("userId", "==", order.userId).where("venueId", "==", order.venueId).get();
+  const live = orders.docs.map((d) => d.data()).filter((o) => ["new", "ready", "picked_up"].includes(o.status));
+  const ref = db.collection("venue_customers").doc(`${order.venueId}__${order.userId}`);
+  const card = await ref.get();
+  await ref.set({
+    venueId: order.venueId, key: order.userId, userId: order.userId,
+    ...(card.exists ? {} : {name: order.userName || "", phone: crm.normPhone(order.phone)}),
+    storeSpent: live.reduce((s, o) => s + Number(o.total || 0), 0),
+    storeOrders: live.length,
+  }, {merge: true});
+}
+
+exports.onStoreOrderCreated = onDocumentCreated("store_orders/{orderId}", async (event) => {
+  const result = await store.placeOrder(admin.firestore(), event.params.orderId, storeFs());
+  if (result !== "new") return;
+  const order = (await admin.firestore().collection("store_orders").doc(event.params.orderId).get()).data();
+  const items = (order.items || []).map((i) => `${i.qty}× ${i.name}${i.size ? " " + i.size : ""}`).join(", ");
+  await push(await venueAdminUids(order.venueId), {
+    title: `🛍️ הזמנה חדשה מהחנות · ₪${Math.round(order.total || 0)}`,
+    body: `${order.userName || ""}${order.phone ? " · " + order.phone : ""} · ${items}`,
+    tag: `store-${event.params.orderId}`,
+  });
+  await syncStoreOnCard(order);
+});
+
+exports.onStoreOrderUpdated = onDocumentUpdated("store_orders/{orderId}", async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!before || !after || before.status === after.status) return;
+  if (after.status === "cancelled" && ["new", "ready"].includes(before.status)) {
+    await store.restock(admin.firestore(), event.params.orderId, storeFs());
+  }
+  if (after.status === "ready" && after.userId) {
+    await push([after.userId], {
+      title: "🛍️ ההזמנה שלך מוכנה לאיסוף",
+      body: (after.items || []).map((i) => `${i.qty}× ${i.name}${i.size ? " " + i.size : ""}`).join(", "),
+      tag: `store-ready-${event.params.orderId}`,
+    });
+  }
+  await syncStoreOnCard(after);
 });

@@ -37,6 +37,7 @@ part 'modules/owner_licenses.dart';
 part 'modules/venue_modules.dart';
 part 'modules/crm_screens.dart';
 part 'modules/store_admin.dart';
+part 'modules/store_shop.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -10572,6 +10573,8 @@ class _BookingScreenState extends State<BookingScreen> {
                           const SizedBox(height: spaceMd),
                         ],
                         if ((widget.courts?.length ?? 0) > 1) _courtPicker(),
+                        if (storeOpenAt(venueForStadium(widget.stadium['id'] as String)))
+                          storeBanner(context, venueForStadium(widget.stadium['id'] as String)!),
                         appSectionTitle(tr('בחר תאריך', 'SELECT DATE'), identifier: 'booking_screen'),
                         const SizedBox(height: spaceXs),
                         SizedBox(
@@ -11400,6 +11403,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 _menuItem(Icons.calendar_month_outlined, tr('ההזמנות שלי', 'My Bookings'), accentGreen,
                     () => openPlayerTab(context, 1)),
+                if (anyStoreOpen()) ...[
+                  const SizedBox(height: 10),
+                  _menuItem(Icons.shopping_bag_outlined, tr('ההזמנות שלי מהחנות', 'My store orders'), accentAmber,
+                      () => navigateTo(context, const MyStoreOrdersScreen())),
+                ],
                 if (anySchoolOpen()) ...[
                   const SizedBox(height: 10),
                   _menuItem(Icons.school_outlined, tr('הילדים והרישומים שלי', 'My kids & sign-ups'), colorInfo,
