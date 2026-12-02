@@ -263,6 +263,67 @@ service cloud.firestore {
       allow create, delete: if isOwner();
     }
 
+    // ================= STORE (paid module "store") =================
+    // Products: anyone signed in sees them; the venue's admins edit them while
+    // the module is live. Orders are placed by the server (functions/store.js):
+    // the app only asks ("placing", products/sizes/quantities); the price and
+    // the stock are set there.
+    function storeRead(venueId) {
+      return isAdmin() || (managesVenue(venueId) && moduleOn(venueId, 'store'));
+    }
+    function storeAdmin(venueId) {
+      return isAdmin() || (managesVenue(venueId) && moduleLive(venueId, 'store'));
+    }
+    function orderPath(orderId) {
+      return /databases/$(database)/documents/store_orders/$(orderId);
+    }
+
+    match /store_products/{productId} {
+      allow read:   if isSignedIn();
+      allow create: if storeAdmin(request.resource.data.get('venueId', ''))
+        && request.resource.data.price is number && request.resource.data.price >= 0;
+      allow update: if storeAdmin(resource.data.venueId) && venueUnchanged()
+        && request.resource.data.price is number && request.resource.data.price >= 0;
+      allow delete: if storeAdmin(resource.data.venueId);
+    }
+
+    match /store_orders/{orderId} {
+      allow read: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || storeRead(resource.data.venueId)
+      );
+      allow create: if isMember()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'placing'
+        && request.resource.data.keys().hasOnly(['venueId', 'userId', 'userName', 'phone', 'note', 'items', 'status', 'createdAt'])
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 20
+        && moduleLive(request.resource.data.get('venueId', ''), 'store');
+      allow update: if (
+          // the customer cancels a new order (the server gives the stock back)
+          isMember() && resource.data.userId == request.auth.uid
+          && resource.data.status == 'new' && request.resource.data.status == 'cancelled'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'cancelledBy'])
+        ) || (
+          // the venue's admins: ready / picked up / cancelled, and payment
+          storeAdmin(resource.data.venueId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'status', 'readyAt', 'pickedAt', 'cancelledAt', 'cancelledBy',
+               'amountPaid', 'paidMonths', 'paymentStatus', 'lastPaymentAt', 'adminNote'])
+          && resource.data.status in ['new', 'ready', 'picked_up', 'cancelled']
+          && request.resource.data.status in ['new', 'ready', 'picked_up', 'cancelled']
+          && (resource.data.status != 'cancelled' || request.resource.data.status == 'cancelled')
+        );
+      allow delete: if isOwner();
+
+      match /payments/{payId} {
+        allow read: if isSignedIn() && (
+          get(orderPath(orderId)).data.userId == request.auth.uid
+          || storeRead(get(orderPath(orderId)).data.venueId)
+        );
+        allow write: if storeAdmin(get(orderPath(orderId)).data.venueId);
+      }
+    }
+
     // Plan name, monthly price and the owner's notes: the owner only.
     match /venue_licenses/{venueId} {
       allow read, write: if isOwner();

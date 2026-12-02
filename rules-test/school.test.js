@@ -548,3 +548,66 @@ describe("CRM: customer cards", () => {
     await assertFails(admin("admin1@test.com").doc("venue_customers/v1__u1").update({notes: "x"}));
   });
 });
+
+describe("store", () => {
+  const storeLicense = (status = "active", store = true) => ({modules: {store, kids_school: true}, status});
+  const ask = (n, venueId = "v1", extra = {}) => parent(n).collection("store_orders").add({
+    venueId, userId: `parent${n}`, userName: "P", phone: "050", note: "", status: "placing",
+    items: [{productId: "p1", size: "M", qty: 1}], ...extra,
+  });
+  beforeEach(async () => {
+    await seed({
+      "venues/v1": {name: "V1", license: storeLicense()},
+      "store_products/p1": {venueId: "v1", name: "Shirt", price: 80, sizes: ["M"], trackStock: true, stock: {M: 5}, active: true},
+      "store_orders/o1": {venueId: "v1", userId: "parent0", status: "new", items: [], total: 80, price: 80, paymentStatus: "unpaid", amountPaid: 0},
+      "store_orders/o2": {venueId: "v2", userId: "parent0", status: "new", items: [], total: 80, price: 80},
+    });
+  });
+
+  it("only the venue's admins manage its products, only while the store is live", async () => {
+    await assertSucceeds(parent(5).doc("store_products/p1").get());
+    await assertSucceeds(admin("admin1@test.com").collection("store_products").add({venueId: "v1", name: "Tank", price: 60}));
+    await assertFails(admin("admin2@test.com").collection("store_products").add({venueId: "v1", name: "Tank", price: 60}));
+    await assertFails(admin("admin1@test.com").doc("store_products/p1").update({price: -1}));
+    await assertFails(parent(0).doc("store_products/p1").update({stock: {M: 99}}));
+    await seed({"venues/v1": {name: "V1", license: storeLicense("suspended")}});
+    await assertFails(admin("admin1@test.com").doc("store_products/p1").update({price: 70}));
+  });
+
+  it("a customer only asks for an order; the price and status are the server's", async () => {
+    await assertSucceeds(ask(1));
+    await assertFails(ask(1, "v1", {status: "new"}));
+    await assertFails(ask(1, "v1", {total: 1}));
+    await assertFails(parent(1).collection("store_orders").add({venueId: "v1", userId: "parent2", status: "placing", items: [{productId: "p1", size: "M", qty: 1}]}));
+    await assertFails(ask(1, "v1", {items: []}));
+  });
+
+  it("no orders where the store is off, not bought or suspended", async () => {
+    await seed({"venues/v1": {name: "V1", license: storeLicense("active", false)}});
+    await assertFails(ask(1));
+    await seed({"venues/v1": {name: "V1", license: storeLicense("suspended")}});
+    await assertFails(ask(1));
+  });
+
+  it("customers see their own orders; venues only theirs; customers can only cancel a new order", async () => {
+    await assertSucceeds(parent(0).doc("store_orders/o1").get());
+    await assertFails(parent(1).doc("store_orders/o1").get());
+    await assertSucceeds(admin("admin1@test.com").doc("store_orders/o1").get());
+    await assertFails(admin("admin1@test.com").doc("store_orders/o2").get());
+    await assertFails(admin("admin2@test.com").collection("store_orders").where("venueId", "==", "v1").get());
+    await assertFails(parent(0).doc("store_orders/o1").update({status: "picked_up"}));
+    await assertFails(parent(0).doc("store_orders/o1").update({paymentStatus: "paid"}));
+    await assertSucceeds(parent(0).doc("store_orders/o1").update({status: "cancelled", cancelledAt: "now"}));
+  });
+
+  it("the venue admin moves the order along and records payment, never the price", async () => {
+    const a = admin("admin1@test.com");
+    await assertSucceeds(a.doc("store_orders/o1").update({status: "ready", readyAt: "now"}));
+    await assertSucceeds(a.doc("store_orders/o1").update({amountPaid: 80, paymentStatus: "paid"}));
+    await assertSucceeds(a.doc("store_orders/o1/payments/x").set({amount: 80, method: "cash"}));
+    await assertFails(a.doc("store_orders/o1").update({total: 1}));
+    await assertSucceeds(a.doc("store_orders/o1").update({status: "cancelled"}));
+    await assertFails(a.doc("store_orders/o1").update({status: "new"}));
+    await assertFails(parent(0).doc("store_orders/o1/payments/y").set({amount: 80}));
+  });
+});

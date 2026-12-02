@@ -44,6 +44,15 @@ service firebase.storage {
       allow delete: if isOwner() || managesVenue(venueId);
     }
 
+    // Store product photos: the venue's admin.
+    match /store/{venueId}/products/{file} {
+      allow read: if true;
+      allow create, update: if (isOwner() || managesVenue(venueId))
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isOwner() || managesVenue(venueId);
+    }
+
     // Older owner-only uploads (stadium / venue background images).
     match /stadium_images/{file} {
       allow read: if true;
