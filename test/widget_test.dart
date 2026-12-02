@@ -160,6 +160,12 @@ void main() {
       );
     });
 
+    test('a court booking link opens that court', () {
+      final link = Uri.parse(courtBookingLink('court 1/א'));
+      expect(link.queryParameters['court'], 'court 1/א');
+      expect(link.path, '/');
+    });
+
     test('a school group that is off or out of season leaves the court free', () {
       final now = DateTime.now();
       final probe = DateTime(now.year, now.month, now.day);
