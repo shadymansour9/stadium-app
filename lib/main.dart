@@ -492,6 +492,25 @@ String? pendingJoinBookingId;
 /// Venue id from a parents' school link (?school=…), opened after sign-in.
 String? pendingSchoolVenueId;
 
+/// Court id from a court's booking link (?court=…), opened after sign-in.
+String? pendingCourtId;
+
+/// A court's own booking link: opens straight on its booking page.
+/// Always the website, so it works on any phone without the app.
+String courtBookingLink(String courtId) {
+  final origin = kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app';
+  return '$origin/?${Uri(queryParameters: {'court': courtId}).query}';
+}
+
+Future<void> _openCourtFromLink(NavigatorState nav, String courtId) async {
+  if (stadiumById(courtId) == null) await loadCatalog();
+  final court = stadiumById(courtId);
+  if (court == null || !courtIsReady(court)) return;
+  final ids = ((venueForStadium(courtId)?['stadiumIds'] as List?) ?? const []).cast<String>();
+  final courts = [for (final id in ids) ...allStadiums.where((c) => c['id'] == id && courtIsReady(c))];
+  nav.push(MaterialPageRoute(builder: (_) => BookingScreen(stadium: court, courts: courts.length > 1 ? courts : null)));
+}
+
 /// Shows the booking from a shared link on top of the user's home screen, so
 /// Back returns to their normal home whatever their role.
 void openPendingJoin(NavigatorState nav) {
@@ -505,6 +524,12 @@ void openPendingJoin(NavigatorState nav) {
   if (school != null && school.isNotEmpty) {
     pendingSchoolVenueId = null;
     nav.push(MaterialPageRoute(builder: (_) => SchoolVenueScreen(venueId: school)));
+    return;
+  }
+  final court = pendingCourtId;
+  if (court != null && court.isNotEmpty) {
+    pendingCourtId = null;
+    _openCourtFromLink(nav, court);
   }
 }
 
@@ -2713,6 +2738,7 @@ void main() async {
   if (kIsWeb) {
     pendingJoinBookingId = Uri.base.queryParameters['join'];
     pendingSchoolVenueId = Uri.base.queryParameters['school'];
+    pendingCourtId = Uri.base.queryParameters['court'];
   }
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -3174,7 +3200,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     var user = FirebaseAuth.instance.currentUser;
     // A parent opening the school link sees the groups right away, as a guest;
     // signing up asks for an account.
-    if (user == null && (pendingSchoolVenueId ?? '').isNotEmpty) {
+    if (user == null && ((pendingSchoolVenueId ?? '').isNotEmpty || (pendingCourtId ?? '').isNotEmpty)) {
       try {
         user = (await FirebaseAuth.instance.signInAnonymously()).user;
         await loadCatalog();
@@ -5751,6 +5777,86 @@ class _CourtSetupBar extends StatelessWidget {
   }
 }
 
+/// "Booking link": the court admin sends players a link that opens right on
+/// this court's booking page (WhatsApp, copy, share, or a QR code to hang up).
+class _CourtLinkBar extends StatelessWidget {
+  final Map<String, dynamic> court;
+  const _CourtLinkBar({required this.court});
+
+  void _qr(BuildContext context, String link, String name) {
+    showDialog(context: context, builder: (ctx) => AlertDialog(
+      backgroundColor: cardColor,
+      title: Text(name, textAlign: TextAlign.center, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(radiusMd)),
+          child: QrImageView(data: link, size: 220, backgroundColor: Colors.white, padding: EdgeInsets.zero),
+        ),
+        const SizedBox(height: spaceSm),
+        Text(tr('סורקים במצלמה ומגיעים ישר להזמנת המגרש. אפשר לצלם מסך ולהדפיס.',
+            'Scan with the camera to book this court. Take a screenshot to print it.'),
+          textAlign: TextAlign.center, style: TextStyle(color: textSecondary, fontSize: 12)),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('סגור', 'Close')))],
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final id = court['id'] as String;
+    final name = (court['name'] as String?) ?? '';
+    final link = courtBookingLink(id);
+    final message = tr('להזמנת $name בקליק: $link', 'Book $name in one tap: $link');
+    Widget btn(String sid, IconData icon, String label, Color color, VoidCallback onTap) => Semantics(
+      identifier: sid, button: true, container: true,
+      child: TextButton.icon(
+        onPressed: onTap,
+        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), visualDensity: VisualDensity.compact),
+        icon: Icon(icon, size: 18, color: color),
+        label: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 13)),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(spaceMd, spaceXs, spaceMd, 0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 4),
+        decoration: BoxDecoration(
+          color: colorInfo.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(radiusMd),
+          border: Border.all(color: colorInfo.withValues(alpha: 0.3)),
+        ),
+        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 6),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.link_rounded, color: colorInfo, size: 20),
+              const SizedBox(width: 6),
+              Text(tr('קישור להזמנה ישירה', 'Direct booking link'),
+                style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 14)),
+            ]),
+          ),
+          btn('court_link_whatsapp', Icons.chat_rounded, tr('וואטסאפ', 'WhatsApp'), const Color(0xFF25D366), () => sendWhatsApp(context, message)),
+          btn('court_link_copy', Icons.copy_rounded, tr('העתק', 'Copy'), colorInfo, () async {
+            await Clipboard.setData(ClipboardData(text: link));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק 📋', 'Link copied 📋')), backgroundColor: accentGreen));
+            }
+          }),
+          btn('court_link_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
+            try {
+              await SharePlus.instance.share(ShareParams(text: message, subject: name));
+            } catch (_) {
+              await Clipboard.setData(ClipboardData(text: link));
+            }
+          }),
+          btn('court_link_qr', Icons.qr_code_2_rounded, 'QR', textPrimary, () => _qr(context, link, name)),
+        ]),
+      ),
+    );
+  }
+}
+
 // ==================== COURT PHOTOS, LOCATION, AMENITIES ====================
 
 /// What a court can have; the court admin ticks them in court settings.
@@ -6540,6 +6646,7 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
             ),
           ),
         _CourtSetupBar(court: court, onSaved: () => loadCatalog().then((_) { if (mounted) setState(() {}); })),
+        if (_tab == 'today' && courtIsReady(court)) _CourtLinkBar(court: court),
         Expanded(child: body),
       ]))),
       bottomNavigationBar: Container(
