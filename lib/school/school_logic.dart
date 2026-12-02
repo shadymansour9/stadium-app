@@ -206,3 +206,12 @@ bool owesMoney(Map<String, dynamic> reg, DateTime now) {
   if (s != kRegApproved && s != kRegPending) return false;
   return paymentState(reg, now).status != kPayPaid;
 }
+
+/// Children marked present per session, on average; null when no session
+/// was marked (attendance is optional).
+double? averagePresent(Iterable<Map> attendances) {
+  final marked = attendances.where((a) => a.isNotEmpty).toList();
+  if (marked.isEmpty) return null;
+  final total = marked.fold<int>(0, (n, a) => n + a.values.where((v) => v == true).length);
+  return total / marked.length;
+}

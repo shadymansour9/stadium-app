@@ -133,6 +133,12 @@ void main() {
     });
   });
 
+  test('average present per marked session', () {
+    expect(averagePresent([]), isNull);
+    expect(averagePresent([{}]), isNull);
+    expect(averagePresent([{'a': true, 'b': true, 'c': false}, {'a': true}]), 1.5);
+  });
+
   test('session id', () {
     expect(sessionId('g1', DateTime(2026, 3, 7)), 'g1_2026-03-07');
   });

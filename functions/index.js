@@ -6,6 +6,8 @@
 //   on cancel   onBookingCancelled / onFixedDateFreed - players and the court admin hear about it.
 //   every hour  sameDayReminders  - games booked after last evening's reminders
 //                                   get one 45 minutes to 3 hours before they start.
+//   Sun 08:00   schoolWeeklyReport - the week at each venue's kids school, to its admins
+//               (the 07:00 report also has a school section).
 //   kids school onSchoolRegistrationCreated / Updated - the parent hears about each
 //               step of a sign-up; the venue admins and the coach get pushes.
 //   on booking  onBookingCreated / onBookingUpdated - push to the court admin on a
@@ -188,6 +190,16 @@ exports.dailyCourtReport = onSchedule(
     const courtName = {};
     courtsSnap.docs.forEach((d) => (courtName[d.id] = d.data().name || d.id));
     const fixedTodayAll = blocks.filter((f) => fixedOn(f, today));
+    // Kids school: a section per venue the admin runs (school on).
+    const schoolCache = {};
+    const schoolSection = async (venueId) => {
+      if (!(venueId in schoolCache)) {
+        const data = await loadSchool(venueId);
+        const s = data && school.schoolStats({...data, day: today.date, sinceMs: Date.now() - 24 * 3600e3});
+        schoolCache[venueId] = s && school.schoolHasNews(s) ? school.schoolDailyHtml(data.venueName, s) : "";
+      }
+      return schoolCache[venueId];
+    };
 
     const transport = mailer();
     let sent = 0;
@@ -200,10 +212,17 @@ exports.dailyCourtReport = onSchedule(
       const yList = mine.filter((b) => b.date === yesterday.key);
       const tList = mine.filter((b) => b.date === today.key);
       const fixedToday = fixedTodayAll.filter((f) => ids.has(f.stadiumId));
-      if (!yList.length && !tList.length && !fixedToday.length) continue; // nothing to tell
+      let extraHtml = "";
+      for (const v of data.venueIds || []) {
+        extraHtml += await schoolSection(v).catch((e) => {
+          logger.error("school report section failed", {venue: v, error: String(e)});
+          return "";
+        });
+      }
+      if (!yList.length && !tList.length && !fixedToday.length && !extraHtml) continue; // nothing to tell
 
       const courtNames = [...ids].map((id) => courtName[id] || id);
-      const {subject, html} = reportEmail({courtNames, yesterday, today, yList, tList, fixedToday});
+      const {subject, html} = reportEmail({courtNames, yesterday, today, yList, tList, fixedToday, extraHtml});
       const xlsx = await reportWorkbook([
         {title: `אתמול ${yesterday.key}`, list: yList},
         {title: `היום ${today.key}`, list: tList},
@@ -685,3 +704,63 @@ exports.onSchoolMessageCreated = onDocumentCreated(
   await batch.commit();
   logger.info("school message sent", {group: m.groupId, parents: parents.length, mailed});
 });
+
+/** A venue's school data, or null when its school is off. */
+async function loadSchool(venueId) {
+  const db = admin.firestore();
+  const v = await db.collection("venues").doc(venueId).get();
+  if (!v.exists || v.data().hasTraining !== true) return null;
+  const [regs, groups, coaches] = await Promise.all([
+    db.collection("school_registrations").where("venueId", "==", venueId).get(),
+    db.collection("school_groups").where("venueId", "==", venueId).get(),
+    db.collection("school_coaches").where("venueId", "==", venueId).get(),
+  ]);
+  const list = (snap) => snap.docs.map((d) => ({id: d.id, ...d.data()}));
+  return {venueName: v.data().name || "", regs: list(regs), groups: list(groups), coaches: list(coaches)};
+}
+
+// Sunday 08:00: the week at each venue's school, to its admins.
+exports.schoolWeeklyReport = onSchedule(
+  {schedule: "0 8 * * 0", timeZone: "Asia/Jerusalem", secrets: [GMAIL_APP_PASSWORD]},
+  async () => {
+    const db = admin.firestore();
+    const today = israelDay(0);
+    const weekAgoMs = Date.now() - 7 * 24 * 3600e3;
+    const fromYmd = school.ymd(israelDay(-7).date);
+    const toYmd = school.ymd(today.date);
+    const admins = await db.collection("court_admins").get();
+    const byVenue = {};
+    for (const a of admins.docs) {
+      if (a.data().dailyReport === false) continue;
+      for (const v of a.data().venueIds || []) (byVenue[v] = byVenue[v] || []).push(a.id);
+    }
+    const transport = mailer();
+    let sent = 0;
+    for (const [venueId, emails] of Object.entries(byVenue)) {
+      const data = await loadSchool(venueId);
+      if (!data || !data.groups.length) continue;
+      const s = school.schoolStats({...data, day: today.date, sinceMs: weekAgoMs});
+      // Money recorded this week (only sign-ups paid lately are read).
+      let collected = 0;
+      for (const r of data.regs.filter((x) => x.lastPaymentAt && x.lastPaymentAt.toMillis() >= weekAgoMs)) {
+        const pays = await db.collection("school_registrations").doc(r.id).collection("payments")
+          .where("at", ">=", new Date(weekAgoMs)).get();
+        pays.forEach((p) => (collected += Number(p.data().amount || 0)));
+      }
+      const sessions = (await db.collection("school_sessions").where("venueId", "==", venueId).get()).docs
+        .map((d) => d.data()).filter((d) => d.date >= fromYmd && d.date <= toYmd);
+      const present = sessions.map((d) => Object.values(d.attendance || {}).filter((x) => x === true).length);
+      const week = {
+        collected,
+        sessions: sessions.length,
+        avgPresent: present.length ? Math.round(present.reduce((a, b) => a + b, 0) / present.length) : 0,
+      };
+      const {subject, html} = school.schoolWeeklyEmail({venueName: data.venueName, s, week});
+      for (const to of emails) {
+        await sendMail(transport, {to, subject, html})
+          .then(() => sent++)
+          .catch((e) => logger.error("school weekly mail failed", {to, error: String(e)}));
+      }
+    }
+    logger.info("school weekly reports sent", {sent});
+  });

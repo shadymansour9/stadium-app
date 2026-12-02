@@ -30,6 +30,7 @@ part 'school/school_registrations.dart';
 part 'school/school_attendance.dart';
 part 'school/school_payments.dart';
 part 'school/school_coach.dart';
+part 'school/school_summary.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -7281,6 +7282,11 @@ class SchoolAdminView extends StatelessWidget {
             onTap: () => navigateTo(context, SchoolRegistrationsScreen(venueId: venueId)));
         },
       ),
+      const SizedBox(height: spaceSm),
+      schoolMenuTile(context, id: 'school_summary_open', icon: Icons.insights_rounded,
+        title: tr('סיכום', 'Summary'),
+        subtitle: tr('רשומים, ממתינים, מי לא שילם, נוכחות לפי קבוצה', 'Signed up, waiting, who owes, attendance by group'),
+        onTap: () => navigateTo(context, SchoolSummaryScreen(venueId: venueId))),
       const SizedBox(height: spaceSm),
       schoolMenuTile(context, id: 'school_attendance_open', icon: Icons.fact_check_rounded,
         title: tr('נוכחות', 'Attendance'),

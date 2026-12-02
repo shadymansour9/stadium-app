@@ -370,6 +370,13 @@ describe("punch card attendance", () => {
     });
   });
 
+  it("the summary: the venue admin lists the venue's sessions, others can't", async () => {
+    await seed({"school_sessions/g1_2026-12-01": {venueId: "v1", groupId: "g1", date: "2026-12-01", attendance: {r0: true}}});
+    await assertSucceeds(admin("admin1@test.com").collection("school_sessions").where("venueId", "==", "v1").get());
+    await assertFails(admin("admin2@test.com").collection("school_sessions").where("venueId", "==", "v1").get());
+    await assertFails(parent(0).collection("school_sessions").where("venueId", "==", "v1").get());
+  });
+
   it("the coach marks present and the card goes down by one", async () => {
     await register(parent(0), {uid: "parent0", regId: "r0", childId: "k0", planId: "p10", price: 500, sessions: 10});
     const coach = admin("coach1@test.com");
