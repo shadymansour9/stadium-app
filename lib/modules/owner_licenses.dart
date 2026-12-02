@@ -121,9 +121,21 @@ class _VenueLicenseCard extends StatelessWidget {
                 if ((venue['city'] as String?)?.isNotEmpty == true) venue['city'] as String,
               ].join(' · '), style: TextStyle(color: textSecondary, fontSize: 13)),
               const SizedBox(height: spaceXs),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                for (final m in kPaidModules)
-                  _tag('${mods[m] == true ? '✓' : '✗'} ${moduleLabel(m)}', mods[m] == true ? accentGreen : textTertiary),
+              Row(children: [
+                Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final m in kPaidModules)
+                    _tag('${mods[m] == true ? '✓' : '✗'} ${moduleLabel(m)}', mods[m] == true ? accentGreen : textTertiary),
+                ])),
+                // The owner sees any venue's customer cards.
+                Semantics(identifier: 'owner_crm_${venue['id']}', button: true, container: true, child: TextButton.icon(
+                  onPressed: () => navigateTo(context, Scaffold(
+                    backgroundColor: bgColor,
+                    appBar: _schoolAppBar(tr('לקוחות · ${venue['name'] ?? ''}', 'Customers · ${venue['name'] ?? ''}'), 'owner_crm_screen'),
+                    body: CrmHome(venueId: venue['id'] as String),
+                  )),
+                  icon: Icon(Icons.people_alt_rounded, size: 18, color: colorInfo),
+                  label: Text(tr('לקוחות', 'Customers'), style: TextStyle(color: colorInfo, fontWeight: FontWeight.w800)),
+                )),
               ]),
             ]),
           ),
