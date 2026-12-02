@@ -1,0 +1,13 @@
+{
+  "name": "stadium-rules-test",
+  "private": true,
+  "description": "Firestore security-rule and transaction tests (run against the emulator).",
+  "scripts": {
+    "test": "mocha --timeout 60000 --exit school.test.js"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "mocha": "^10.8.2"
+  }
+}

@@ -6,6 +6,10 @@
 //   on cancel   onBookingCancelled / onFixedDateFreed - players and the court admin hear about it.
 //   every hour  sameDayReminders  - games booked after last evening's reminders
 //                                   get one 45 minutes to 3 hours before they start.
+//   Sun 08:00   schoolWeeklyReport - the week at each venue's kids school, to its admins
+//               (the 07:00 report also has a school section).
+//   kids school onSchoolRegistrationCreated / Updated - the parent hears about each
+//               step of a sign-up; the venue admins and the coach get pushes.
 //   on booking  onBookingCreated / onBookingUpdated - push to the court admin on a
 //               new booking, to the booker when someone joins; no-show counting.
 // Reminders, cancellations, freed times and the waitlist also go out as push
@@ -33,6 +37,7 @@ const {
 
 const NO_SHOW_LIMIT = 3; // same as kNoShowLimit in the app and the rules
 const {sendPush, uidsByEmails} = require("./push");
+const school = require("./school");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -185,6 +190,16 @@ exports.dailyCourtReport = onSchedule(
     const courtName = {};
     courtsSnap.docs.forEach((d) => (courtName[d.id] = d.data().name || d.id));
     const fixedTodayAll = blocks.filter((f) => fixedOn(f, today));
+    // Kids school: a section per venue the admin runs (school on).
+    const schoolCache = {};
+    const schoolSection = async (venueId) => {
+      if (!(venueId in schoolCache)) {
+        const data = await loadSchool(venueId);
+        const s = data && school.schoolStats({...data, day: today.date, sinceMs: Date.now() - 24 * 3600e3});
+        schoolCache[venueId] = s && school.schoolHasNews(s) ? school.schoolDailyHtml(data.venueName, s) : "";
+      }
+      return schoolCache[venueId];
+    };
 
     const transport = mailer();
     let sent = 0;
@@ -197,10 +212,17 @@ exports.dailyCourtReport = onSchedule(
       const yList = mine.filter((b) => b.date === yesterday.key);
       const tList = mine.filter((b) => b.date === today.key);
       const fixedToday = fixedTodayAll.filter((f) => ids.has(f.stadiumId));
-      if (!yList.length && !tList.length && !fixedToday.length) continue; // nothing to tell
+      let extraHtml = "";
+      for (const v of data.venueIds || []) {
+        extraHtml += await schoolSection(v).catch((e) => {
+          logger.error("school report section failed", {venue: v, error: String(e)});
+          return "";
+        });
+      }
+      if (!yList.length && !tList.length && !fixedToday.length && !extraHtml) continue; // nothing to tell
 
       const courtNames = [...ids].map((id) => courtName[id] || id);
-      const {subject, html} = reportEmail({courtNames, yesterday, today, yList, tList, fixedToday});
+      const {subject, html} = reportEmail({courtNames, yesterday, today, yList, tList, fixedToday, extraHtml});
       const xlsx = await reportWorkbook([
         {title: `אתמול ${yesterday.key}`, list: yList},
         {title: `היום ${today.key}`, list: tList},
@@ -527,3 +549,218 @@ exports.onBookingCreated = onDocumentCreated(
     tag: `new-${event.params.bookingId}`,
   });
 });
+
+// ==================== KIDS SCHOOL ====================
+// A sign-up is created: the parent gets "received" (or "on the waitlist"),
+// the venue admins and the group's coach get a push.
+// A sign-up changes: the parent hears about approve / reject / promote /
+// move / take-out; staff hear about a parent's cancel and a freed seat with
+// children waiting.
+
+/** Venue admins' and the group's coach's uids. */
+async function schoolStaffUids(venueId, group) {
+  const db = admin.firestore();
+  const emails = [];
+  if (venueId) {
+    const admins = await db.collection("court_admins").where("venueIds", "array-contains", venueId).get();
+    admins.docs.forEach((d) => emails.push(d.id));
+  }
+  if (group && group.coachId) {
+    const c = await db.collection("school_coaches").doc(group.coachId).get();
+    if (c.exists && c.data().active !== false && c.data().email) emails.push(c.data().email);
+  }
+  if (!emails.length) return [];
+  try {
+    return await uidsByEmails(emails);
+  } catch (e) {
+    logger.error("school staff lookup failed", {error: String(e)});
+    return [];
+  }
+}
+
+/** Group, coach name, venue name and court name for a registration's emails. */
+async function schoolContext(reg, groupId = reg.groupId) {
+  const db = admin.firestore();
+  const [g, v] = await Promise.all([
+    db.collection("school_groups").doc(groupId || "_").get(),
+    db.collection("venues").doc(reg.venueId || "_").get(),
+  ]);
+  const group = g.exists ? g.data() : null;
+  let coachName = "", courtName = "";
+  if (group && group.coachId) {
+    const c = await db.collection("school_coaches").doc(group.coachId).get();
+    if (c.exists && c.data().active !== false) coachName = c.data().name || "";
+  }
+  if (group && group.stadiumId) courtName = ((await courtsById([group.stadiumId]))[group.stadiumId] || {}).name || "";
+  return {group, coachName, courtName, venueName: v.exists ? (v.data().name || "") : ""};
+}
+
+async function tellParent(kind, reg, ctx) {
+  const msg = school.parentMessage(kind, {...ctx, reg, name: ""});
+  if (!msg) return;
+  const users = await usersByUid([reg.parentUserId]);
+  const u = users[reg.parentUserId];
+  const to = (u && u.email) || reg.parentEmail;
+  if (to) {
+    const named = school.parentMessage(kind, {...ctx, reg, name: u ? firstName(u) : ""});
+    await sendMail(mailer(), {to, subject: named.subject, html: named.html})
+      .then(() => logger.info("school mail sent", {kind}))
+      .catch((e) => logger.error("school mail failed", {kind, error: String(e)}));
+  }
+  await push([reg.parentUserId], {...msg.push, tag: `school-${kind}`});
+}
+
+async function waitingCount(groupId) {
+  const snap = await admin.firestore().collection("school_registrations")
+    .where("groupId", "==", groupId).where("status", "==", "waitlisted").get();
+  return snap.size;
+}
+
+exports.onSchoolRegistrationCreated = onDocumentCreated(
+  {document: "school_registrations/{regId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const reg = event.data && event.data.data();
+  if (!reg || !reg.parentUserId) return;
+  const kind = reg.status === "waitlisted" ? "created-waitlisted" : reg.status === "pending" ? "created-pending" : null;
+  if (!kind) return;
+  const ctx = await schoolContext(reg);
+  await tellParent(kind, reg, ctx);
+  const staff = await schoolStaffUids(reg.venueId, ctx.group);
+  const p = school.staffPush(kind, {reg, group: ctx.group});
+  if (p) await push(staff, {...p, tag: `school-new-${event.params.regId}`});
+});
+
+exports.onSchoolRegistrationUpdated = onDocumentUpdated(
+  {document: "school_registrations/{regId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!before || !after) return;
+  const {kind, seatFreed} = school.regChange(before, after);
+  if (!kind && !seatFreed) return;
+  const ctx = await schoolContext(after);
+  if (kind && kind !== "cancelled") await tellParent(kind, after, ctx);
+  if (kind === "cancelled") {
+    const staff = await schoolStaffUids(after.venueId, ctx.group);
+    await push(staff, {...school.staffPush("cancelled", {reg: after, group: ctx.group}), tag: `school-cancel-${event.params.regId}`});
+  }
+  if (seatFreed) {
+    // The seat opened in the group the child left (the old one when moved).
+    const oldCtx = before.groupId === after.groupId ? ctx : await schoolContext(before, before.groupId);
+    const waiting = await waitingCount(before.groupId);
+    if (waiting > 0) {
+      const staff = await schoolStaffUids(before.venueId, oldCtx.group);
+      await push(staff, {...school.staffPush("seat-freed", {reg: before, group: oldCtx.group, waiting}), tag: `school-free-${before.groupId}`});
+    }
+  }
+});
+
+// The school recorded a payment: a push to the parent.
+exports.onSchoolPaymentCreated = onDocumentCreated(
+  {document: "school_registrations/{regId}/payments/{payId}"}, async (event) => {
+  const p = event.data && event.data.data();
+  if (!p) return;
+  const reg = (await admin.firestore().collection("school_registrations").doc(event.params.regId).get()).data();
+  if (!reg || !reg.parentUserId) return;
+  await push([reg.parentUserId], {
+    title: `💳 התקבל תשלום ₪${Math.round(p.amount || 0)}`,
+    body: `${reg.childName || ""} · ${reg.planName || ""}`.trim(),
+    tag: `school-pay-${event.params.payId}`,
+  });
+});
+
+// An update from the venue admin or a coach to a group's parents: email,
+// push and an in-app notification to each parent of a child signed up to the
+// group (approved or holding a place). The message doc gets sentTo.
+exports.onSchoolMessageCreated = onDocumentCreated(
+  {document: "school_messages/{msgId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const m = event.data && event.data.data();
+  if (!m || !m.groupId || !m.text) return;
+  const db = admin.firestore();
+  const regs = await db.collection("school_registrations")
+    .where("groupId", "==", m.groupId).where("status", "in", ["approved", "pending"]).get();
+  const parents = [...new Set(regs.docs.map((d) => d.data().parentUserId).filter(Boolean))];
+  const ctx = await schoolContext({venueId: m.venueId}, m.groupId);
+  const title = school.groupTitle(ctx.group);
+  const users = await usersByUid(parents);
+  const transport = mailer();
+  let mailed = 0;
+  for (const uid of parents) {
+    const u = users[uid];
+    if (!u || !u.email) continue;
+    const {subject, html} = school.messageEmail({name: firstName(u), msg: m, groupTitle: title, venueName: ctx.venueName});
+    await sendMail(transport, {to: u.email, subject, html})
+      .then(() => mailed++)
+      .catch((e) => logger.error("school message mail failed", {error: String(e)}));
+  }
+  await push(parents, {title: `📣 ${title}`, body: String(m.text).slice(0, 180), tag: `school-msg-${event.params.msgId}`});
+  const now = new Date().toISOString();
+  const batch = db.batch();
+  for (const uid of parents) {
+    batch.set(db.collection("notifications").doc(), {
+      userId: uid, title: `📣 ${title}${ctx.venueName ? " · " + ctx.venueName : ""}`, body: String(m.text),
+      read: false, createdAt: now, type: "school_message",
+    });
+  }
+  batch.update(event.data.ref, {sentTo: parents.length, sentAt: admin.firestore.FieldValue.serverTimestamp()});
+  await batch.commit();
+  logger.info("school message sent", {group: m.groupId, parents: parents.length, mailed});
+});
+
+/** A venue's school data, or null when its school is off. */
+async function loadSchool(venueId) {
+  const db = admin.firestore();
+  const v = await db.collection("venues").doc(venueId).get();
+  if (!v.exists || v.data().hasTraining !== true) return null;
+  const [regs, groups, coaches] = await Promise.all([
+    db.collection("school_registrations").where("venueId", "==", venueId).get(),
+    db.collection("school_groups").where("venueId", "==", venueId).get(),
+    db.collection("school_coaches").where("venueId", "==", venueId).get(),
+  ]);
+  const list = (snap) => snap.docs.map((d) => ({id: d.id, ...d.data()}));
+  return {venueName: v.data().name || "", regs: list(regs), groups: list(groups), coaches: list(coaches)};
+}
+
+// Sunday 08:00: the week at each venue's school, to its admins.
+exports.schoolWeeklyReport = onSchedule(
+  {schedule: "0 8 * * 0", timeZone: "Asia/Jerusalem", secrets: [GMAIL_APP_PASSWORD]},
+  async () => {
+    const db = admin.firestore();
+    const today = israelDay(0);
+    const weekAgoMs = Date.now() - 7 * 24 * 3600e3;
+    const fromYmd = school.ymd(israelDay(-7).date);
+    const toYmd = school.ymd(today.date);
+    const admins = await db.collection("court_admins").get();
+    const byVenue = {};
+    for (const a of admins.docs) {
+      if (a.data().dailyReport === false) continue;
+      for (const v of a.data().venueIds || []) (byVenue[v] = byVenue[v] || []).push(a.id);
+    }
+    const transport = mailer();
+    let sent = 0;
+    for (const [venueId, emails] of Object.entries(byVenue)) {
+      const data = await loadSchool(venueId);
+      if (!data || !data.groups.length) continue;
+      const s = school.schoolStats({...data, day: today.date, sinceMs: weekAgoMs});
+      // Money recorded this week (only sign-ups paid lately are read).
+      let collected = 0;
+      for (const r of data.regs.filter((x) => x.lastPaymentAt && x.lastPaymentAt.toMillis() >= weekAgoMs)) {
+        const pays = await db.collection("school_registrations").doc(r.id).collection("payments")
+          .where("at", ">=", new Date(weekAgoMs)).get();
+        pays.forEach((p) => (collected += Number(p.data().amount || 0)));
+      }
+      const sessions = (await db.collection("school_sessions").where("venueId", "==", venueId).get()).docs
+        .map((d) => d.data()).filter((d) => d.date >= fromYmd && d.date <= toYmd);
+      const present = sessions.map((d) => Object.values(d.attendance || {}).filter((x) => x === true).length);
+      const week = {
+        collected,
+        sessions: sessions.length,
+        avgPresent: present.length ? Math.round(present.reduce((a, b) => a + b, 0) / present.length) : 0,
+      };
+      const {subject, html} = school.schoolWeeklyEmail({venueName: data.venueName, s, week});
+      for (const to of emails) {
+        await sendMail(transport, {to, subject, html})
+          .then(() => sent++)
+          .catch((e) => logger.error("school weekly mail failed", {to, error: String(e)}));
+      }
+    }
+    logger.info("school weekly reports sent", {sent});
+  });

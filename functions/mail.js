@@ -145,7 +145,7 @@ function shell(inner) {
 }
 
 /** Daily report for one court admin. */
-function reportEmail({courtNames, yesterday, today, yList, tList, fixedToday = []}) {
+function reportEmail({courtNames, yesterday, today, yList, tList, fixedToday = [], extraHtml = ""}) {
   const fixedHtml = fixedToday.length ? `
     <h3 style="margin:20px 0 8px">שעות קבועות היום</h3>
     <table style="width:100%;border-collapse:collapse;font-size:14px">${[...fixedToday]
@@ -168,7 +168,8 @@ function reportEmail({courtNames, yesterday, today, yList, tList, fixedToday = [
     <h3 style="margin:20px 0 8px">היום · יום ${today.dayName} ${today.key} (${t.count} הזמנות)</h3>
     ${bookingRowsHtml(tList)}
     ${fixedHtml}
-    <p style="margin-top:18px">הקובץ המלא מצורף כ-Excel.</p>
+    ${extraHtml}
+    <p style="margin-top:18px">הקובץ המלא של ההזמנות מצורף כ-Excel.</p>
     <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">לניהול המגרש</a></p>
     <p style="color:#999;font-size:11px;margin-top:16px">לא רוצה לקבל את הדוח? כתוב לנו ונפסיק לשלוח.</p>`);
   const subject = `דוח יומי · ${courtNames.join(", ")} · ${yesterday.key}: ${y.count} הזמנות, ₪${y.income}`;
@@ -347,4 +348,5 @@ function noShowEmail({name, booking, day, count, limit}) {
 module.exports = {
   israelDay, dayOfKey, isUpcoming, bookingAmount, summary, reportWorkbook, reportEmail, reminderEmail,
   cancelEmail, waitlistEmail, noShowEmail, confirmEmail, timesOverlap, fixedOn, fixedTime, minutesUntil, APP_URL,
+  shell, esc, ltr,
 };

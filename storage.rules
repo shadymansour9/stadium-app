@@ -29,6 +29,21 @@ service firebase.storage {
       allow delete: if isOwner() || managesCourt(courtId);
     }
 
+    // Kids school (coach photos): the venue's admin, by court_admins/{email}.venueIds.
+    function managesVenue(venueId) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && firestore.exists(/databases/(default)/documents/court_admins/$(request.auth.token.email))
+        && venueId in firestore.get(/databases/(default)/documents/court_admins/$(request.auth.token.email)).data.get('venueIds', []);
+    }
+    match /school/{venueId}/coaches/{file} {
+      allow read: if true;
+      allow create, update: if (isOwner() || managesVenue(venueId))
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isOwner() || managesVenue(venueId);
+    }
+
     // Older owner-only uploads (stadium / venue background images).
     match /stadium_images/{file} {
       allow read: if true;
