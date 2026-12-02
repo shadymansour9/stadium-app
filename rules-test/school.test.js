@@ -300,6 +300,21 @@ describe("coach decisions", () => {
     await assertFails(coach().collection("school_registrations").where("venueId", "==", "v1").get());
   });
 
+  it("deleting an account: a finished sign-up can be wiped, an open one can't", async () => {
+    const db = parent(0);
+    const wipe = {parentName: "", parentPhone: "", parentEmail: "", childName: "", childBirthDate: ""};
+    await assertFails(db.doc("school_registrations/r0").update(wipe));
+    await assertSucceeds(db.runTransaction(async (tx) => {
+      const g = (await tx.get(db.doc("school_groups/g1"))).data();
+      tx.update(db.doc("school_registrations/r0"), {status: "cancelled", holdsSeat: false, cancelledAt: "now"});
+      tx.update(db.doc("school_groups/g1"), {seatCount: g.seatCount - 1, lastSeatReg: "r0"});
+    }));
+    await assertSucceeds(db.doc("school_registrations/r0").update(wipe));
+    await assertFails(db.doc("school_registrations/r0").update({...wipe, price: 0}));
+    await assertFails(parent(1).doc("school_registrations/r0").update(wipe));
+    await assertSucceeds(db.doc("children/k0").delete());
+  });
+
   it("a parent's cancel must give the seat back", async () => {
     const db = parent(0);
     await assertFails(db.doc("school_registrations/r0").update({status: "cancelled", holdsSeat: false, cancelledAt: "now"}));

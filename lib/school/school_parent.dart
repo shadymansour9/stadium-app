@@ -1038,3 +1038,20 @@ class _MyRegistrationCardState extends State<_MyRegistrationCard> {
     );
   }
 }
+
+/// Account deletion: open sign-ups are cancelled (their seats freed), the
+/// medical notes deleted, names and contact details cleared from every
+/// sign-up, and the children removed.
+Future<void> forgetSchoolData(String uid) async {
+  final regs = await _db.collection('school_registrations').where('parentUserId', isEqualTo: uid).get();
+  for (final r in regs.docs) {
+    try {
+      if (_regActive(r.data())) await cancelRegistration(r.id);
+      await r.reference.collection('private').doc('medical').delete();
+      await r.reference.update({'parentName': '', 'parentPhone': '', 'parentEmail': '', 'childName': '', 'childBirthDate': ''});
+    } catch (_) {/* keep going with the rest */}
+  }
+  for (final c in (await _db.collection('children').where('parentUserId', isEqualTo: uid).get()).docs) {
+    await c.reference.delete();
+  }
+}
