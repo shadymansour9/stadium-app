@@ -26,6 +26,7 @@ import 'school/school_logic.dart';
 
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
+part 'school/school_registrations.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -7259,6 +7260,18 @@ class SchoolAdminView extends StatelessWidget {
         if (await setSchoolOn(context, venueId, v)) onChanged();
       }, tr('בית הספר פעיל', 'The school is on'), tr('ההורים רואים אותו ויכולים להירשם', 'Parents can see it and sign up')),
       const SizedBox(height: spaceMd),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('school_registrations')
+            .where('venueId', isEqualTo: venueId).where('status', isEqualTo: kRegPending).snapshots(),
+        builder: (context, snap) {
+          final n = snap.data?.size ?? 0;
+          return schoolMenuTile(context, id: 'school_registrations_open', icon: Icons.how_to_reg_rounded,
+            title: n > 0 ? tr('הרשמות · $n ממתינות לאישור', 'Sign-ups · $n to approve') : tr('הרשמות', 'Sign-ups'),
+            subtitle: tr('אישור, רשימת המתנה, העברה בין קבוצות', 'Approve, waitlist, move between groups'),
+            onTap: () => navigateTo(context, SchoolRegistrationsScreen(venueId: venueId)));
+        },
+      ),
+      const SizedBox(height: spaceSm),
       schoolMenuTile(context, id: 'school_coaches_open', icon: Icons.sports_rounded,
         title: tr('מאמנים', 'Coaches'),
         subtitle: tr('תמונה, טלפון, כמה מילים, וכניסה לאפליקציה', 'Photo, phone, a few words, and an app login'),

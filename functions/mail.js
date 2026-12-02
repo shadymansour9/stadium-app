@@ -347,4 +347,5 @@ function noShowEmail({name, booking, day, count, limit}) {
 module.exports = {
   israelDay, dayOfKey, isUpcoming, bookingAmount, summary, reportWorkbook, reportEmail, reminderEmail,
   cancelEmail, waitlistEmail, noShowEmail, confirmEmail, timesOverlap, fixedOn, fixedTime, minutesUntil, APP_URL,
+  shell, esc, ltr,
 };

@@ -236,6 +236,62 @@ describe("who sees what", () => {
   });
 });
 
+describe("coach decisions", () => {
+  // The app's decision: status + seat in one transaction.
+  const decide = (db, regId, status, uid = "coach1@test.com", touchGroup = true) => db.runTransaction(async (tx) => {
+    const rRef = db.doc(`school_registrations/${regId}`);
+    const r = (await tx.get(rRef)).data();
+    const gRef = db.doc(`school_groups/${r.groupId}`);
+    const g = (await tx.get(gRef)).data();
+    const now = status === "approved";
+    tx.update(rRef, {status, holdsSeat: now, decidedBy: uid, decidedAt: "now"});
+    if (touchGroup && now !== r.holdsSeat) tx.update(gRef, {seatCount: g.seatCount + (now ? 1 : -1), lastSeatReg: regId});
+  });
+  const coach = () => admin("coach1@test.com");
+
+  beforeEach(async () => {
+    await seed({"school_groups/g1": {venueId: "v1", coachId: "c1", capacity: 1, seatCount: 0}});
+    await register(parent(0), {uid: "parent0", regId: "r0", childId: "k0"}); // seat
+    await register(parent(1), {uid: "parent1", regId: "r1", childId: "k1"}); // waitlist
+  });
+
+  it("approves a pending sign-up", async () => {
+    await assertSucceeds(decide(coach(), "r0", "approved"));
+  });
+
+  it("can't bring a child up from the waitlist while the group is full", async () => {
+    await assertFails(decide(coach(), "r1", "approved"));
+  });
+
+  it("rejecting gives the seat back, then the waiting child gets it", async () => {
+    await assertFails(decide(coach(), "r0", "rejected", "coach1@test.com", false));
+    await assertSucceeds(decide(coach(), "r0", "rejected"));
+    await assertFails(decide(coach(), "r1", "approved", "coach1@test.com", false));
+    await assertSucceeds(decide(coach(), "r1", "approved"));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      assert.strictEqual((await ctx.firestore().doc("school_groups/g1").get()).data().seatCount, 1);
+    });
+  });
+
+  it("only in their own groups, only open sign-ups, and never payments", async () => {
+    await assertFails(decide(admin("coach2@test.com"), "r0", "approved", "coach2@test.com"));
+    await assertFails(coach().doc("school_registrations/r0").update({status: "approved", decidedBy: "coach1@test.com", paymentStatus: "paid"}));
+    await assertSucceeds(decide(coach(), "r0", "rejected"));
+    await assertFails(decide(coach(), "r0", "approved"));
+  });
+
+  it("a coach lists the sign-ups of their own group only", async () => {
+    await assertSucceeds(coach().collection("school_registrations").where("groupId", "==", "g1").get());
+    await assertFails(coach().collection("school_registrations").where("groupId", "==", "g2").get());
+    await assertFails(coach().collection("school_registrations").where("venueId", "==", "v1").get());
+  });
+
+  it("a parent's cancel must give the seat back", async () => {
+    const db = parent(0);
+    await assertFails(db.doc("school_registrations/r0").update({status: "cancelled", holdsSeat: false, cancelledAt: "now"}));
+  });
+});
+
 describe("punch card attendance", () => {
   it("the coach marks present and the card goes down by one", async () => {
     await register(parent(0), {uid: "parent0", regId: "r0", childId: "k0", planId: "p10", price: 500, sessions: 10});

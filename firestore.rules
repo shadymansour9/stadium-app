@@ -288,6 +288,18 @@ service cloud.firestore {
     function venueUnchanged() {
       return request.resource.data.venueId == resource.data.venueId;
     }
+    function groupPath(groupId) {
+      return /databases/$(database)/documents/school_groups/$(groupId);
+    }
+    // A registration that starts or stops holding a seat moves its group's
+    // seatCount by one in the same write (lastSeatReg names it).
+    function seatFollows(groupId, regId, wasHolding, nowHolding) {
+      return wasHolding == nowHolding || (
+        getAfter(groupPath(groupId)).data.get('lastSeatReg', '') == regId
+        && getAfter(groupPath(groupId)).data.get('seatCount', 0)
+             == get(groupPath(groupId)).data.get('seatCount', 0) + (nowHolding ? 1 : -1)
+      );
+    }
 
     // Coaches: profile cards anyone signed in can see; the venue admin edits.
     match /school_coaches/{coachId} {
@@ -344,6 +356,22 @@ service cloud.firestore {
             )
           )
         );
+      allow update: if coachesGroup(groupId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatCount', 'lastSeatReg'])
+        && get(regPath(request.resource.data.lastSeatReg)).data.groupId == groupId
+        && (
+          (
+            request.resource.data.seatCount == resource.data.get('seatCount', 0) + 1
+            && request.resource.data.seatCount <= resource.data.get('capacity', 0)
+            && get(regPath(request.resource.data.lastSeatReg)).data.holdsSeat == false
+            && getAfter(regPath(request.resource.data.lastSeatReg)).data.holdsSeat == true
+          ) || (
+            request.resource.data.seatCount == resource.data.get('seatCount', 0) - 1
+            && request.resource.data.seatCount >= 0
+            && get(regPath(request.resource.data.lastSeatReg)).data.holdsSeat == true
+            && getAfter(regPath(request.resource.data.lastSeatReg)).data.holdsSeat == false
+          )
+        );
       allow delete: if schoolAdmin(resource.data.venueId) && resource.data.get('seatCount', 0) == 0;
     }
 
@@ -390,11 +418,21 @@ service cloud.firestore {
           coachesGroup(resource.data.groupId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sessionsLeft', 'sessionsUsed'])
         ) || (
+          // the coach approves or rejects a new sign-up or a waiting child
+          coachesGroup(resource.data.groupId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'holdsSeat', 'decidedAt', 'decidedBy'])
+          && resource.data.status in ['pending', 'waitlisted']
+          && request.resource.data.status in ['approved', 'rejected']
+          && request.resource.data.holdsSeat == (request.resource.data.status == 'approved')
+          && request.resource.data.decidedBy == request.auth.uid
+          && seatFollows(resource.data.groupId, regId, resource.data.holdsSeat, request.resource.data.holdsSeat)
+        ) || (
           // the parent cancels
           isMember() && resource.data.parentUserId == request.auth.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'holdsSeat', 'cancelledAt'])
           && request.resource.data.status == 'cancelled'
           && request.resource.data.holdsSeat == false
+          && seatFollows(resource.data.groupId, regId, resource.data.holdsSeat, false)
         );
       allow delete: if schoolAdmin(resource.data.venueId);
 

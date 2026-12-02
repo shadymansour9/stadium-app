@@ -6,6 +6,8 @@
 //   on cancel   onBookingCancelled / onFixedDateFreed - players and the court admin hear about it.
 //   every hour  sameDayReminders  - games booked after last evening's reminders
 //                                   get one 45 minutes to 3 hours before they start.
+//   kids school onSchoolRegistrationCreated / Updated - the parent hears about each
+//               step of a sign-up; the venue admins and the coach get pushes.
 //   on booking  onBookingCreated / onBookingUpdated - push to the court admin on a
 //               new booking, to the booker when someone joins; no-show counting.
 // Reminders, cancellations, freed times and the waitlist also go out as push
@@ -33,6 +35,7 @@ const {
 
 const NO_SHOW_LIMIT = 3; // same as kNoShowLimit in the app and the rules
 const {sendPush, uidsByEmails} = require("./push");
+const school = require("./school");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -526,4 +529,107 @@ exports.onBookingCreated = onDocumentCreated(
     body: `${b.userName || ""}${b.phone ? " · " + b.phone : ""} · ${b.stadiumName}`,
     tag: `new-${event.params.bookingId}`,
   });
+});
+
+// ==================== KIDS SCHOOL ====================
+// A sign-up is created: the parent gets "received" (or "on the waitlist"),
+// the venue admins and the group's coach get a push.
+// A sign-up changes: the parent hears about approve / reject / promote /
+// move / take-out; staff hear about a parent's cancel and a freed seat with
+// children waiting.
+
+/** Venue admins' and the group's coach's uids. */
+async function schoolStaffUids(venueId, group) {
+  const db = admin.firestore();
+  const emails = [];
+  if (venueId) {
+    const admins = await db.collection("court_admins").where("venueIds", "array-contains", venueId).get();
+    admins.docs.forEach((d) => emails.push(d.id));
+  }
+  if (group && group.coachId) {
+    const c = await db.collection("school_coaches").doc(group.coachId).get();
+    if (c.exists && c.data().active !== false && c.data().email) emails.push(c.data().email);
+  }
+  if (!emails.length) return [];
+  try {
+    return await uidsByEmails(emails);
+  } catch (e) {
+    logger.error("school staff lookup failed", {error: String(e)});
+    return [];
+  }
+}
+
+/** Group, coach name, venue name and court name for a registration's emails. */
+async function schoolContext(reg, groupId = reg.groupId) {
+  const db = admin.firestore();
+  const [g, v] = await Promise.all([
+    db.collection("school_groups").doc(groupId || "_").get(),
+    db.collection("venues").doc(reg.venueId || "_").get(),
+  ]);
+  const group = g.exists ? g.data() : null;
+  let coachName = "", courtName = "";
+  if (group && group.coachId) {
+    const c = await db.collection("school_coaches").doc(group.coachId).get();
+    if (c.exists && c.data().active !== false) coachName = c.data().name || "";
+  }
+  if (group && group.stadiumId) courtName = ((await courtsById([group.stadiumId]))[group.stadiumId] || {}).name || "";
+  return {group, coachName, courtName, venueName: v.exists ? (v.data().name || "") : ""};
+}
+
+async function tellParent(kind, reg, ctx) {
+  const msg = school.parentMessage(kind, {...ctx, reg, name: ""});
+  if (!msg) return;
+  const users = await usersByUid([reg.parentUserId]);
+  const u = users[reg.parentUserId];
+  const to = (u && u.email) || reg.parentEmail;
+  if (to) {
+    const named = school.parentMessage(kind, {...ctx, reg, name: u ? firstName(u) : ""});
+    await sendMail(mailer(), {to, subject: named.subject, html: named.html})
+      .then(() => logger.info("school mail sent", {kind}))
+      .catch((e) => logger.error("school mail failed", {kind, error: String(e)}));
+  }
+  await push([reg.parentUserId], {...msg.push, tag: `school-${kind}`});
+}
+
+async function waitingCount(groupId) {
+  const snap = await admin.firestore().collection("school_registrations")
+    .where("groupId", "==", groupId).where("status", "==", "waitlisted").get();
+  return snap.size;
+}
+
+exports.onSchoolRegistrationCreated = onDocumentCreated(
+  {document: "school_registrations/{regId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const reg = event.data && event.data.data();
+  if (!reg || !reg.parentUserId) return;
+  const kind = reg.status === "waitlisted" ? "created-waitlisted" : reg.status === "pending" ? "created-pending" : null;
+  if (!kind) return;
+  const ctx = await schoolContext(reg);
+  await tellParent(kind, reg, ctx);
+  const staff = await schoolStaffUids(reg.venueId, ctx.group);
+  const p = school.staffPush(kind, {reg, group: ctx.group});
+  if (p) await push(staff, {...p, tag: `school-new-${event.params.regId}`});
+});
+
+exports.onSchoolRegistrationUpdated = onDocumentUpdated(
+  {document: "school_registrations/{regId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!before || !after) return;
+  const {kind, seatFreed} = school.regChange(before, after);
+  if (!kind && !seatFreed) return;
+  const ctx = await schoolContext(after);
+  if (kind && kind !== "cancelled") await tellParent(kind, after, ctx);
+  if (kind === "cancelled") {
+    const staff = await schoolStaffUids(after.venueId, ctx.group);
+    await push(staff, {...school.staffPush("cancelled", {reg: after, group: ctx.group}), tag: `school-cancel-${event.params.regId}`});
+  }
+  if (seatFreed) {
+    // The seat opened in the group the child left (the old one when moved).
+    const oldCtx = before.groupId === after.groupId ? ctx : await schoolContext(before, before.groupId);
+    const waiting = await waitingCount(before.groupId);
+    if (waiting > 0) {
+      const staff = await schoolStaffUids(before.venueId, oldCtx.group);
+      await push(staff, {...school.staffPush("seat-freed", {reg: before, group: oldCtx.group, waiting}), tag: `school-free-${before.groupId}`});
+    }
+  }
 });
