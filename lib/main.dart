@@ -538,6 +538,60 @@ void openPendingJoin(NavigatorState nav) {
   }
 }
 
+String _firstName(dynamic n) {
+  final parts = (n ?? '').toString().trim().split(RegExp(r'\s+'));
+  return parts.isEmpty ? '' : parts.first;
+}
+
+/// The public face of a booking (booking_slots/{id}): enough to show the
+/// time is taken and to join with the code. No phone, first names only.
+/// Same fields as functions/slots.js (the server keeps it in step).
+Map<String, dynamic> bookingSlotOf(Map<String, dynamic> b) => {
+  'stadiumId': b['stadiumId'] ?? '',
+  'stadiumName': b['stadiumName'] ?? '',
+  'day': b['day'] ?? '',
+  'date': b['date'] ?? '',
+  'time': b['time'] ?? '',
+  'bookingCode': b['bookingCode'] ?? '',
+  'players': [for (final p in (b['players'] as List?) ?? const []) _firstName(p)],
+  'playerIds': (b['playerIds'] as List?) ?? const [],
+  'userId': b['userId'] ?? '',
+  'userName': _firstName(b['userName']),
+  'sport': b['sport'] ?? '',
+  'format': b['format'] ?? '',
+  'isDemo': b['isDemo'] == true,
+  'bookingType': b['bookingType'] ?? '',
+  'bookingTypeEn': b['bookingTypeEn'] ?? '',
+  'bookingTypeIcon': b['bookingTypeIcon'] ?? '',
+  'bookingTypeColor': b['bookingTypeColor'] ?? '',
+  if (b['maxPlayers'] is num) 'maxPlayers': b['maxPlayers'],
+};
+
+bool _slotsFilled = false;
+
+/// The owner's app fills booking_slots for upcoming bookings once per run,
+/// so the public times are right from the first day (the server keeps them
+/// in step afterwards).
+Future<void> fillBookingSlots() async {
+  if (_slotsFilled) return;
+  _slotsFilled = true;
+  try {
+    final db = FirebaseFirestore.instance;
+    final now = DateTime.now();
+    final all = await db.collection('bookings').get();
+    final upcoming = all.docs.where((d) => _bookingDateIsUpcoming(d.data()['date'] as String?, now)).toList();
+    for (var i = 0; i < upcoming.length; i += 400) {
+      final batch = db.batch();
+      for (final d in upcoming.skip(i).take(400)) {
+        batch.set(db.collection('booking_slots').doc(d.id), bookingSlotOf(d.data()));
+      }
+      await batch.commit();
+    }
+  } catch (_) {
+    _slotsFilled = false;
+  }
+}
+
 /// Links the booking's document, not its 4-digit code: codes can repeat.
 /// Always the website, so it opens on any phone without the app installed.
 String bookingJoinLink(String bookingId) {
@@ -967,7 +1021,7 @@ Future<void> showFixedSkipDialog(BuildContext context, String blockId, Map<Strin
   try {
     final takenBack = before.difference(keep).where(upcoming.contains).toList();
     if (takenBack.isNotEmpty) {
-      final booked = await FirebaseFirestore.instance.collection('bookings')
+      final booked = await FirebaseFirestore.instance.collection('booking_slots')
           .where('stadiumId', isEqualTo: block['stadiumId']).get();
       final range = fixedRange(block);
       final clash = takenBack.where((dk) => booked.docs.any((b) => b.data()['date'] == dk
@@ -1363,11 +1417,6 @@ Future<void> _eraseMyData(User user) async {
   final joined = <String, DocumentReference<Map<String, dynamic>>>{};
   for (final d in (await bookings.where('playerIds', arrayContains: uid).get()).docs) {
     if (d.data()['userId'] != uid) joined[d.id] = d.reference;
-  }
-  if (myName.isNotEmpty) {
-    for (final d in (await bookings.where('players', arrayContains: myName).get()).docs) {
-      if (d.data()['userId'] != uid) joined[d.id] = d.reference;
-    }
   }
   for (final ref in joined.values) {
     await ref.update({
@@ -2660,7 +2709,7 @@ Future<void> showManualBookingDialog(BuildContext context, String stadiumName, S
                 try {
                 // The same court, day and time can't be booked twice.
                 final taken = await FirebaseFirestore.instance.collection('bookings')
-                    .where('stadiumName', isEqualTo: stadiumName)
+                    .where('stadiumId', isEqualTo: stadiumId)
                     .where('date', isEqualTo: selectedDate)
                     .get();
                 if (taken.docs.any((d) => d.data()['time'] == selectedTime)) {
@@ -4209,6 +4258,12 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
   /// 'courts' (courts and admins) or 'plans' (paid modules per venue).
   String _tab = 'courts';
 
+  @override
+  void initState() {
+    super.initState();
+    fillBookingSlots();
+  }
+
   Widget _tabChip(String id, IconData icon, String label) => Semantics(
     identifier: 'owner_tab_$id',
     button: true,
@@ -4326,7 +4381,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
   @override void initState() {
     super.initState();
     _buildDays();
-    _bookingsStream = FirebaseFirestore.instance.collection('bookings').where('stadiumName', isEqualTo: widget.stadiumName).snapshots();
+    _bookingsStream = FirebaseFirestore.instance.collection('bookings').where('stadiumId', isEqualTo: widget.stadiumId).snapshots();
     _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(() { if (!_tabController.indexIsChanging) setState(() => _tabIndex = _tabController.index); });
   }
@@ -5231,7 +5286,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
       builder: (ctx, trainSnap) {
         final trainingGroups = schoolGroupsAsTraining(trainSnap.data?.docs ?? const []);
         return StreamBuilder(
-          stream: FirebaseFirestore.instance.collection('bookings').where('stadiumName', isEqualTo: widget.stadiumName).where('date', isEqualTo: _days[_selDay]['date']).snapshots(),
+          stream: FirebaseFirestore.instance.collection('bookings').where('stadiumId', isEqualTo: widget.stadiumId).where('date', isEqualTo: _days[_selDay]['date']).snapshots(),
           builder: (ctx, bookSnap) => StreamBuilder(
             stream: FirebaseFirestore.instance.collection('admin_schedule').doc(_docId).snapshots(),
             builder: (ctx, schedSnap) {
@@ -7049,7 +7104,7 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
     final price = (widget.court['price'] as num?)?.round() ?? 0;
     final today = _day(DateTime.now());
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('bookings').where('stadiumName', isEqualTo: name).snapshots(),
+      stream: FirebaseFirestore.instance.collection('bookings').where('stadiumId', isEqualTo: widget.court['id']).snapshots(),
       builder: (ctx, snap) {
         // Every booking with its start time read once; most views start today.
         final all = <(QueryDocumentSnapshot<Map<String, dynamic>>, DateTime)>[];
@@ -9675,7 +9730,7 @@ class _BookingScreenState extends State<BookingScreen> {
   Future<void> _loadData() async {
     final date = _days[_selDay]['date']!;
     final results = await Future.wait([
-      FirebaseFirestore.instance.collection('bookings').where('stadiumName', isEqualTo: widget.stadium['name']).where('date', isEqualTo: date).get(),
+      FirebaseFirestore.instance.collection('booking_slots').where('stadiumId', isEqualTo: widget.stadium['id']).where('date', isEqualTo: date).get(),
       FirebaseFirestore.instance.collection('admin_schedule').doc(_docId).get(),
       FirebaseFirestore.instance.collection('booking_types').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
       FirebaseFirestore.instance.collection('school_groups').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
@@ -9872,8 +9927,6 @@ class _BookingScreenState extends State<BookingScreen> {
       for (final id in ids) (stadiumById(id)?['name'] as String?) ?? '',
       widget.stadium['name'] as String,
     }..remove('');
-    final user = FirebaseAuth.instance.currentUser!;
-    final myName = user.displayName ?? user.email ?? '';
     final col = FirebaseFirestore.instance.collection('bookings');
     final List<QuerySnapshot<Map<String, dynamic>>> snaps;
     try {
@@ -9881,8 +9934,6 @@ class _BookingScreenState extends State<BookingScreen> {
         col.where('userId', isEqualTo: uid).where('date', isEqualTo: date).get(),
         // games joined from a friend's link or code
         col.where('playerIds', arrayContains: uid).get(),
-        // older bookings only kept the name
-        if (myName.isNotEmpty) col.where('players', arrayContains: myName).get(),
       ]);
     } catch (_) {
       return false; // can't check right now: let the booking go ahead
@@ -10166,11 +10217,10 @@ class _BookingScreenState extends State<BookingScreen> {
     //   1) Slot-taken via legacy booking (any old random-ID doc in this slot)
     //   2) User has another booking at this same time on any stadium
     try {
-      final stadiumName = (widget.stadium['name'] as String?) ?? '';
       final results = await Future.wait([
         FirebaseFirestore.instance
-            .collection('bookings')
-            .where('stadiumName', isEqualTo: stadiumName)
+            .collection('booking_slots')
+            .where('stadiumId', isEqualTo: widget.stadium['id'])
             .where('date', isEqualTo: date)
             .where('time', isEqualTo: label)
             .get(),
@@ -10278,7 +10328,7 @@ class _BookingScreenState extends State<BookingScreen> {
       });
     } catch (e) {
       setState(() { _booking = false; });
-      if (e is FirebaseException && e.code == 'already-exists') {
+      if (e is FirebaseException && (e.code == 'already-exists' || e.code == 'permission-denied')) {
         if (context.mounted) _dlg(
           tr('שעה תפוסה ❌', 'Slot Taken ❌'),
           tr('$label כבר תפוס. בחר שעה אחרת.', '$label is already booked.'),
@@ -10301,7 +10351,8 @@ class _BookingScreenState extends State<BookingScreen> {
     } catch (_) {/* non-critical */}
 
     await _loadData();
-    setState(() { _booking = false; _selSlot = null; });
+    // The public slot list updates a moment later on the server; show ours now.
+    setState(() { _bookedSlots.add(label); _booking = false; _selSlot = null; });
     if (!mounted) return;
     showDialog(context: context, builder: (dialogContext) => AlertDialog(
       scrollable: true,
@@ -10833,7 +10884,7 @@ class _AccessCodeScreenState extends State<AccessCodeScreen> {
     setState(() => _loading = true);
     try {
       final query = await FirebaseFirestore.instance
-          .collection('bookings')
+          .collection('booking_slots')
           .where('bookingCode', isEqualTo: code)
           .limit(1)
           .get();
@@ -11012,13 +11063,14 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
   void _show(String id, Map<String, dynamic> data) {
     final booking = {'id': id, ...data};
     _ctrl.text = (data['bookingCode'] ?? '').toString();
-    setState(() { _booking=booking; _joined=((data['players'] as List?)??[]).contains(_myName); _loading=false; });
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    setState(() { _booking=booking; _joined=uid != null && ((data['playerIds'] as List?)??[]).contains(uid); _loading=false; });
   }
 
   Future<void> _loadFromLink(String id) async {
     setState(() { _loading=true; _error=''; });
     try {
-      final d = await FirebaseFirestore.instance.collection('bookings').doc(id).get();
+      final d = await FirebaseFirestore.instance.collection('booking_slots').doc(id).get();
       if (!mounted) return;
       if (!d.exists || !_bookingDateIsUpcoming(d.data()?['date'] as String?, DateTime.now())) {
         setState(() { _error=tr('ההזמנה הזו בוטלה או שכבר הסתיימה','This booking was cancelled or has ended.'); _loading=false; });
@@ -11032,7 +11084,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
 
   Future<void> _find() async {
     setState(() { _loading=true; _error=''; _booking=null; _success=''; });
-    final s = await FirebaseFirestore.instance.collection('bookings').where('bookingCode', isEqualTo: _ctrl.text.trim()).get();
+    final s = await FirebaseFirestore.instance.collection('booking_slots').where('bookingCode', isEqualTo: _ctrl.text.trim()).get();
     // Four-digit codes come back around, so a code may also match old bookings.
     final now = DateTime.now();
     final upcoming = s.docs.where((d) => _bookingDateIsUpcoming(d.data()['date'] as String?, now)).toList();
@@ -11045,22 +11097,21 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
   /// Returns null on success, or an error message.
   Future<String?> _joinCapped() async {
     final ref = FirebaseFirestore.instance.collection('bookings').doc(_booking!['id']);
+    final cap = (_booking!['maxPlayers'] as num).toInt();
+    if (((_booking!['playerIds'] as List?) ?? const []).length >= cap) {
+      return tr('ההזמנה מלאה ($cap/$cap)', 'Booking full ($cap/$cap)');
+    }
     try {
-      return await FirebaseFirestore.instance.runTransaction<String?>((txn) async {
-        final snap = await txn.get(ref);
-        if (!snap.exists) return tr('ההזמנה לא נמצאה', 'Booking not found');
-        final data = snap.data()!;
-        final players = List<String>.from((data['players'] as List?) ?? const []);
-        final cap = (data['maxPlayers'] as num).toInt();
-        if (players.contains(_myName)) return null;
-        if (players.length >= cap) return tr('ההזמנה מלאה ($cap/$cap)', 'Booking full ($cap/$cap)');
-        txn.update(ref, {
-          'players': [...players, _myName],
-          'playerIds': FieldValue.arrayUnion([FirebaseAuth.instance.currentUser?.uid ?? '']),
-        });
-        return null;
+      await ref.update({
+        'players': FieldValue.arrayUnion([_myName]),
+        'playerIds': FieldValue.arrayUnion([FirebaseAuth.instance.currentUser?.uid ?? '']),
       });
-    } catch (e) {
+      return null;
+    } on FirebaseException catch (e) {
+      // The rules refuse a join past the cap (someone took the last spot).
+      if (e.code == 'permission-denied') return tr('ההזמנה מלאה ($cap/$cap)', 'Booking full ($cap/$cap)');
+      return tr('שגיאה בהצטרפות, נסה שוב', 'Could not join, please try again');
+    } catch (_) {
       return tr('שגיאה בהצטרפות, נסה שוב', 'Could not join, please try again');
     }
   }
@@ -11675,11 +11726,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
 
   void _refresh() {
     final user = FirebaseAuth.instance.currentUser;
-    final myName = user?.displayName ?? user?.email ?? '';
     final col = FirebaseFirestore.instance.collection('bookings');
     _future = Future.wait([
       col.where('userId', isEqualTo: user?.uid).get(),
-      if (myName.isNotEmpty) col.where('players', arrayContains: myName).get(),
       if (user != null) col.where('playerIds', arrayContains: user.uid).get(),
     ]).timeout(const Duration(seconds: 20));
   }

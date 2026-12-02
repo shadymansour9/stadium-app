@@ -456,3 +456,56 @@ describe("paid modules (licensing)", () => {
     await assertFails(admin("admin1@test.com").doc("school_registrations/r0").get());
   });
 });
+
+describe("bookings privacy", () => {
+  beforeEach(async () => {
+    await seed({
+      "bookings/b1": {userId: "parent0", userName: "Dana Levi", phone: "0501234567", playerIds: ["parent0"], players: ["Dana Levi"],
+        stadiumId: "s1", stadiumName: "Court 1", date: "5/12", time: "18:00 - 19:00", maxPlayers: 2, bookingCode: "1234"},
+      "booking_slots/b1": {stadiumId: "s1", date: "5/12", time: "18:00 - 19:00", bookingCode: "1234", players: ["Dana"], playerIds: ["parent0"], maxPlayers: 2},
+    });
+  });
+
+  it("only the booker, the players, the court's admin and the owner see a booking", async () => {
+    await assertSucceeds(parent(0).doc("bookings/b1").get());
+    await assertFails(parent(1).doc("bookings/b1").get());
+    await assertSucceeds(admin("admin1@test.com").doc("bookings/b1").get());
+    await assertFails(admin("admin2@test.com").doc("bookings/b1").get());
+    await assertSucceeds(admin(OWNER).doc("bookings/b1").get());
+    const guest = env.authenticatedContext("guest1", {firebase: {sign_in_provider: "anonymous"}}).firestore();
+    await assertFails(guest.doc("bookings/b1").get());
+  });
+
+  it("checking that a time is still free works (a booking that doesn't exist)", async () => {
+    await assertSucceeds(parent(1).doc("bookings/s1_6-12_18:00").get());
+  });
+
+  it("lists: your own and the games you're in; the court admin by court; nobody else", async () => {
+    const p1 = parent(1);
+    await assertSucceeds(p1.collection("bookings").where("userId", "==", "parent1").get());
+    await assertSucceeds(p1.collection("bookings").where("playerIds", "array-contains", "parent1").get());
+    await assertFails(p1.collection("bookings").where("stadiumId", "==", "s1").get());
+    await assertFails(p1.collection("bookings").where("players", "array-contains", "Dana Levi").get());
+    await assertSucceeds(admin("admin1@test.com").collection("bookings").where("stadiumId", "==", "s1").get());
+    await assertFails(admin("admin2@test.com").collection("bookings").where("stadiumId", "==", "s1").get());
+  });
+
+  it("anyone signed in sees the public slot (no phone); only the owner writes it", async () => {
+    const guest = env.authenticatedContext("guest1", {firebase: {sign_in_provider: "anonymous"}}).firestore();
+    await assertSucceeds(guest.collection("booking_slots").where("stadiumId", "==", "s1").where("date", "==", "5/12").get());
+    await assertSucceeds(parent(1).collection("booking_slots").where("bookingCode", "==", "1234").get());
+    await assertFails(parent(1).doc("booking_slots/b1").set({stadiumId: "s1"}));
+    await assertFails(admin("admin1@test.com").doc("booking_slots/b9").set({stadiumId: "s1"}));
+  });
+
+  it("joining without reading the booking first; the cap still holds", async () => {
+    const {FieldValue} = require("firebase/compat/app").default.firestore;
+    const join = (n) => parent(n).doc("bookings/b1").update({
+      players: FieldValue.arrayUnion(`Player ${n}`),
+      playerIds: FieldValue.arrayUnion(`parent${n}`),
+    });
+    await assertSucceeds(join(1));
+    await assertSucceeds(parent(1).doc("bookings/b1").get());
+    await assertFails(join(2));
+  });
+});

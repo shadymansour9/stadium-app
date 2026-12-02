@@ -38,6 +38,7 @@ const {
 const NO_SHOW_LIMIT = 3; // same as kNoShowLimit in the app and the rules
 const {sendPush, uidsByEmails} = require("./push");
 const school = require("./school");
+const {bookingSlot} = require("./slots");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -801,4 +802,46 @@ exports.syncAllAdminVenues = onSchedule({schedule: "30 3 * * *", timeZone: "Asia
   let changed = 0;
   for (const a of admins.docs) if (await syncAdminVenues(a.ref, a.data())) changed++;
   logger.info("admin venues nightly sync", {changed});
+});
+
+// ==================== PUBLIC BOOKING SLOTS ====================
+// Bookings are private (booker, players, the court's admin, the owner); the
+// app shows taken times and joins by code from booking_slots, kept here in
+// step with every booking write, and checked again every night.
+exports.onBookingWrittenSlot = onDocumentWritten("bookings/{bookingId}", async (event) => {
+  const ref = admin.firestore().collection("booking_slots").doc(event.params.bookingId);
+  const after = event.data && event.data.after;
+  if (!after || !after.exists) {
+    await ref.delete().catch(() => {});
+    return;
+  }
+  await ref.set(bookingSlot(after.data()));
+});
+
+exports.syncBookingSlots = onSchedule({schedule: "0 4 * * *", timeZone: "Asia/Jerusalem"}, async () => {
+  const db = admin.firestore();
+  const [bookings, slots] = await Promise.all([db.collection("bookings").get(), db.collection("booking_slots").get()]);
+  const ids = new Set(bookings.docs.map((d) => d.id));
+  let writes = 0;
+  let batch = db.batch();
+  const flush = async () => {
+    if (writes % 400 === 0 && writes > 0) {
+      await batch.commit();
+      batch = db.batch();
+    }
+  };
+  for (const d of bookings.docs) {
+    batch.set(db.collection("booking_slots").doc(d.id), bookingSlot(d.data()));
+    writes++;
+    await flush();
+  }
+  for (const d of slots.docs) {
+    if (!ids.has(d.id)) {
+      batch.delete(d.ref);
+      writes++;
+      await flush();
+    }
+  }
+  await batch.commit();
+  logger.info("booking slots synced", {bookings: ids.size});
 });
