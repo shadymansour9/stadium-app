@@ -7662,6 +7662,23 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
     );
   }
 
+  /// Venue admins: an appointment lists courts (stadiumIds); the kids school
+  /// works per venue, so the appointment also keeps the venues of those courts
+  /// (venueIds) for the security rules. Fixed here, where appointments are
+  /// made, whenever they differ.
+  void _syncAdminVenues(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    for (final d in docs) {
+      final courts = List<String>.from((d.data()['stadiumIds'] as List?) ?? const []);
+      final want = <String>{
+        for (final id in courts)
+          if ((stadiumById(id)?['venueId'] as String? ?? '').isNotEmpty) stadiumById(id)!['venueId'] as String,
+      };
+      final have = Set<String>.from((d.data()['venueIds'] as List?) ?? const []);
+      if (want.length == have.length && want.containsAll(have)) continue;
+      d.reference.set({'venueIds': want.toList()..sort()}, SetOptions(merge: true)).catchError((_) {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -7675,6 +7692,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
           );
         }
         if (!snap.hasData) return appLoading();
+        _syncAdminVenues(snap.data!.docs);
         final adminsByCourt = <String, List<String>>{};
         for (final d in snap.data!.docs) {
           for (final id in List<String>.from((d.data()['stadiumIds'] as List?) ?? const [])) {

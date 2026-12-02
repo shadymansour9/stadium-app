@@ -99,6 +99,9 @@ service cloud.firestore {
     match /venues/{venueId} {
       allow read:  if isSignedIn();
       allow write: if isOwner();
+      // The venue's admin turns its kids school on or off.
+      allow update: if managesVenue(venueId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasTraining']);
     }
     match /stadiums/{stadiumId} {
       allow read:  if isSignedIn();
@@ -246,6 +249,200 @@ service cloud.firestore {
     match /app_config/{docId} {
       allow read:  if isSignedIn();
       allow write: if isAdmin();
+    }
+
+    // ================= KIDS SCHOOL (scoped by venueId) =================
+    // Venue admin: a court admin whose appointment lists the venue
+    // (court_admins/{email}.venueIds), or the owner. Coach: the email on a
+    // school_coaches doc (active), verified like court admins.
+
+    function managesVenue(venueId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/court_admins/$(request.auth.token.email))
+        && venueId in get(/databases/$(database)/documents/court_admins/$(request.auth.token.email)).data.get('venueIds', []);
+    }
+    function schoolAdmin(venueId) {
+      return isAdmin() || managesVenue(venueId);
+    }
+    function coachDoc(coachId) {
+      return get(/databases/$(database)/documents/school_coaches/$(coachId));
+    }
+    function isCoach(coachId) {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && coachId is string && coachId != ''
+        && exists(/databases/$(database)/documents/school_coaches/$(coachId))
+        && coachDoc(coachId).data.get('email', '') == request.auth.token.email
+        && coachDoc(coachId).data.get('active', true) == true;
+    }
+    function groupDoc(groupId) {
+      return get(/databases/$(database)/documents/school_groups/$(groupId));
+    }
+    function coachesGroup(groupId) {
+      return isCoach(groupDoc(groupId).data.get('coachId', ''));
+    }
+    function regPath(regId) {
+      return /databases/$(database)/documents/school_registrations/$(regId);
+    }
+    function venueUnchanged() {
+      return request.resource.data.venueId == resource.data.venueId;
+    }
+
+    // Coaches: profile cards anyone signed in can see; the venue admin edits.
+    match /school_coaches/{coachId} {
+      allow read:   if isSignedIn();
+      allow create: if schoolAdmin(request.resource.data.get('venueId', ''));
+      allow update: if schoolAdmin(resource.data.venueId) && venueUnchanged();
+      allow delete: if schoolAdmin(resource.data.venueId);
+    }
+
+    // Subscription plans (monthly / season / punch card) with their prices.
+    match /school_plans/{planId} {
+      allow read:   if isSignedIn();
+      allow create: if schoolAdmin(request.resource.data.get('venueId', ''))
+        && request.resource.data.price is number && request.resource.data.price >= 0;
+      allow update: if schoolAdmin(resource.data.venueId) && venueUnchanged()
+        && request.resource.data.price is number && request.resource.data.price >= 0;
+      allow delete: if schoolAdmin(resource.data.venueId);
+    }
+
+    // Groups. seatCount = registrations holding a seat; never above capacity.
+    // A parent's registration takes a seat in the same transaction:
+    // seatCount + 1, with lastSeatReg naming the new registration, which must
+    // not have existed before and must be theirs, in this group, holding a seat.
+    // Giving a seat back (own cancel) is seatCount - 1 the same way.
+    match /school_groups/{groupId} {
+      allow read:   if isSignedIn();
+      allow create: if schoolAdmin(request.resource.data.get('venueId', ''))
+        && request.resource.data.get('seatCount', 0) == 0;
+      allow update: if (
+          schoolAdmin(resource.data.venueId) && venueUnchanged()
+          && request.resource.data.get('seatCount', 0) >= 0
+          && (request.resource.data.get('seatCount', 0) <= request.resource.data.get('capacity', 0)
+              || request.resource.data.get('seatCount', 0) <= resource.data.get('seatCount', 0))
+        ) || (
+          isMember()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatCount', 'lastSeatReg'])
+          && (
+            (
+              // take a seat
+              request.resource.data.seatCount == resource.data.get('seatCount', 0) + 1
+              && request.resource.data.seatCount <= resource.data.get('capacity', 0)
+              && !exists(regPath(request.resource.data.lastSeatReg))
+              && getAfter(regPath(request.resource.data.lastSeatReg)).data.parentUserId == request.auth.uid
+              && getAfter(regPath(request.resource.data.lastSeatReg)).data.groupId == groupId
+              && getAfter(regPath(request.resource.data.lastSeatReg)).data.holdsSeat == true
+            ) || (
+              // give a seat back
+              request.resource.data.seatCount == resource.data.get('seatCount', 0) - 1
+              && request.resource.data.seatCount >= 0
+              && get(regPath(request.resource.data.lastSeatReg)).data.parentUserId == request.auth.uid
+              && get(regPath(request.resource.data.lastSeatReg)).data.groupId == groupId
+              && get(regPath(request.resource.data.lastSeatReg)).data.holdsSeat == true
+              && getAfter(regPath(request.resource.data.lastSeatReg)).data.holdsSeat == false
+            )
+          )
+        );
+      allow delete: if schoolAdmin(resource.data.venueId) && resource.data.get('seatCount', 0) == 0;
+    }
+
+    // A parent's children. Only the parent; admins and coaches see the copy
+    // on the registration.
+    match /children/{childId} {
+      allow read, delete: if isMember() && resource.data.parentUserId == request.auth.uid;
+      allow create: if isMember() && request.resource.data.parentUserId == request.auth.uid;
+      allow update: if isMember() && resource.data.parentUserId == request.auth.uid
+        && request.resource.data.parentUserId == request.auth.uid;
+    }
+
+    // Registrations: a child in a group with a plan.
+    match /school_registrations/{regId} {
+      allow read: if isSignedIn() && (
+        resource.data.parentUserId == request.auth.uid
+        || schoolAdmin(resource.data.venueId)
+        || coachesGroup(resource.data.groupId)
+      );
+      // A parent registers their own child; price and punch sessions come from
+      // the plan, status from whether a seat was taken (see school_groups).
+      allow create: if schoolAdmin(request.resource.data.get('venueId', '')) || (
+        isMember()
+        && request.resource.data.parentUserId == request.auth.uid
+        && get(/databases/$(database)/documents/children/$(request.resource.data.childId)).data.parentUserId == request.auth.uid
+        && groupDoc(request.resource.data.groupId).data.venueId == request.resource.data.venueId
+        && get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.venueId == request.resource.data.venueId
+        && request.resource.data.price == get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.price
+        && request.resource.data.get('sessionsLeft', 0) == get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.get('sessions', 0)
+        && request.resource.data.paymentStatus == 'unpaid'
+        && request.resource.data.get('amountPaid', 0) == 0
+        && (
+          (request.resource.data.status == 'pending' && request.resource.data.holdsSeat == true
+            && getAfter(/databases/$(database)/documents/school_groups/$(request.resource.data.groupId)).data.lastSeatReg == regId)
+          || (request.resource.data.status == 'waitlisted' && request.resource.data.holdsSeat == false)
+        )
+      );
+      allow update: if (
+          schoolAdmin(resource.data.venueId) && venueUnchanged()
+        ) || (
+          // the coach marks attendance: only the punch-card count moves
+          coachesGroup(resource.data.groupId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sessionsLeft', 'sessionsUsed'])
+        ) || (
+          // the parent cancels
+          isMember() && resource.data.parentUserId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'holdsSeat', 'cancelledAt'])
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.holdsSeat == false
+        );
+      allow delete: if schoolAdmin(resource.data.venueId);
+
+      // Optional medical notes: the parent, the venue admin and the coach.
+      match /private/{docId} {
+        allow read: if isSignedIn() && (
+          get(regPath(regId)).data.parentUserId == request.auth.uid
+          || schoolAdmin(get(regPath(regId)).data.venueId)
+          || coachesGroup(get(regPath(regId)).data.groupId)
+        );
+        allow write: if isSignedIn() && (
+          get(regPath(regId)).data.parentUserId == request.auth.uid
+          || schoolAdmin(get(regPath(regId)).data.venueId)
+        );
+      }
+
+      // Payments are recorded by the venue admin (manual provider for now;
+      // a real provider will write from the server).
+      match /payments/{payId} {
+        allow read: if isSignedIn() && (
+          get(regPath(regId)).data.parentUserId == request.auth.uid
+          || schoolAdmin(get(regPath(regId)).data.venueId)
+        );
+        allow write: if schoolAdmin(get(regPath(regId)).data.venueId);
+      }
+    }
+
+    // Attendance per group per day: the venue admin or the group's coach.
+    match /school_sessions/{sessionId} {
+      allow read: if isSignedIn() && (
+        schoolAdmin(resource.data.venueId) || coachesGroup(resource.data.groupId)
+      );
+      allow create: if schoolAdmin(request.resource.data.get('venueId', ''))
+        || (coachesGroup(request.resource.data.get('groupId', ''))
+            && groupDoc(request.resource.data.groupId).data.venueId == request.resource.data.venueId);
+      allow update: if (schoolAdmin(resource.data.venueId) || coachesGroup(resource.data.groupId))
+        && venueUnchanged() && request.resource.data.groupId == resource.data.groupId;
+      allow delete: if schoolAdmin(resource.data.venueId);
+    }
+
+    // Updates to a group's parents ("training cancelled tomorrow"): written by
+    // the venue admin or the group's coach; the server delivers them.
+    match /school_messages/{msgId} {
+      allow read: if isSignedIn() && (
+        resource.data.authorUid == request.auth.uid || schoolAdmin(resource.data.venueId)
+      );
+      allow create: if isSignedIn()
+        && request.resource.data.authorUid == request.auth.uid
+        && groupDoc(request.resource.data.groupId).data.venueId == request.resource.data.venueId
+        && (schoolAdmin(request.resource.data.venueId) || coachesGroup(request.resource.data.groupId));
     }
 
     // Default-deny: anything not matched above is rejected.
