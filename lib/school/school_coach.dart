@@ -69,10 +69,7 @@ class _CoachHomeScreenState extends State<CoachHomeScreen> {
         builder: (context, cSnap) {
           if (cSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
           if (!cSnap.hasData) return appLoading();
-          // Only venues whose kids school (paid module) is open.
-          final cards = cSnap.data!.docs
-              .where((c) => venueModule(venueById(c.data()['venueId'] as String? ?? ''), kModSchool) == ModuleAccess.full)
-              .toList();
+          final cards = cSnap.data!.docs;
           if (cards.isEmpty) {
             return appEmptyState(
               icon: Icons.sports_rounded,

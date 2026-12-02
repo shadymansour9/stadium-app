@@ -226,7 +226,8 @@ service cloud.firestore {
     }
 
     // ================= PAID MODULES (licensing) =================
-    // venues/{id}.license = {modules: {crm, store, kids_school: bool},
+    // Today only the store is sold this way (CRM and the kids school are free).
+    // venues/{id}.license = {modules: {store: bool},
     // status: trial | active | suspended, trialEnds: timestamp}; only the owner
     // writes it (venues are owner-written). On = the venue bought the module:
     // its admins may read the module's data. Live = on, and active or in a
@@ -249,12 +250,12 @@ service cloud.firestore {
       );
     }
 
-    // CRM: a card per customer per venue, built by the server from bookings.
-    // Only the venue's admins (module on) and the owner see it; the admins
-    // (module live) change only their notes and tags.
+    // CRM (free for every venue): a card per customer per venue, built by the
+    // server from bookings. Only the venue's admins and the owner see it; the
+    // admins change only their notes and tags.
     match /venue_customers/{cardId} {
-      allow read: if isAdmin() || (managesVenue(resource.data.venueId) && moduleOn(resource.data.venueId, 'crm'));
-      allow update: if (isAdmin() || (managesVenue(resource.data.venueId) && moduleLive(resource.data.venueId, 'crm')))
+      allow read: if isAdmin() || managesVenue(resource.data.venueId);
+      allow update: if (isAdmin() || managesVenue(resource.data.venueId))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['notes', 'tags', 'notesUpdatedAt'])
         && request.resource.data.get('notes', '') is string
         && request.resource.data.get('notes', '').size() <= 2000
@@ -340,12 +341,12 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/court_admins/$(request.auth.token.email))
         && venueId in get(/databases/$(database)/documents/court_admins/$(request.auth.token.email)).data.get('venueIds', []);
     }
-    // Changes: the module must be live. Reads: the module must be on.
+    // The kids school is free: the venue's admin turns it on (hasTraining).
     function schoolAdmin(venueId) {
-      return isAdmin() || (managesVenue(venueId) && moduleLive(venueId, 'kids_school'));
+      return isAdmin() || managesVenue(venueId);
     }
     function schoolRead(venueId) {
-      return isAdmin() || (managesVenue(venueId) && moduleOn(venueId, 'kids_school'));
+      return schoolAdmin(venueId);
     }
     function coachDoc(coachId) {
       return get(/databases/$(database)/documents/school_coaches/$(coachId));
@@ -356,8 +357,7 @@ service cloud.firestore {
         && coachId is string && coachId != ''
         && exists(/databases/$(database)/documents/school_coaches/$(coachId))
         && coachDoc(coachId).data.get('email', '') == request.auth.token.email
-        && coachDoc(coachId).data.get('active', true) == true
-        && moduleLive(coachDoc(coachId).data.get('venueId', ''), 'kids_school');
+        && coachDoc(coachId).data.get('active', true) == true;
     }
     function groupDoc(groupId) {
       return get(/databases/$(database)/documents/school_groups/$(groupId));
@@ -480,7 +480,6 @@ service cloud.firestore {
         isMember()
         && request.resource.data.parentUserId == request.auth.uid
         && get(/databases/$(database)/documents/children/$(request.resource.data.childId)).data.parentUserId == request.auth.uid
-        && moduleLive(request.resource.data.venueId, 'kids_school')
         && groupDoc(request.resource.data.groupId).data.venueId == request.resource.data.venueId
         && groupDoc(request.resource.data.groupId).data.get('active', true) == true
         && get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.venueId == request.resource.data.venueId

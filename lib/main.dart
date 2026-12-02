@@ -592,6 +592,14 @@ Future<void> fillBookingSlots() async {
   } catch (_) {
     _slotsFilled = false;
   }
+  // Venues whose customer cards (CRM) were never built: a touch makes the
+  // server build them now instead of at night.
+  try {
+    final db = FirebaseFirestore.instance;
+    for (final v in (await db.collection('venues').get()).docs) {
+      if (v.data()['crmBuiltAt'] == null) await v.reference.update({'crmRequestedAt': FieldValue.serverTimestamp()});
+    }
+  } catch (_) {/* the nightly rebuild covers it */}
 }
 
 /// Links the booking's document, not its 4-digit code: codes can repeat.
@@ -6690,13 +6698,8 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
         body = FixedRequestsAdminView(key: ValueKey('req_$id'), court: court);
         break;
       case 'customers':
-        final crm = venueModule(venue, kModCrm);
-        body = crm == ModuleAccess.off
-            ? const LockedModuleCard(module: kModCrm)
-            : Column(children: [
-                if (crm == ModuleAccess.readOnly) readOnlyBanner(),
-                Expanded(child: CrmHome(key: ValueKey('crm_${venue?['id']}'), venueId: venue?['id'] as String? ?? '', readOnly: crm == ModuleAccess.readOnly)),
-              ]);
+        // Free for every venue.
+        body = CrmHome(key: ValueKey('crm_${venue?['id']}'), venueId: venue?['id'] as String? ?? '');
         break;
       case 'more':
         body = VenueMoreView(key: ValueKey('more_$id'), court: court, venue: venue,

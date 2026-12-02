@@ -849,12 +849,13 @@ exports.syncBookingSlots = onSchedule({schedule: "0 4 * * *", timeZone: "Asia/Je
 });
 
 // ==================== CRM: customers per venue ====================
-// venue_customers is rebuilt from bookings (functions/crm.js) for venues
-// that bought the CRM: on every booking change for the customers involved,
-// when the owner turns the CRM on, and every night (debts move as days pass).
+// venue_customers is rebuilt from bookings (functions/crm.js) for every venue
+// (the CRM is free): on every booking change for the customers involved, the
+// first time a venue is touched after this went live, and every night (debts
+// move as days pass).
 // Notes and tags (the venue admin's) are never touched here.
 
-const crmOn = (venue) => !!(venue && venue.license && venue.license.modules && venue.license.modules.crm === true);
+const crmOn = (venue) => !!venue;
 const israelYmd = () => school.ymd(israelDay(0).date);
 
 async function venueOfCourt(courtId) {
@@ -947,16 +948,19 @@ exports.onBookingWrittenCrm = onDocumentWritten("bookings/{bookingId}", async (e
   await refreshCustomers(venue, [...keys]);
 });
 
+// A venue's customer cards are built in full the first time its doc changes
+// (crmBuiltAt marks it), so existing customers appear without waiting a night.
 exports.onVenueCrmTurnedOn = onDocumentUpdated("venues/{venueId}", async (event) => {
-  if (crmOn(event.data.before.data()) || !crmOn(event.data.after.data())) return;
+  if (event.data.after.data().crmBuiltAt) return;
   const n = await rebuildVenueCustomers(event.params.venueId);
+  await event.data.after.ref.set({crmBuiltAt: admin.firestore.FieldValue.serverTimestamp()}, {merge: true});
   logger.info("crm built", {venue: event.params.venueId, customers: n});
 });
 
 exports.rebuildCustomersNightly = onSchedule({schedule: "30 4 * * *", timeZone: "Asia/Jerusalem"}, async () => {
   const venues = await admin.firestore().collection("venues").get();
   for (const v of venues.docs) {
-    if (crmOn(v.data())) await rebuildVenueCustomers(v.id).catch((e) => logger.error("crm rebuild failed", {venue: v.id, error: String(e)}));
+    await rebuildVenueCustomers(v.id).catch((e) => logger.error("crm rebuild failed", {venue: v.id, error: String(e)}));
   }
 });
 

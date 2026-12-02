@@ -406,54 +406,55 @@ describe("punch card attendance", () => {
   });
 });
 
-describe("paid modules (licensing)", () => {
-  const lic = (license) => seed({"venues/v1": {name: "V1", hasTraining: true, license}});
+describe("paid modules (licensing): the store", () => {
+  const lic = (license) => seed({"venues/v1": {name: "V1", license}});
   const DAY = 24 * 3600 * 1000;
+  const addProduct = (email) => admin(email).collection("store_products").add({venueId: "v1", name: "Shirt", price: 80});
 
   beforeEach(async () => {
-    await register(parent(0), {uid: "parent0", regId: "r0", childId: "k0"});
+    await seed({"store_orders/o1": {venueId: "v1", userId: "parent0", status: "new", items: [], total: 80, price: 80}});
   });
 
   it("only the owner sets a venue's license, plan and price", async () => {
-    await assertFails(admin("admin1@test.com").doc("venues/v1").update({"license.modules.crm": true}));
+    await assertFails(admin("admin1@test.com").doc("venues/v1").update({"license.modules.store": true}));
     await assertFails(admin("admin1@test.com").doc("venue_licenses/v1").get());
     await assertFails(admin("admin1@test.com").doc("venue_licenses/v1").set({monthlyPrice: 0}));
     await assertSucceeds(admin(OWNER).doc("venue_licenses/v1").set({plan: "Pro", monthlyPrice: 99}));
-    await assertSucceeds(admin(OWNER).doc("venues/v1").update({"license.modules.crm": true}));
+    await assertSucceeds(admin(OWNER).doc("venues/v1").update({"license.modules.store": true}));
   });
 
-  it("module off: the venue admin, the coach and parents are locked out", async () => {
-    await lic({modules: {kids_school: false}, status: "active"});
-    await assertFails(admin("admin1@test.com").doc("school_registrations/r0").get());
-    await assertFails(admin("admin1@test.com").doc("school_groups/g9").set({venueId: "v1", capacity: 5, seatCount: 0}));
-    await assertFails(admin("coach1@test.com").doc("school_registrations/r0").get());
-    await assertFails(registerOnce(parent(1), {uid: "parent1", regId: "r1", childId: "k1"}));
-    // The parent still sees their own sign-up; the owner sees everything.
-    await assertSucceeds(parent(0).doc("school_registrations/r0").get());
-    await assertSucceeds(admin(OWNER).doc("school_registrations/r0").get());
+  it("store off or no license: the venue admin can't run it", async () => {
+    await lic({modules: {store: false}, status: "active"});
+    await assertFails(addProduct("admin1@test.com"));
+    await assertFails(admin("admin1@test.com").doc("store_orders/o1").get());
+    await seed({"venues/v1": {name: "V1"}});
+    await assertFails(addProduct("admin1@test.com"));
+    await assertSucceeds(admin(OWNER).doc("store_orders/o1").get());
   });
 
   it("trial over or suspended: read-only for the venue admin", async () => {
     for (const license of [
-      {modules: {kids_school: true}, status: "trial", trialEnds: new Date(Date.now() - DAY)},
-      {modules: {kids_school: true}, status: "suspended"},
+      {modules: {store: true}, status: "trial", trialEnds: new Date(Date.now() - DAY)},
+      {modules: {store: true}, status: "suspended"},
     ]) {
       await lic(license);
-      await assertSucceeds(admin("admin1@test.com").doc("school_registrations/r0").get());
-      await assertFails(admin("admin1@test.com").doc("school_registrations/r0").update({status: "approved"}));
-      await assertFails(admin("admin1@test.com").doc("school_groups/g9").set({venueId: "v1", capacity: 5, seatCount: 0}));
+      await assertSucceeds(admin("admin1@test.com").doc("store_orders/o1").get());
+      await assertFails(admin("admin1@test.com").doc("store_orders/o1").update({status: "ready"}));
+      await assertFails(addProduct("admin1@test.com"));
     }
   });
 
   it("a trial that is still running works fully", async () => {
-    await lic({modules: {kids_school: true}, status: "trial", trialEnds: new Date(Date.now() + DAY)});
-    await assertSucceeds(admin("admin1@test.com").doc("school_groups/g9").set({venueId: "v1", capacity: 5, seatCount: 0}));
-    await assertSucceeds(registerOnce(parent(1), {uid: "parent1", regId: "r1", childId: "k1"}));
+    await lic({modules: {store: true}, status: "trial", trialEnds: new Date(Date.now() + DAY)});
+    await assertSucceeds(addProduct("admin1@test.com"));
   });
 
-  it("no license at all = everything paid is off", async () => {
+  it("the kids school is free: no license needed", async () => {
     await seed({"venues/v1": {name: "V1", hasTraining: true}});
-    await assertFails(admin("admin1@test.com").doc("school_registrations/r0").get());
+    await register(parent(0), {uid: "parent0", regId: "r0", childId: "k0"});
+    await assertSucceeds(admin("admin1@test.com").doc("school_registrations/r0").get());
+    await assertSucceeds(admin("admin1@test.com").doc("school_groups/g9").set({venueId: "v1", capacity: 5, seatCount: 0}));
+    await assertSucceeds(admin("coach1@test.com").doc("school_registrations/r0").get());
   });
 });
 
@@ -540,12 +541,10 @@ describe("CRM: customer cards", () => {
     await assertFails(a.doc("venue_customers/v1__u1").delete());
   });
 
-  it("CRM not bought: locked; suspended: read-only", async () => {
-    await seed({"venues/v1": {name: "V1", license: {modules: {crm: false}, status: "active"}}});
-    await assertFails(admin("admin1@test.com").doc("venue_customers/v1__u1").get());
-    await seed({"venues/v1": {name: "V1", license: crmLicense("suspended")}});
+  it("the CRM is free: works without any license", async () => {
+    await seed({"venues/v1": {name: "V1"}});
     await assertSucceeds(admin("admin1@test.com").doc("venue_customers/v1__u1").get());
-    await assertFails(admin("admin1@test.com").doc("venue_customers/v1__u1").update({notes: "x"}));
+    await assertSucceeds(admin("admin1@test.com").doc("venue_customers/v1__u1").update({notes: "x"}));
   });
 });
 

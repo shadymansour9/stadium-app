@@ -77,8 +77,8 @@ Widget readOnlyBanner() => Container(
   child: Row(children: [
     Icon(Icons.visibility_outlined, color: colorWarning, size: 20),
     const SizedBox(width: spaceXs),
-    Expanded(child: Text(tr('צפייה בלבד: החבילה הושהתה או שתקופת הניסיון נגמרה. הנתונים שמורים. לחידוש, צרו קשר.',
-        'View only: the plan is paused or the trial is over. Your data is kept. Contact us to renew.'),
+    Expanded(child: Text(tr('צפייה בלבד כרגע. הנתונים שמורים. לפרטים, צרו קשר.',
+        'View only for now. Your data is kept. Contact us for details.'),
       style: TextStyle(color: textPrimary, fontSize: 13, height: 1.4))),
   ]),
 );
@@ -135,17 +135,22 @@ class VenueMoreView extends StatelessWidget {
       padding: const EdgeInsets.all(spaceMd),
       children: [
         AdaptiveGrid(children: [
-          _tile(context, 'more_store', kModStore, Icons.storefront_rounded, tr('חנות', 'Store'),
-            tr('חולצות, גופיות ועוד, השחקנים מזמינים ואוספים', 'Shirts, tank tops and more; players order and pick up'),
-            () => navigateTo(context, ModulePage(module: kModStore, title: tr('חנות', 'Store'), venue: venue,
-              builder: (ctx, readOnly) => StoreAdminHome(venueId: venue?['id'] as String? ?? '', readOnly: readOnly)))),
-          _tile(context, 'more_school', kModSchool, Icons.school_rounded, tr('בית ספר לילדים', 'Kids school'),
-            tr('מאמנים, קבוצות, הרשמות ונוכחות', 'Coaches, groups, sign-ups and attendance'),
-            () => navigateTo(context, ModulePage(module: kModSchool, title: tr('בית ספר', 'School'), venue: venue,
-              builder: (ctx, readOnly) => venue == null ? const SizedBox.shrink()
-                  : venue!['hasTraining'] == true
-                      ? SchoolAdminView(court: court, venue: venue!, onChanged: onChanged)
-                      : SchoolOffView(venue: venue!, onChanged: onChanged)))),
+          // The store is the owner's to turn on; a venue without it doesn't see it.
+          if (venueModule(venue, kModStore) != ModuleAccess.off)
+            _tile(context, 'more_store', kModStore, Icons.storefront_rounded, tr('חנות', 'Store'),
+              tr('חולצות, גופיות ועוד, השחקנים מזמינים ואוספים', 'Shirts, tank tops and more; players order and pick up'),
+              () => navigateTo(context, ModulePage(module: kModStore, title: tr('חנות', 'Store'), venue: venue,
+                builder: (ctx, readOnly) => StoreAdminHome(venueId: venue?['id'] as String? ?? '', readOnly: readOnly)))),
+          if (venue != null)
+            _tile(context, 'more_school', '', Icons.school_rounded, tr('בית ספר לילדים', 'Kids school'),
+              tr('מאמנים, קבוצות, הרשמות ונוכחות', 'Coaches, groups, sign-ups and attendance'),
+              () => navigateTo(context, StatefulBuilder(builder: (ctx, setPage) => Scaffold(
+                backgroundColor: bgColor,
+                appBar: _schoolAppBar(tr('בית ספר', 'School'), 'more_school_screen'),
+                body: venueById(venue!['id'] as String)?['hasTraining'] == true
+                    ? SchoolAdminView(court: court, venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); })
+                    : SchoolOffView(venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); }),
+              )))),
           _tile(context, 'more_reports', '', Icons.bar_chart_rounded, tr('דוחות', 'Reports'),
             tr('הכנסות והזמנות שעברו', 'Income and past bookings'),
             () => navigateTo(context, Scaffold(
@@ -159,16 +164,10 @@ class VenueMoreView extends StatelessWidget {
   }
 }
 
-/// The venue runs its kids school for parents: turned on by its admin and
-/// the kids_school module live.
-bool schoolOpenAt(Map<String, dynamic> venue) =>
-    venue['hasTraining'] == true && venueModule(venue, kModSchool) == ModuleAccess.full;
+/// The venue runs its kids school for parents (its admin turned it on; free).
+bool schoolOpenAt(Map<String, dynamic> venue) => venue['hasTraining'] == true;
 
 bool anySchoolOpen() => venues.any(schoolOpenAt);
 
-/// A coach's school is open (module live) at one of their venues.
-Future<bool> coachSchoolOpen(String email) async {
-  if (venues.isEmpty) await loadCatalog();
-  final cards = await myCoachCards(email);
-  return cards.any((c) => venueModule(venueById(c.data()['venueId'] as String? ?? ''), kModSchool) == ModuleAccess.full);
-}
+/// A coach has an active card at a venue (the school is free).
+Future<bool> coachSchoolOpen(String email) async => (await myCoachCards(email)).isNotEmpty;

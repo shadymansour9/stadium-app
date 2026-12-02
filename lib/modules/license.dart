@@ -13,7 +13,8 @@ import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 const String kModCrm = 'crm';
 const String kModStore = 'store';
 const String kModSchool = 'kids_school';
-const List<String> kPaidModules = [kModCrm, kModStore, kModSchool];
+/// Sold per venue by the owner. CRM and the kids school are free.
+const List<String> kPaidModules = [kModStore];
 
 const String kLicTrial = 'trial';
 const String kLicActive = 'active';
