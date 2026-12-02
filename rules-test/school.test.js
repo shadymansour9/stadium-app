@@ -509,3 +509,42 @@ describe("bookings privacy", () => {
     await assertFails(join(2));
   });
 });
+
+describe("CRM: customer cards", () => {
+  const card = {venueId: "v1", key: "u1", name: "Dana", phone: "0501234567", bookings: 3, debt: 100};
+  const crmLicense = (status = "active") => ({modules: {crm: true, kids_school: true}, status});
+  beforeEach(async () => {
+    await seed({
+      "venues/v1": {name: "V1", license: crmLicense()},
+      "venue_customers/v1__u1": card,
+      "venue_customers/v2__u1": {...card, venueId: "v2"},
+    });
+  });
+
+  it("only the venue's own admins see its customers", async () => {
+    await assertSucceeds(admin("admin1@test.com").doc("venue_customers/v1__u1").get());
+    await assertSucceeds(admin("admin1@test.com").collection("venue_customers").where("venueId", "==", "v1").get());
+    await assertFails(admin("admin2@test.com").doc("venue_customers/v1__u1").get());
+    await assertFails(admin("admin2@test.com").collection("venue_customers").where("venueId", "==", "v1").get());
+    await assertFails(admin("admin1@test.com").doc("venue_customers/v2__u1").get());
+    await assertFails(parent(0).doc("venue_customers/v1__u1").get());
+    await assertFails(admin("coach1@test.com").doc("venue_customers/v1__u1").get());
+    await assertSucceeds(admin(OWNER).doc("venue_customers/v2__u1").get());
+  });
+
+  it("admins write notes and tags only, never the numbers", async () => {
+    const a = admin("admin1@test.com");
+    await assertSucceeds(a.doc("venue_customers/v1__u1").update({notes: "Always late", tags: ["VIP"]}));
+    await assertFails(a.doc("venue_customers/v1__u1").update({debt: 0}));
+    await assertFails(a.doc("venue_customers/v1__u9").set({venueId: "v1", key: "u9"}));
+    await assertFails(a.doc("venue_customers/v1__u1").delete());
+  });
+
+  it("CRM not bought: locked; suspended: read-only", async () => {
+    await seed({"venues/v1": {name: "V1", license: {modules: {crm: false}, status: "active"}}});
+    await assertFails(admin("admin1@test.com").doc("venue_customers/v1__u1").get());
+    await seed({"venues/v1": {name: "V1", license: crmLicense("suspended")}});
+    await assertSucceeds(admin("admin1@test.com").doc("venue_customers/v1__u1").get());
+    await assertFails(admin("admin1@test.com").doc("venue_customers/v1__u1").update({notes: "x"}));
+  });
+});
