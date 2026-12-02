@@ -131,6 +131,20 @@ Future<bool> setSchoolOn(BuildContext context, String venueId, bool on) async {
     await _db.collection('venues').doc(venueId).update({'hasTraining': on}).timeout(const Duration(seconds: 15));
     await loadCatalog();
     return true;
+  } on FirebaseException catch (e) {
+    if (!context.mounted) return false;
+    if (e.code == 'permission-denied') {
+      // The account isn't linked to this venue yet (the server links it).
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('החשבון שלך עוד לא מקושר למקום הזה. נסה שוב בעוד כמה דקות, ואם זה לא עובר פנה לבעל המערכת.',
+            "Your account isn't linked to this venue yet. Try again in a few minutes; if it still fails, contact the app owner.")),
+        backgroundColor: colorWarning,
+        duration: const Duration(seconds: 6),
+      ));
+    } else {
+      showAppError(context, e);
+    }
+    return false;
   } catch (e) {
     if (context.mounted) showAppError(context, e);
     return false;
