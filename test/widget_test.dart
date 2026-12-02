@@ -160,6 +160,21 @@ void main() {
       );
     });
 
+    test('the public booking slot has no phone and first names only', () {
+      final slot = bookingSlotOf({
+        'userId': 'u1', 'userName': 'Dana Levi', 'phone': '0501234567', 'paidAmount': 100,
+        'players': ['Dana Levi', 'Avi Cohen'], 'playerIds': ['u1', 'u2'],
+        'stadiumId': 's1', 'date': '5/12', 'time': '18:00 - 19:00', 'bookingCode': '1234', 'maxPlayers': 4,
+      });
+      expect(slot.containsKey('phone'), isFalse);
+      expect(slot.containsKey('paidAmount'), isFalse);
+      expect(slot.values.any((v) => '$v'.contains('050')), isFalse);
+      expect(slot['userName'], 'Dana');
+      expect(slot['players'], ['Dana', 'Avi']);
+      expect(slot['maxPlayers'], 4);
+      expect(bookingSlotOf({'players': []}).containsKey('maxPlayers'), isFalse);
+    });
+
     test('a court booking link opens that court', () {
       final link = Uri.parse(courtBookingLink('court 1/א'));
       expect(link.queryParameters['court'], 'court 1/א');

@@ -70,8 +70,18 @@ service cloud.firestore {
     }
 
     // 2) BOOKINGS - signed-in users see availability and join with codes.
+    // Full bookings (names, phones, payment): only the booker, the players in
+    // the game, the court's admin and the owner. Everyone else sees the
+    // public booking_slots below. (resource == null: checking that a time is
+    // still free, for a booking that doesn't exist yet.)
     match /bookings/{bookingId} {
-      allow read:   if isSignedIn();
+      allow read:   if isSignedIn() && (
+        resource == null
+        || resource.data.get('userId', '') == request.auth.uid
+        || request.auth.uid in resource.data.get('playerIds', [])
+        || isAdmin()
+        || managesStadium(resource.data.get('stadiumId', ''))
+      );
       allow create: if isMember() && withinMaxPlayers()
         && (isAdmin() || managesStadium(request.resource.data.get('stadiumId', ''))
             || (request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
@@ -96,6 +106,14 @@ service cloud.firestore {
 
     // Clubs and courts added from the owner's screen. A doc with the id of a
     // code-defined club or court overrides it (active:false hides it).
+    // What anyone may know about a booking: court, day, time, the code to
+    // join and first names, without phones. Written by the server from
+    // bookings (and by the owner's app to fill it the first time).
+    match /booking_slots/{bookingId} {
+      allow read:  if isSignedIn();
+      allow write: if isOwner();
+    }
+
     match /venues/{venueId} {
       allow read:  if isSignedIn();
       allow write: if isOwner();
