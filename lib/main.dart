@@ -25,6 +25,7 @@ import 'export_stub.dart' if (dart.library.html) 'export_web.dart';
 import 'school/school_logic.dart';
 
 part 'school/school_admin.dart';
+part 'school/school_parent.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -493,11 +494,7 @@ void openPendingJoin(NavigatorState nav) {
   final school = pendingSchoolVenueId;
   if (school != null && school.isNotEmpty) {
     pendingSchoolVenueId = null;
-    final v = venueById(school);
-    nav.push(MaterialPageRoute(builder: (_) => TrainingGroupsListScreen(
-      venueId: school,
-      venueName: (v?['name'] as String?) ?? tr('בית ספר', 'School'),
-    )));
+    nav.push(MaterialPageRoute(builder: (_) => SchoolVenueScreen(venueId: school)));
   }
 }
 
@@ -8760,11 +8757,17 @@ class SchoolsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final schools = venues.where((v) => v['hasTraining'] == true).toList();
     return Scaffold(
       backgroundColor: bgColor,
       appBar: PlayerAppBar(title: tr('בית ספר לילדים', 'KIDS SCHOOL')),
-      body: ListView(padding: const EdgeInsets.all(spaceMd), children: [
+      // A school shows once it is on and has at least one open group.
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('school_groups').where('active', isEqualTo: true).snapshots(),
+        builder: (context, snap) {
+        final open = {for (final g in snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) g.data()['venueId']};
+        final schools = venues.where((v) => v['hasTraining'] == true && open.contains(v['id'])).toList();
+        if (!snap.hasData && !snap.hasError) return appLoading();
+        return ListView(padding: const EdgeInsets.all(spaceMd), children: [
         Text(tr('בחר בית ספר והירשם לקבוצת אימון', 'Pick a school and join a training group'),
           style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
         const SizedBox(height: spaceMd),
@@ -8788,10 +8791,10 @@ class SchoolsScreen extends StatelessWidget {
           child: OutlinedButton.icon(
             onPressed: () async {
               if (!await requireAccount(context) || !context.mounted) return;
-              navigateTo(context, const MyTrainingRegistrationsScreen());
+              navigateTo(context, const MySchoolScreen());
             },
             icon: Icon(Icons.assignment_turned_in_outlined, color: colorInfo, size: 18),
-            label: Text(tr('הרישומים שלי', 'My registrations'),
+            label: Text(tr('הילדים והרישומים שלי', 'My kids & sign-ups'),
               style: TextStyle(color: colorInfo, fontWeight: FontWeight.w800, fontSize: 14)),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 14),
@@ -8800,7 +8803,9 @@ class SchoolsScreen extends StatelessWidget {
             ),
           ),
         ),
-      ]),
+      ]);
+        },
+      ),
     );
   }
 }
@@ -8948,7 +8953,7 @@ class _SchoolSignupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final id = venue['id'] as String;
     final name = isHebrew ? (venue['name'] as String? ?? '') : (venue['nameEn'] as String? ?? venue['name'] as String? ?? '');
-    void open() => navigateTo(context, TrainingGroupsListScreen(venueId: id, venueName: name));
+    void open() => navigateTo(context, SchoolVenueScreen(venueId: id));
     return Semantics(
       identifier: 'school_signup_$id',
       container: true,
@@ -11136,8 +11141,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     () => openPlayerTab(context, 1)),
                 if (venues.any((v) => v['hasTraining'] == true)) ...[
                   const SizedBox(height: 10),
-                  _menuItem(Icons.school_outlined, tr('הרישומים שלי לאימונים', 'My training registrations'), colorInfo,
-                      () => navigateTo(context, const MyTrainingRegistrationsScreen())),
+                  _menuItem(Icons.school_outlined, tr('הילדים והרישומים שלי', 'My kids & sign-ups'), colorInfo,
+                      () => navigateTo(context, const MySchoolScreen())),
                 ],
                 const SizedBox(height: 10),
                 _menuItem(Icons.notifications_active_outlined, tr('התראות', 'Notifications'), accentAmber,

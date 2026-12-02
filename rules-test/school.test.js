@@ -134,6 +134,16 @@ describe("registration integrity", () => {
     await assertSucceeds(register(parent(0), {uid: "parent0", regId: "r0", childId: "k0", planId: "p10", price: 500, sessions: 10}));
   });
 
+  it("not into an inactive group or with an inactive plan", async () => {
+    await seed({
+      "school_groups/g1": {venueId: "v1", coachId: "c1", capacity: 5, seatCount: 0, active: false},
+      "school_plans/p2": {venueId: "v1", type: "monthly", price: 150, sessions: 0, active: false},
+    });
+    await assertFails(registerOnce(parent(0), {uid: "parent0", regId: "r0", childId: "k0"}));
+    await assertFails(registerOnce(parent(0), {uid: "parent0", regId: "r1", childId: "k0", groupId: "g2", planId: "p2", price: 150}));
+    await assertSucceeds(registerOnce(parent(0), {uid: "parent0", regId: "r2", childId: "k0", groupId: "g2"}));
+  });
+
   it("only for your own child", async () => {
     await assertFails(registerOnce(parent(0), {uid: "parent0", regId: "r0", childId: "k1"}));
   });

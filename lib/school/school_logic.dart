@@ -144,3 +144,9 @@ List<DateTime> upcomingSessions({
   }
   return out;
 }
+
+/// Firestore error codes after which a sign-up / cancel transaction is tried
+/// again: a parallel sign-up changed the seat count under us (the rules may
+/// then say permission-denied rather than a conflict).
+bool isRetryableRegError(String code) =>
+    code == 'permission-denied' || code == 'aborted' || code == 'failed-precondition' || code == 'unavailable';

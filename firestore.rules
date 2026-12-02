@@ -370,7 +370,9 @@ service cloud.firestore {
         && request.resource.data.parentUserId == request.auth.uid
         && get(/databases/$(database)/documents/children/$(request.resource.data.childId)).data.parentUserId == request.auth.uid
         && groupDoc(request.resource.data.groupId).data.venueId == request.resource.data.venueId
+        && groupDoc(request.resource.data.groupId).data.get('active', true) == true
         && get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.venueId == request.resource.data.venueId
+        && get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.get('active', true) == true
         && request.resource.data.price == get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.price
         && request.resource.data.get('sessionsLeft', 0) == get(/databases/$(database)/documents/school_plans/$(request.resource.data.planId)).data.get('sessions', 0)
         && request.resource.data.paymentStatus == 'unpaid'

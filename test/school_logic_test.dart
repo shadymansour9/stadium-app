@@ -81,6 +81,13 @@ void main() {
     });
   });
 
+  test('sign-up retries on a seat race, not on other errors', () {
+    expect(isRetryableRegError('permission-denied'), isTrue);
+    expect(isRetryableRegError('aborted'), isTrue);
+    expect(isRetryableRegError('not-found'), isFalse);
+    expect(isRetryableRegError('invalid-argument'), isFalse);
+  });
+
   test('session id', () {
     expect(sessionId('g1', DateTime(2026, 3, 7)), 'g1_2026-03-07');
   });
