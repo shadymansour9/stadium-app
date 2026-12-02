@@ -159,6 +159,21 @@ void main() {
         isTrue,
       );
     });
+
+    test('a school group that is off or out of season leaves the court free', () {
+      final now = DateTime.now();
+      final probe = DateTime(now.year, now.month, now.day);
+      final dateStr = '${probe.day}/${probe.month}';
+      String ymdOf(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final base = {'stadiumId': 's1', 'days': [probe.weekday % 7], 'startTime': '08:00', 'endTime': '10:00', 'name': 'x'};
+      bool blocks(Map<String, dynamic> g) => trainingOverlapForSlot([g], 's1', dateStr, '09:00 - 10:00');
+      expect(blocks({...base}), isTrue);
+      expect(blocks({...base, 'active': false}), isFalse);
+      expect(blocks({...base, 'seasonStart': ymdOf(probe.add(const Duration(days: 3)))}), isFalse);
+      expect(blocks({...base, 'seasonEnd': ymdOf(probe.subtract(const Duration(days: 3)))}), isFalse);
+      expect(blocks({...base, 'seasonStart': ymdOf(probe), 'seasonEnd': ymdOf(probe)}), isTrue);
+      expect(trainingNameForSlot([{...base, 'active': false}], 's1', dateStr, '09:00 - 10:00'), isNull);
+    });
   });
 
   // ============================================================

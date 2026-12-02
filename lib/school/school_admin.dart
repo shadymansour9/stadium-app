@@ -1362,3 +1362,28 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
     );
   }
 }
+
+/// The app owner opens a venue's school from a court's tools.
+class OwnerSchoolScreen extends StatefulWidget {
+  final String courtId;
+  const OwnerSchoolScreen({super.key, required this.courtId});
+  @override State<OwnerSchoolScreen> createState() => _OwnerSchoolScreenState();
+}
+
+class _OwnerSchoolScreenState extends State<OwnerSchoolScreen> {
+  @override
+  Widget build(BuildContext context) {
+    final court = stadiumById(widget.courtId);
+    final venue = venueForStadium(widget.courtId);
+    void refresh() { if (mounted) setState(() {}); }
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: _schoolAppBar(tr('בית ספר', 'School'), 'owner_school_screen'),
+      body: court == null || venue == null
+          ? appEmptyState(icon: Icons.school_outlined, title: tr('המגרש לא שייך למקום', 'This court has no venue'))
+          : venue['hasTraining'] == true
+              ? SchoolAdminView(court: court, venue: venue, onChanged: refresh)
+              : SchoolOffView(venue: venue, onChanged: refresh),
+    );
+  }
+}
