@@ -1,5 +1,7 @@
 # 🏟️ STADIUM — Sports Venue Booking SaaS
 
+[![Tests](https://github.com/shadymansour9/stadium-app/actions/workflows/tests.yml/badge.svg)](https://github.com/shadymansour9/stadium-app/actions/workflows/tests.yml)
+
 A full-stack SaaS platform for sports venue management and booking, 
 currently onboarding stadiums in Israel.
 
