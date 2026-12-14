@@ -373,32 +373,90 @@ class _GameBodyState extends State<_GameBody> {
     }
   }
 
+  /// The organizer: moves one player to another team (or out of the teams).
+  Future<void> _movePlayer(String id, String name, String? current, List<String> letters) async {
+    final options = [
+      for (final t in letters) if (t != current) t,
+      if (letters.length < _teamLetters.length && !letters.contains(_teamLetters[letters.length])) _teamLetters[letters.length],
+    ];
+    final to = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: cardColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(title: Text(tr('להעביר את $name ל...', 'Move $name to...'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+        for (final t in options)
+          ListTile(
+            leading: Icon(letters.contains(t) ? Icons.swap_horiz_rounded : Icons.group_add_outlined, color: accentGreen),
+            title: Text(letters.contains(t) ? _teamLabel(t) : tr('${_teamLabel(t)} (חדשה)', '${_teamLabel(t)} (new)'),
+              style: TextStyle(color: textPrimary)),
+            onTap: () => Navigator.pop(ctx, t)),
+        if (current != null)
+          ListTile(leading: Icon(Icons.person_remove_outlined, color: textSecondary),
+            title: Text(tr('בלי קבוצה', 'No team'), style: TextStyle(color: textPrimary)),
+            onTap: () => Navigator.pop(ctx, '')),
+        const SizedBox(height: spaceSm),
+      ])),
+    );
+    if (to == null || !mounted) return;
+    try {
+      await _player(id).update({'team': to.isEmpty ? FieldValue.delete() : to});
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+  }
+
   Widget _teamsBox(List<MapEntry<String, Map<String, dynamic>>> ins, bool isOrganizer, String? uid) {
-    final teams = <String, List<String>>{};
+    final teams = <String, List<MapEntry<String, Map<String, dynamic>>>>{};
+    final noTeam = <MapEntry<String, Map<String, dynamic>>>[];
     for (final e in ins) {
       final t = e.value['team'] as String?;
-      if (t != null && t.isNotEmpty) teams.putIfAbsent(t, () => []).add('${e.value['name'] ?? ''}${e.key == uid ? tr(' (אתה)', ' (you)') : ''}');
+      if (t != null && t.isNotEmpty) {
+        teams.putIfAbsent(t, () => []).add(e);
+      } else {
+        noTeam.add(e);
+      }
     }
     final letters = teams.keys.toList()..sort();
+    String nameOf(MapEntry<String, Map<String, dynamic>> e) => '${e.value['name'] ?? ''}';
+    // A name; the organizer taps it to move the player.
+    Widget person(MapEntry<String, Map<String, dynamic>> e, String? team) {
+      final label = Text('${nameOf(e)}${e.key == uid ? tr(' (אתה)', ' (you)') : ''}', style: TextStyle(color: textPrimary));
+      if (!isOrganizer) return label;
+      return Semantics(identifier: 'game_move_${e.key}', button: true, container: true, child: InkWell(
+        onTap: () => _movePlayer(e.key, nameOf(e), team, letters),
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
+          Expanded(child: label),
+          Icon(Icons.swap_horiz_rounded, size: 16, color: textSecondary),
+        ])),
+      ));
+    }
+    Widget box(String title, List<MapEntry<String, Map<String, dynamic>>> people, String? team, Color color) => Container(
+      padding: const EdgeInsets.all(spaceSm),
+      decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('$title (${people.length})', style: TextStyle(color: color, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        for (final e in people) person(e, team),
+      ]),
+    );
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       choiceLabel(tr('קבוצות', 'Teams')),
       if (letters.isEmpty)
         Text(isOrganizer ? tr('אפשר לחלק את מי שבפנים לקבוצות באקראי.', 'You can split who is in into random teams.')
             : tr('המארגן עוד לא חילק לקבוצות.', "The organizer hasn't made teams yet."),
           style: TextStyle(color: textSecondary, fontSize: 13))
-      else
+      else ...[
+        if (isOrganizer)
+          Padding(padding: const EdgeInsets.only(bottom: spaceXs), child: Text(
+            tr('לא אהבת את החלוקה? לחץ על שחקן כדי להעביר אותו לקבוצה אחרת.', "Don't like the split? Tap a player to move them to another team."),
+            style: TextStyle(color: textSecondary, fontSize: 13))),
         AdaptiveGrid(children: [
-          for (final t in letters)
-            Container(
-              padding: const EdgeInsets.all(spaceSm),
-              decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${_teamLabel(t)} (${teams[t]!.length})', style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 4),
-                for (final n in teams[t]!) Text(n, style: TextStyle(color: textPrimary)),
-              ]),
-            ),
+          for (final t in letters) box(_teamLabel(t), teams[t]!, t, accentGreen),
+          if (noTeam.isNotEmpty) box(tr('בלי קבוצה', 'No team yet'), noTeam, null, accentAmber),
         ]),
+      ],
       if (isOrganizer && ins.length >= 2) ...[
         const SizedBox(height: spaceXs),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -406,7 +464,7 @@ class _GameBodyState extends State<_GameBody> {
             Semantics(identifier: 'game_teams_$n', button: true, container: true, child: OutlinedButton.icon(
               onPressed: () => _makeTeams([for (final e in ins) e.key], n),
               icon: Icon(Icons.shuffle_rounded, size: 18, color: accentGreen),
-              label: Text(letters.isEmpty ? tr('חלק ל-$n קבוצות', 'Split into $n teams') : tr('חלוקה מחדש ל-$n', 'Re-split into $n'),
+              label: Text(letters.isEmpty ? tr('חלק ל-$n קבוצות', 'Split into $n teams') : tr('הגרלה מחדש ל-$n', 'Re-draw into $n'),
                 style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
             )),
           if (letters.isNotEmpty)
