@@ -327,3 +327,91 @@ class _OwnerCommunityCourtsViewState extends State<OwnerCommunityCourtsView> {
     );
   }
 }
+
+/// A court's public page: where it is, how busy it is (games this month,
+/// players, games in all) and its open games. "Not registered in the app",
+/// with "Court owner? Contact us" for the owner of the court.
+class CommunityVenueScreen extends StatelessWidget {
+  final String venueId;
+  const CommunityVenueScreen({super.key, required this.venueId});
+
+  @override
+  Widget build(BuildContext context) {
+    final db = FirebaseFirestore.instance;
+    final now = DateTime.now();
+    final monthStart = DateTime(now.year, now.month, 1);
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: PlayerAppBar(title: tr('מגרש', 'COURT')),
+      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: db.collection('community_venues').doc(venueId).snapshots(),
+        builder: (context, vSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: db.collection('games').where('communityVenueId', isEqualTo: venueId)
+              .where('startAt', isGreaterThanOrEqualTo: Timestamp.fromDate(monthStart)).snapshots(),
+          builder: (context, gSnap) {
+            final v = vSnap.data?.data();
+            if (vSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
+            if (v == null) return appLoading();
+            final games = [for (final d in gSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {...d.data(), 'id': d.id}];
+            final thisMonth = games.where((g) => g['status'] != kGameCancelled && (_ts(g['startAt']) ?? now).isBefore(now)).length;
+            final open = games.where((g) => g['status'] == kGameOpen && (_ts(g['startAt']) ?? now).isAfter(now)).toList()
+              ..sort((a, b) => (_ts(a['startAt']) ?? now).compareTo(_ts(b['startAt']) ?? now));
+            return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: ListView(
+              padding: const EdgeInsets.all(spaceMd),
+              children: [
+                Row(children: [
+                  Expanded(child: Text((v['name'] as String?) ?? '', style: TextStyle(color: textPrimary, fontSize: 22, fontWeight: FontWeight.w900))),
+                  notRegisteredTag(),
+                ]),
+                if (courtSubtitle(v).isNotEmpty) Text(courtSubtitle(v), style: TextStyle(color: textSecondary)),
+                const SizedBox(height: spaceSm),
+                navigateButtons(context, v),
+                const SizedBox(height: spaceMd),
+                AdaptiveGrid(children: [
+                  _adminStatTile('$thisMonth', tr('משחקים החודש', 'Games this month'), Icons.calendar_month_rounded, accentGreen),
+                  _adminStatTile('${(v['uniquePlayersCount'] as num?) ?? 0}', tr('שחקנים שונים', 'Different players'), Icons.groups_rounded, colorInfo),
+                  _adminStatTile('${(v['gamesCount'] as num?) ?? 0}', tr('משחקים בסך הכול', 'Games in all'), Icons.sports_soccer_rounded, accentTeal),
+                ]),
+                const SizedBox(height: spaceLg),
+                choiceLabel(tr('משחקים פתוחים', 'Open games')),
+                if (open.isEmpty)
+                  Text(tr('אין כרגע משחקים פתוחים לכולם כאן.', 'No games open to everyone here right now.'), style: TextStyle(color: textSecondary))
+                else
+                  for (final g in open)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: spaceXs),
+                      child: Material(
+                        color: cardColor,
+                        borderRadius: BorderRadius.circular(radiusLg),
+                        child: ListTile(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLg), side: BorderSide(color: borderColor)),
+                          leading: Icon(Icons.sports_soccer_rounded, color: accentGreen),
+                          title: Text(gameWhenLabel(_ts(g['startAt']) ?? now), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
+                          subtitle: Text(tr('${g['confirmedCount'] ?? 0}/${g['maxPlayers'] ?? 0} בפנים · מארגן: ${g['organizerName'] ?? ''}',
+                              '${g['confirmedCount'] ?? 0}/${g['maxPlayers'] ?? 0} in · organizer: ${g['organizerName'] ?? ''}'),
+                            style: TextStyle(color: textSecondary, fontSize: 12)),
+                          trailing: g['public'] == true
+                              ? Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: textSecondary)
+                              : _tag(tr('בקישור בלבד', 'Link only'), textSecondary),
+                          onTap: g['public'] == true ? () => navigateTo(context, GameScreen(gameId: g['id'] as String)) : null,
+                        ),
+                      ),
+                    ),
+                const SizedBox(height: spaceLg),
+                _adminHint(tr('המגרש לא רשום באפליקציה. את המשחקים כאן מארגנים השחקנים עצמם.',
+                    'This court is not registered in the app. Players organize the games here themselves.')),
+                const SizedBox(height: spaceSm),
+                Center(child: TextButton.icon(
+                  onPressed: () => navigateTo(context, const ContactScreen()),
+                  icon: Icon(Icons.storefront_outlined, color: accentGreen),
+                  label: Text(tr('בעל המגרש? צרו קשר ונחבר אותו לאפליקציה', 'Own this court? Contact us to bring it into the app'),
+                    style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+                )),
+              ],
+            )));
+          },
+        ),
+      ),
+    );
+  }
+}

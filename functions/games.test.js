@@ -3,7 +3,7 @@
 //   firebase emulators:exec --only firestore --project demo-stadium "node functions/games.test.js"
 const assert = require("assert");
 const admin = require("firebase-admin");
-const {promoteFromWaitlist, israelParts, nextWeeklyStart, weeklyOpensAt, createNextWeekly} = require("./games");
+const {promoteFromWaitlist, israelParts, nextWeeklyStart, weeklyOpensAt, createNextWeekly, countFinishedGame} = require("./games");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("run inside firebase emulators:exec");
 admin.initializeApp({projectId: "demo-stadium"});
@@ -18,6 +18,11 @@ async function clear() {
       await Promise.all(docs.docs.map((d) => d.ref.delete()));
     }
     await g.ref.delete();
+  }
+  for (const v of (await db.collection("community_venues").get()).docs) {
+    const ps = await v.ref.collection("players").get();
+    await Promise.all(ps.docs.map((d) => d.ref.delete()));
+    await v.ref.delete();
   }
   const codes = await db.collection("game_codes").get();
   await Promise.all(codes.docs.map((d) => d.ref.delete()));
@@ -100,6 +105,34 @@ async function run(name, fn) {
     const old = (await db.doc("games/w1").get()).data();
     assert.deepStrictEqual([old.nextGameId, old.weeklyPending, old.status], [made.gameId, false, "done"]);
     assert.strictEqual(await createNextWeekly(db, "w1", fs, new Date("2026-12-17T20:00:00Z")), null); // only once
+  });
+
+  await run("a finished game counts once for its court; a returning player counts once", async () => {
+    const start = Timestamp.fromDate(new Date("2026-12-17T16:00:00Z"));
+    const base = {communityVenueId: "cv1", status: "open", durationMin: 120, startAt: start, counted: false};
+    await db.doc("community_venues/cv1").set({name: "Court X"});
+    await db.doc("games/c1").set(base);
+    await db.doc("games/c1/players/a").set({status: "confirmed"});
+    await db.doc("games/c1/players/guestX").set({status: "confirmed"});
+    await db.doc("games/c1/players/w").set({status: "waitlisted"});
+    await db.doc("games/c1/contacts/guestX").set({phone: "+972 50-111-2222"});
+    const later = new Date("2026-12-17T19:00:00Z");
+    assert.strictEqual(await countFinishedGame(db, "c1", FieldValue, new Date("2026-12-17T17:00:00Z")), false); // still on
+    assert.strictEqual(await countFinishedGame(db, "c1", FieldValue, later), true);
+    assert.strictEqual(await countFinishedGame(db, "c1", FieldValue, later), false); // once
+    // Next week: the same guest from a new device (another uid, same phone) and a new player.
+    await db.doc("games/c2").set(base);
+    await db.doc("games/c2/players/a").set({status: "confirmed"});
+    await db.doc("games/c2/players/guestY").set({status: "confirmed"});
+    await db.doc("games/c2/players/b").set({status: "confirmed"});
+    await db.doc("games/c2/contacts/guestY").set({phone: "0501112222"});
+    assert.strictEqual(await countFinishedGame(db, "c2", FieldValue, later), true);
+    // A cancelled game doesn't count.
+    await db.doc("games/c3").set({...base, status: "cancelled"});
+    assert.strictEqual(await countFinishedGame(db, "c3", FieldValue, later), false);
+    const v = (await db.doc("community_venues/cv1").get()).data();
+    assert.deepStrictEqual([v.gamesCount, v.uniquePlayersCount], [2, 3]);
+    assert.strictEqual((await db.doc("games/c3").get()).data().counted, true);
   });
 
   console.log("games tests passed");

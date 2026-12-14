@@ -87,14 +87,16 @@ DateTime? _ts(dynamic v) => v is Timestamp ? v.toDate() : null;
 
 class GameScreen extends StatelessWidget {
   final String code;
-  const GameScreen({super.key, required this.code});
+  /// An open-to-everyone game opened from its court page (no code needed).
+  final String? gameId;
+  const GameScreen({super.key, this.code = '', this.gameId});
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
       appBar: PlayerAppBar(title: tr('משחק', 'GAME')),
-      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      body: gameId != null ? _GameBody(gameId: gameId!, code: code) : StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('game_codes').doc(code.toUpperCase()).snapshots(),
         builder: (context, cSnap) {
           if (cSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
@@ -530,7 +532,11 @@ class _GameBodyState extends State<_GameBody> {
             padding: const EdgeInsets.all(spaceMd),
             children: [
               Row(children: [
-                Expanded(child: Text((g['venueName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontSize: 22, fontWeight: FontWeight.w900))),
+                Expanded(child: InkWell(
+                  onTap: ((g['communityVenueId'] as String?) ?? '').isEmpty ? null
+                      : () => navigateTo(context, CommunityVenueScreen(venueId: g['communityVenueId'] as String)),
+                  child: Text((g['venueName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontSize: 22, fontWeight: FontWeight.w900)),
+                )),
                 notRegisteredTag(),
               ]),
               Text('${gameWhenLabel(start)}–${_two(end.hour)}:${_two(end.minute)} · ${sportLabel(g['sport'] as String? ?? kSportFootball)}',
@@ -582,6 +588,9 @@ class _GameBodyState extends State<_GameBody> {
                 _adminHint(tr('המשחק כבר התחיל.', 'The game has started.'))
               else if (state == GameState.full)
                 _adminHint(tr('המשחק מלא, וגם רשימת ההמתנה.', 'The game is full, and so is the waitlist.'))
+              else if (widget.code.isEmpty && isGuestUser)
+                appPrimaryButton(label: tr('התחבר כדי להירשם', 'Sign in to join'), icon: Icons.login_rounded,
+                  identifier: 'game_join_login', onPressed: () => requireAccount(context))
               else
                 appPrimaryButton(
                   label: _busy ? tr('רושם...', 'Signing up...')

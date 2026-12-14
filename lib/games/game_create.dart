@@ -80,6 +80,7 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
   final _notes = TextEditingController();
   bool _cash = true;
   bool _iPlay = true;
+  bool _public = false;
   bool _busy = false;
 
   @override
@@ -248,7 +249,8 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
         'payPaybox': _paybox.text.trim(),
         'payCash': _cash,
         'notes': _notes.text.trim(),
-        'public': false,
+        'public': _public,
+        'counted': false,
         'status': kGameOpen,
         'confirmedCount': _iPlay ? 1 : 0,
         'waitCount': 0,
@@ -348,6 +350,10 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
           const SizedBox(height: spaceSm),
           _schoolSwitch('organize_i_play', _iPlay, (v) => setState(() => _iPlay = v),
             tr('גם אני משחק', "I'm playing too"), tr('אתה בפנים מההתחלה, לפני כולם', "You're in from the start, before everyone")),
+          const SizedBox(height: spaceSm),
+          _schoolSwitch('organize_public', _public, (v) => setState(() => _public = v),
+            tr('פתוח לכולם', 'Open to everyone'), tr('יופיע בדף המגרש, וכל מי שיש לו חשבון יוכל להצטרף גם בלי הקישור',
+                'Shows on the court page; anyone with an account can join without the link')),
           const SizedBox(height: spaceLg),
           _schoolSwitch('organize_weekly', _weekly, (v) => setState(() => _weekly = v),
             tr('קבוע כל שבוע', 'Every week'), tr('כל שבוע נוצר משחק חדש עם קישור חדש, ואתה מקבל התראה לשלוח אותו לקבוצה',

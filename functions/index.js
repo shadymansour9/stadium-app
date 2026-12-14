@@ -1165,6 +1165,14 @@ exports.gamesHourly = onSchedule(
     logger.info("weekly game made", {from: d.id, next: made.gameId});
   }
 
+  // Finished games count for their court (games played, unique players).
+  const ended = await db.collection("games").where("counted", "==", false)
+    .where("startAt", "<=", admin.firestore.Timestamp.fromDate(now)).get();
+  for (const d of ended.docs) {
+    await games.countFinishedGame(db, d.id, admin.firestore.FieldValue, now)
+      .catch((e) => logger.error("game count failed", {game: d.id, error: String(e)}));
+  }
+
   const soon = await db.collection("games").where("status", "==", "open")
     .where("startAt", ">", admin.firestore.Timestamp.fromDate(new Date(now.getTime() + 2 * 3600e3)))
     .where("startAt", "<=", admin.firestore.Timestamp.fromDate(new Date(now.getTime() + 24 * 3600e3))).get();

@@ -148,7 +148,7 @@ async function createNextWeekly(db, gameId, {FieldValue, Timestamp}, now = new D
         startAt: Timestamp.fromDate(nextStart),
         opensAt: Timestamp.fromDate(weeklyOpensAt(nextStart, g.weekly)),
         status: "open", confirmedCount: plays ? 1 : 0, waitCount: 0,
-        previousGameId: gameId, seriesId: g.seriesId || gameId, weeklyPending: true,
+        previousGameId: gameId, seriesId: g.seriesId || gameId, weeklyPending: true, counted: false,
         createdAt: FieldValue.serverTimestamp(),
       });
       if (plays) next.lastSeat = g.organizerId;
@@ -200,7 +200,46 @@ function nextWeekEmail({name, game, link, opensAt}) {
   return {subject: `המשחק של השבוע הבא מוכן · ${when}`, html};
 }
 
+/**
+ * A game that has ended counts once for its court: gamesCount + 1, and each
+ * player who played joins the court's unique players (by phone when they
+ * left one, else by account, so a guest who comes back counts once).
+ * Returns true when it counted now.
+ */
+async function countFinishedGame(db, gameId, FieldValue, now = new Date()) {
+  const gRef = db.collection("games").doc(gameId);
+  return db.runTransaction(async (tx) => {
+    const g = (await tx.get(gRef)).data();
+    if (!g || g.counted !== false) return false;
+    const end = g.startAt.toDate().getTime() + (g.durationMin || 60) * 60000;
+    if (end > now.getTime()) return false;
+    const vRef = g.communityVenueId ? db.collection("community_venues").doc(g.communityVenueId) : null;
+    if (g.status === "cancelled" || !vRef) {
+      tx.update(gRef, {counted: true});
+      return false;
+    }
+    const players = await tx.get(gRef.collection("players").where("status", "==", "confirmed"));
+    const keys = new Set();
+    for (const p of players.docs) {
+      const c = (await tx.get(gRef.collection("contacts").doc(p.id))).data() || {};
+      const phone = String(c.phone || "").replace(/\D/g, "").replace(/^972/, "0");
+      keys.add(phone.length >= 9 ? `tel_${phone}` : p.id);
+    }
+    const refs = [...keys].map((k) => vRef.collection("players").doc(k));
+    const seen = await Promise.all(refs.map((r) => tx.get(r)));
+    const fresh = refs.filter((r, i) => !seen[i].exists);
+    for (const r of fresh) tx.set(r, {firstGameId: gameId, at: g.startAt});
+    tx.set(vRef, {
+      gamesCount: FieldValue.increment(1),
+      uniquePlayersCount: FieldValue.increment(fresh.length),
+      lastGameAt: g.startAt,
+    }, {merge: true});
+    tx.update(gRef, {counted: true});
+    return true;
+  });
+}
+
 module.exports = {
-  promoteFromWaitlist, gameWhen, gameEmail, reminderEmail, nextWeekEmail,
+  promoteFromWaitlist, gameWhen, gameEmail, reminderEmail, nextWeekEmail, countFinishedGame,
   israelOffset, israelParts, israelTime, nextWeeklyStart, weeklyOpensAt, createNextWeekly,
 };

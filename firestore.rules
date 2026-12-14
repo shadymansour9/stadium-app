@@ -452,7 +452,8 @@ service cloud.firestore {
           // the organizer edits the game (never the seat counters)
           isSignedIn() && resource.data.organizerId == request.auth.uid
           && request.resource.data.organizerId == resource.data.organizerId
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['confirmedCount', 'waitCount', 'lastSeat'])
+          && !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['confirmedCount', 'waitCount', 'lastSeat', 'counted', 'nextGameId', 'previousGameId', 'seriesId', 'reminderSent'])
           && request.resource.data.maxPlayers >= resource.data.confirmedCount
           && request.resource.data.maxPlayers <= 40
           && request.resource.data.status in ['open', 'cancelled', 'done']

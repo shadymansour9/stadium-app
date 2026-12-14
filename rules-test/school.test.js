@@ -692,6 +692,13 @@ describe("player games (courts without an owner)", () => {
     await assertFails(guestDb().collection("community_venues").add({name: "Mine", createdBy: "guest1"}));
   });
 
+  it("open to everyone: an account joins without the code; a guest still needs it", async () => {
+    await seed({"games/pg1": game({public: true})});
+    await assertSucceeds(joinGameOnce(parent(0), {uid: "parent0", code: ""}));
+    await assertFails(joinGameOnce(guestDb(), {uid: "guest1", code: "", guest: true}));
+    await assertSucceeds(joinGameOnce(guestDb(), {uid: "guest1", guest: true}));
+  });
+
   it("not before registration opens, not after the start, not when cancelled", async () => {
     for (const extra of [{opensAt: new Date(Date.now() + HOUR)}, {startAt: new Date(Date.now() - HOUR)}, {status: "cancelled"}]) {
       await seed({"games/pg1": game(extra)});
@@ -745,6 +752,8 @@ describe("player games (courts without an owner)", () => {
     await assertSucceeds(parent(99).doc("games/pg1").update({venueName: "Court Y"}));
     await assertFails(parent(99).doc("games/pg1").update({confirmedCount: 9}));
     await assertFails(parent(99).doc("games/pg1").update({maxPlayers: 0}));
+    await assertFails(parent(99).doc("games/pg1").update({counted: true}));
+    await assertFails(parent(99).doc("games/pg1").update({nextGameId: "x"}));
     await assertSucceeds(parent(0).doc("games/pg1/players/parent0").update({paid: "claimed", paidMethod: "bit"}));
     await assertFails(parent(0).doc("games/pg1/players/parent0").update({paid: "paid"}));
     await assertFails(parent(1).doc("games/pg1/players/parent0").update({paid: "no"}));
