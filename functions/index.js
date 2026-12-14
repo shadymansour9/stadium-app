@@ -1193,3 +1193,13 @@ exports.gamesHourly = onSchedule(
     logger.info("game reminders", {game: d.id, players: players.size});
   }
 });
+
+// The owner merged a duplicate court into another: games, counts and
+// players move over (functions/games.js).
+exports.onCommunityVenueMerged = onDocumentUpdated("community_venues/{venueId}", async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!after || !after.mergedInto || (before && before.mergedInto === after.mergedInto)) return;
+  const r = await games.mergeCommunityVenues(admin.firestore(), event.params.venueId, after.mergedInto, admin.firestore.FieldValue);
+  logger.info("courts merged", {from: event.params.venueId, to: after.mergedInto, ...r});
+});

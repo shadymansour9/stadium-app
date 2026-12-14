@@ -239,7 +239,46 @@ async function countFinishedGame(db, gameId, FieldValue, now = new Date()) {
   });
 }
 
+/**
+ * The owner merged court [fromId] into [toId]: its games move over (court id
+ * and name), its counts add up, and its unique players join the target's
+ * (each counted once). Safe to run again: moved games and players aren't
+ * counted twice (the source is left empty and marked merged).
+ */
+async function mergeCommunityVenues(db, fromId, toId, FieldValue) {
+  const from = db.collection("community_venues").doc(fromId);
+  const to = db.collection("community_venues").doc(toId);
+  const target = (await to.get()).data();
+  if (!target || fromId === toId) return {games: 0, players: 0};
+  const games = await db.collection("games").where("communityVenueId", "==", fromId).get();
+  for (let i = 0; i < games.docs.length; i += 400) {
+    const batch = db.batch();
+    for (const g of games.docs.slice(i, i + 400)) {
+      batch.update(g.ref, {communityVenueId: toId, venueName: target.name || "", venueCity: target.city || "", movedFrom: fromId});
+    }
+    await batch.commit();
+  }
+  const players = await from.collection("players").get();
+  let added = 0;
+  for (const p of players.docs) {
+    const fresh = await db.runTransaction(async (tx) => {
+      const there = await tx.get(to.collection("players").doc(p.id));
+      tx.delete(p.ref);
+      if (there.exists) return false;
+      tx.set(to.collection("players").doc(p.id), p.data());
+      return true;
+    });
+    if (fresh) added++;
+  }
+  await db.runTransaction(async (tx) => {
+    const f = (await tx.get(from)).data() || {};
+    tx.set(to, {gamesCount: FieldValue.increment(Number(f.gamesCount || 0)), uniquePlayersCount: FieldValue.increment(added)}, {merge: true});
+    tx.set(from, {gamesCount: 0, uniquePlayersCount: 0, mergedAt: FieldValue.serverTimestamp()}, {merge: true});
+  });
+  return {games: games.size, players: added};
+}
+
 module.exports = {
-  promoteFromWaitlist, gameWhen, gameEmail, reminderEmail, nextWeekEmail, countFinishedGame,
+  promoteFromWaitlist, gameWhen, gameEmail, reminderEmail, nextWeekEmail, countFinishedGame, mergeCommunityVenues,
   israelOffset, israelParts, israelTime, nextWeeklyStart, weeklyOpensAt, createNextWeekly,
 };

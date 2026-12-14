@@ -3,7 +3,7 @@
 //   firebase emulators:exec --only firestore --project demo-stadium "node functions/games.test.js"
 const assert = require("assert");
 const admin = require("firebase-admin");
-const {promoteFromWaitlist, israelParts, nextWeeklyStart, weeklyOpensAt, createNextWeekly, countFinishedGame} = require("./games");
+const {promoteFromWaitlist, israelParts, nextWeeklyStart, weeklyOpensAt, createNextWeekly, countFinishedGame, mergeCommunityVenues} = require("./games");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("run inside firebase emulators:exec");
 admin.initializeApp({projectId: "demo-stadium"});
@@ -133,6 +133,28 @@ async function run(name, fn) {
     const v = (await db.doc("community_venues/cv1").get()).data();
     assert.deepStrictEqual([v.gamesCount, v.uniquePlayersCount], [2, 3]);
     assert.strictEqual((await db.doc("games/c3").get()).data().counted, true);
+  });
+
+  await run("merging a duplicate court: games move, counts add up, shared players count once", async () => {
+    await db.doc("community_venues/dup").set({name: "Benedictus Nazareth", gamesCount: 3, uniquePlayersCount: 2});
+    await db.doc("community_venues/dup/players/a").set({at: 1});
+    await db.doc("community_venues/dup/players/b").set({at: 1});
+    await db.doc("community_venues/main").set({name: "מגרש בנדקטוס", city: "נצרת", gamesCount: 10, uniquePlayersCount: 2});
+    await db.doc("community_venues/main/players/a").set({at: 0});
+    await db.doc("community_venues/main/players/c").set({at: 0});
+    await db.doc("games/m1").set({communityVenueId: "dup", venueName: "Benedictus Nazareth"});
+    await db.doc("games/m2").set({communityVenueId: "dup", venueName: "Benedictus Nazareth"});
+    const r = await mergeCommunityVenues(db, "dup", "main", FieldValue);
+    assert.deepStrictEqual(r, {games: 2, players: 1});
+    const main = (await db.doc("community_venues/main").get()).data();
+    assert.deepStrictEqual([main.gamesCount, main.uniquePlayersCount], [13, 3]);
+    const g = (await db.doc("games/m1").get()).data();
+    assert.deepStrictEqual([g.communityVenueId, g.venueName, g.movedFrom], ["main", "מגרש בנדקטוס", "dup"]);
+    const dup = (await db.doc("community_venues/dup").get()).data();
+    assert.deepStrictEqual([dup.gamesCount, dup.uniquePlayersCount], [0, 0]);
+    // Running it again changes nothing.
+    assert.deepStrictEqual(await mergeCommunityVenues(db, "dup", "main", FieldValue), {games: 0, players: 0});
+    assert.strictEqual((await db.doc("community_venues/main").get()).data().gamesCount, 13);
   });
 
   console.log("games tests passed");

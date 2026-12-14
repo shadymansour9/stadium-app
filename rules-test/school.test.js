@@ -848,5 +848,9 @@ describe("player games (courts without an owner)", () => {
     await assertFails(parent(0).doc("community_venues/cv2").update({claimed: true, linkedVenueId: "v1"}));
     await assertFails(admin("admin1@test.com").doc("community_venues/cv2").update({mergedInto: "cv1"}));
     await assertSucceeds(admin(OWNER).doc("community_venues/cv2").update({mergedInto: "cv1"}));
+    // Linking a court to a registered venue: the owner only.
+    await assertFails(admin("admin1@test.com").doc("community_venues/cv1").update({claimed: true, linkedVenueId: "v1"}));
+    await assertSucceeds(admin(OWNER).doc("community_venues/cv1").update({claimed: true, linkedVenueId: "v1", linkedVenueName: "V1"}));
+    await assertSucceeds(admin("admin1@test.com").collection("community_venues").where("linkedVenueId", "==", "v1").get());
   });
 });

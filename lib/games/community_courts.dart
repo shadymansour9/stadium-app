@@ -104,7 +104,9 @@ class _CommunityCourtPickerScreenState extends State<CommunityCourtPickerScreen>
                 icon: Icons.search_rounded, identifier: 'community_court_search'),
               const SizedBox(height: spaceSm),
               for (final c in shown)
-                Padding(padding: const EdgeInsets.only(bottom: spaceXs), child: _courtTile(context, c, onTap: () => Navigator.pop(context, c))),
+                Padding(padding: const EdgeInsets.only(bottom: spaceXs), child: _courtTile(context, c,
+                  onTap: () => Navigator.pop(context, c),
+                  trailing: ((c['linkedVenueId'] as String?) ?? '').isNotEmpty ? _tag(tr('רשום באפליקציה', 'In the app'), accentGreen) : null)),
               if (shown.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: spaceLg),
@@ -264,8 +266,110 @@ class _CommunityCourtEditScreenState extends State<CommunityCourtEditScreen> {
   }
 }
 
-/// The owner's "Players' courts" tab: add courts ahead, edit them.
-/// (Merging duplicates and linking to a registered venue: a later step.)
+/// The owner's actions on a court: its page, edit, merge into another
+/// court (games, counts and players move over on the server), link to a
+/// registered venue (the court then shows as registered) or unlink.
+Future<void> _ownerCourtActions(BuildContext context, Map<String, dynamic> c, List<Map<String, dynamic>> all) async {
+  final ref = FirebaseFirestore.instance.collection('community_venues').doc(c['id'] as String);
+  final linked = ((c['linkedVenueId'] as String?) ?? '').isNotEmpty;
+  final action = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: cardColor,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(title: Text((c['name'] as String?) ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+        subtitle: Text(courtSubtitle(c), style: TextStyle(color: textSecondary))),
+      ListTile(leading: Icon(Icons.visibility_outlined, color: accentGreen), title: Text(tr('דף המגרש', 'Court page'), style: TextStyle(color: textPrimary)),
+        onTap: () => Navigator.pop(ctx, 'view')),
+      ListTile(leading: Icon(Icons.edit_outlined, color: accentGreen), title: Text(tr('עריכה', 'Edit'), style: TextStyle(color: textPrimary)),
+        onTap: () => Navigator.pop(ctx, 'edit')),
+      ListTile(leading: Icon(Icons.merge_type_rounded, color: colorInfo),
+        title: Text(tr('לאחד עם מגרש אחר (כפול)', 'Merge into another court (duplicate)'), style: TextStyle(color: textPrimary)),
+        onTap: () => Navigator.pop(ctx, 'merge')),
+      if (!linked)
+        ListTile(leading: Icon(Icons.link_rounded, color: accentAmber),
+          title: Text(tr('לקשר למקום רשום (בעל המגרש הצטרף)', 'Link to a registered venue (the owner joined)'), style: TextStyle(color: textPrimary)),
+          onTap: () => Navigator.pop(ctx, 'link'))
+      else
+        ListTile(leading: Icon(Icons.link_off_rounded, color: colorError),
+          title: Text(tr('לבטל קישור ל${c['linkedVenueName'] ?? ''}', 'Unlink from ${c['linkedVenueName'] ?? ''}'), style: TextStyle(color: textPrimary)),
+          onTap: () => Navigator.pop(ctx, 'unlink')),
+      const SizedBox(height: spaceSm),
+    ])),
+  );
+  if (action == null || !context.mounted) return;
+  try {
+    switch (action) {
+      case 'view':
+        navigateTo(context, CommunityVenueScreen(venueId: c['id'] as String));
+      case 'edit':
+        navigateTo(context, CommunityCourtEditScreen(court: c, existing: all));
+      case 'merge':
+        final others = all.where((o) => o['id'] != c['id']).toList();
+        final target = await _pickCourt(context, others, tr('לאחד את "${c['name']}" לתוך...', 'Merge "${c['name']}" into...'));
+        if (target == null || !context.mounted) return;
+        if (!await _schoolConfirm(context, tr('לאחד?', 'Merge?'),
+            tr('"${c['name']}" יאוחד לתוך "${target['name']}": המשחקים, המספרים והשחקנים יעברו אליו. אי אפשר לבטל.',
+               '"${c['name']}" merges into "${target['name']}": games, counts and players move there. This cannot be undone.'),
+            tr('אחד', 'Merge'))) {
+          return;
+        }
+        await ref.update({'mergedInto': target['id']});
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('אוחד. המשחקים עוברים עכשיו.', 'Merged. Games are moving now.')), backgroundColor: accentGreen));
+        }
+      case 'link':
+        final registered = venues.where((v) => (v['name'] as String?)?.isNotEmpty == true).toList();
+        final v = await _pickCourt(context, registered, tr('לקשר את "${c['name']}" ל...', 'Link "${c['name']}" to...'));
+        if (v == null) return;
+        await ref.update({'claimed': true, 'linkedVenueId': v['id'], 'linkedVenueName': v['name'] ?? ''});
+      case 'unlink':
+        await ref.update({'claimed': false, 'linkedVenueId': FieldValue.delete(), 'linkedVenueName': FieldValue.delete()});
+    }
+  } catch (e) {
+    if (context.mounted) showAppError(context, e);
+  }
+}
+
+/// A searchable list to pick a court or a venue from.
+Future<Map<String, dynamic>?> _pickCourt(BuildContext context, List<Map<String, dynamic>> items, String title) {
+  final search = TextEditingController();
+  return showModalBottomSheet<Map<String, dynamic>>(
+    context: context,
+    backgroundColor: cardColor,
+    isScrollControlled: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+      final shown = items.where((i) => _courtMatches(i, search.text)).toList();
+      return SafeArea(child: SizedBox(height: MediaQuery.of(ctx).size.height * 0.75, child: Padding(
+        padding: const EdgeInsets.all(spaceMd),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: TextStyle(color: textPrimary, fontSize: 17, fontWeight: FontWeight.w900)),
+          const SizedBox(height: spaceSm),
+          TextField(
+            controller: search,
+            onChanged: (_) => setS(() {}),
+            style: TextStyle(color: textPrimary),
+            decoration: InputDecoration(prefixIcon: Icon(Icons.search_rounded, color: textSecondary), hintText: tr('חיפוש', 'Search'),
+              hintStyle: TextStyle(color: textSecondary)),
+          ),
+          const SizedBox(height: spaceSm),
+          Expanded(child: ListView(children: [
+            for (final i in shown)
+              ListTile(
+                title: Text((i['name'] as String?) ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
+                subtitle: courtSubtitle(i).isEmpty ? null : Text(courtSubtitle(i), style: TextStyle(color: textSecondary)),
+                onTap: () => Navigator.pop(ctx, i),
+              ),
+          ])),
+        ]),
+      )));
+    }),
+  ).whenComplete(search.dispose);
+}
+
+/// The owner's "Players' courts" tab: add courts ahead, edit, merge
+/// duplicates, link a court to a registered venue.
 class OwnerCommunityCourtsView extends StatefulWidget {
   const OwnerCommunityCourtsView({super.key});
   @override State<OwnerCommunityCourtsView> createState() => _OwnerCommunityCourtsViewState();
@@ -297,8 +401,8 @@ class _OwnerCommunityCourtsViewState extends State<OwnerCommunityCourtsView> {
         final all = _liveCourts(snap.data);
         final shown = all.where((c) => _courtMatches(c, _search.text)).toList();
         return ListView(padding: const EdgeInsets.all(spaceMd), children: [
-          _adminHint(tr('מגרשים שלא רשומים באפליקציה, לשחקנים שמארגנים משחקים לבד. הוסף מראש את המגרשים שאתה מכיר; שחקנים יכולים להוסיף עוד.',
-              "Courts not registered in the app, for players who organize games themselves. Add the courts you know; players can add more.")),
+          _adminHint(tr('מגרשים שלא רשומים באפליקציה, לשחקנים שמארגנים משחקים לבד. הוסף מראש את המגרשים שאתה מכיר; שחקנים יכולים להוסיף עוד. לחיצה על מגרש: דף, עריכה, איחוד כפולים, וקישור למקום רשום.',
+              "Courts not registered in the app, for players who organize games themselves. Add the courts you know; players can add more. Tap a court: page, edit, merge duplicates, link to a registered venue.")),
           const SizedBox(height: spaceSm),
           Row(children: [
             Expanded(child: appTextField(controller: _search, label: tr('חיפוש', 'Search'), icon: Icons.search_rounded, identifier: 'owner_community_search')),
@@ -317,9 +421,12 @@ class _OwnerCommunityCourtsViewState extends State<OwnerCommunityCourtsView> {
           AdaptiveGrid(children: [
             for (final c in shown)
               _courtTile(context, c,
-                onTap: () => navigateTo(context, CommunityCourtEditScreen(court: c, existing: all)),
-                trailing: Text('${(c['gamesCount'] as num?) ?? 0} ${tr('משחקים', 'games')}',
-                  style: TextStyle(color: textSecondary, fontSize: 12))),
+                onTap: () => _ownerCourtActions(context, c, all),
+                trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text('${(c['gamesCount'] as num?) ?? 0} ${tr('משחקים', 'games')}', style: TextStyle(color: textSecondary, fontSize: 12)),
+                  if (((c['linkedVenueId'] as String?) ?? '').isNotEmpty)
+                    _tag(tr('מקושר ל${c['linkedVenueName'] ?? ''}', 'Linked: ${c['linkedVenueName'] ?? ''}'), accentAmber),
+                ])),
           ]),
           const SizedBox(height: spaceXl),
         ]);
@@ -361,8 +468,17 @@ class CommunityVenueScreen extends StatelessWidget {
               children: [
                 Row(children: [
                   Expanded(child: Text((v['name'] as String?) ?? '', style: TextStyle(color: textPrimary, fontSize: 22, fontWeight: FontWeight.w900))),
-                  notRegisteredTag(),
+                  if (venueById((v['linkedVenueId'] as String?) ?? '') == null) notRegisteredTag(),
                 ]),
+                if (venueById((v['linkedVenueId'] as String?) ?? '') != null) ...[
+                  const SizedBox(height: spaceSm),
+                  appPrimaryButton(
+                    label: tr('המגרש רשום באפליקציה: הזמן מגרש', 'This court is in the app: book it'),
+                    icon: Icons.event_available_rounded,
+                    identifier: 'community_court_book',
+                    onPressed: () => openVenueBooking(context, venueById(v['linkedVenueId'] as String)!),
+                  ),
+                ],
                 if (courtSubtitle(v).isNotEmpty) Text(courtSubtitle(v), style: TextStyle(color: textSecondary)),
                 const SizedBox(height: spaceSm),
                 navigateButtons(context, v),
@@ -398,6 +514,7 @@ class CommunityVenueScreen extends StatelessWidget {
                       ),
                     ),
                 const SizedBox(height: spaceLg),
+                if (venueById((v['linkedVenueId'] as String?) ?? '') == null) ...[
                 _adminHint(tr('המגרש לא רשום באפליקציה. את המשחקים כאן מארגנים השחקנים עצמם.',
                     'This court is not registered in the app. Players organize the games here themselves.')),
                 const SizedBox(height: spaceSm),
@@ -407,6 +524,7 @@ class CommunityVenueScreen extends StatelessWidget {
                   label: Text(tr('בעל המגרש? צרו קשר ונחבר אותו לאפליקציה', 'Own this court? Contact us to bring it into the app'),
                     style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
                 )),
+                ],
               ],
             )));
           },
