@@ -537,6 +537,7 @@ service cloud.firestore {
         allow read: if isSignedIn();
         allow create: if isSignedIn() && request.auth.uid == voterId
           && request.resource.data.keys().hasOnly(['target', 'at'])
+          && request.resource.data.target != voterId
           && get(gamePlayerPath(gameId, voterId)).data.status == 'confirmed'
           && get(gamePlayerPath(gameId, request.resource.data.target)).data.status == 'confirmed'
           && request.time > get(gamePath(gameId)).data.startAt + duration.value(get(gamePath(gameId)).data.get('durationMin', 60), 'm')

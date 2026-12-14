@@ -722,6 +722,12 @@ describe("player games (courts without an owner)", () => {
     });
   });
 
+  it("teams: only the organizer sets them", async () => {
+    await joinGame(parent(0), {uid: "parent0"});
+    await assertFails(parent(0).doc("games/pg1/players/parent0").update({team: "A"}));
+    await assertSucceeds(parent(99).doc("games/pg1/players/parent0").update({team: "B"}));
+  });
+
   it("the organizer can take a player out (the seat goes back); other players can't", async () => {
     await joinGame(parent(0), {uid: "parent0"});
     const takeOut = (db) => db.runTransaction(async (tx) => {
@@ -818,6 +824,7 @@ describe("player games (courts without an owner)", () => {
     await assertFails(parent(0).doc("games/pg1/votes/parent0").set({target: "parent1", at: "now"}));
     await assertFails(parent(2).doc("games/pg2/votes/parent2").set({target: "parent1", at: "now"}));
     await assertFails(parent(1).doc("games/pg2/votes/parent1").set({target: "parent2", at: "now"}));
+    await assertFails(parent(1).doc("games/pg2/votes/parent1").set({target: "parent1", at: "now"}));
     await assertSucceeds(parent(0).doc("games/pg2/votes/parent0").set({target: "parent1", at: "now"}));
     await assertFails(parent(0).doc("games/pg2/votes/parent0").set({target: "parent0", at: "again"}));
     await assertFails(parent(1).doc("games/pg2/votes/parent0").set({target: "parent1", at: "now"}));

@@ -338,6 +338,136 @@ class _GameBodyState extends State<_GameBody> {
     );
   }
 
+  static const _teamLetters = ['A', 'B', 'C', 'D'];
+  String _teamLabel(String t) => switch (t) {
+    'A' => tr("קבוצה א'", 'Team A'),
+    'B' => tr("קבוצה ב'", 'Team B'),
+    'C' => tr("קבוצה ג'", 'Team C'),
+    _ => tr("קבוצה ד'", 'Team D'),
+  };
+
+  /// The organizer: random even teams from who's in (or clear them).
+  Future<void> _makeTeams(List<String> ids, int teams) async {
+    try {
+      final batch = FirebaseFirestore.instance.batch();
+      if (teams == 0) {
+        for (final id in ids) {
+          batch.update(_player(id), {'team': FieldValue.delete()});
+        }
+      } else {
+        final split = splitTeams(ids, teams: teams);
+        for (var t = 0; t < split.length; t++) {
+          for (final id in split[t]) {
+            batch.update(_player(id), {'team': _teamLetters[t]});
+          }
+        }
+      }
+      await batch.commit();
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+  }
+
+  Widget _teamsBox(List<MapEntry<String, Map<String, dynamic>>> ins, bool isOrganizer, String? uid) {
+    final teams = <String, List<String>>{};
+    for (final e in ins) {
+      final t = e.value['team'] as String?;
+      if (t != null && t.isNotEmpty) teams.putIfAbsent(t, () => []).add('${e.value['name'] ?? ''}${e.key == uid ? tr(' (אתה)', ' (you)') : ''}');
+    }
+    final letters = teams.keys.toList()..sort();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      choiceLabel(tr('קבוצות', 'Teams')),
+      if (letters.isEmpty)
+        Text(isOrganizer ? tr('אפשר לחלק את מי שבפנים לקבוצות באקראי.', 'You can split who is in into random teams.')
+            : tr('המארגן עוד לא חילק לקבוצות.', "The organizer hasn't made teams yet."),
+          style: TextStyle(color: textSecondary, fontSize: 13))
+      else
+        AdaptiveGrid(children: [
+          for (final t in letters)
+            Container(
+              padding: const EdgeInsets.all(spaceSm),
+              decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${_teamLabel(t)} (${teams[t]!.length})', style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 4),
+                for (final n in teams[t]!) Text(n, style: TextStyle(color: textPrimary)),
+              ]),
+            ),
+        ]),
+      if (isOrganizer && ins.length >= 2) ...[
+        const SizedBox(height: spaceXs),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final n in [2, 3])
+            Semantics(identifier: 'game_teams_$n', button: true, container: true, child: OutlinedButton.icon(
+              onPressed: () => _makeTeams([for (final e in ins) e.key], n),
+              icon: Icon(Icons.shuffle_rounded, size: 18, color: accentGreen),
+              label: Text(letters.isEmpty ? tr('חלק ל-$n קבוצות', 'Split into $n teams') : tr('חלוקה מחדש ל-$n', 'Re-split into $n'),
+                style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+            )),
+          if (letters.isNotEmpty)
+            TextButton(onPressed: () => _makeTeams([for (final e in ins) e.key], 0),
+              child: Text(tr('בטל חלוקה', 'Clear teams'), style: TextStyle(color: textSecondary))),
+        ]),
+      ],
+    ]);
+  }
+
+  /// After the game (for 3 days): who was the MVP? One vote each, not for
+  /// yourself; the results show once you voted.
+  Widget _mvpBox(List<MapEntry<String, Map<String, dynamic>>> ins, String uid) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _ref.collection('votes').snapshots(),
+      builder: (context, vSnap) {
+        final votes = {for (final d in vSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) d.id: (d.data()['target'] as String?) ?? ''};
+        final mine = votes[uid];
+        final names = {for (final e in ins) e.key: (e.value['name'] as String?) ?? ''};
+        final tally = mvpTally(votes);
+        return Container(
+          padding: const EdgeInsets.all(spaceSm),
+          decoration: BoxDecoration(
+            color: accentAmber.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(radiusMd),
+            border: Border.all(color: accentAmber.withValues(alpha: 0.4)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(tr('🏆 מי היה ה-MVP?', '🏆 Who was the MVP?'), style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
+            const SizedBox(height: spaceXs),
+            if (mine == null)
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final e in ins.where((e) => e.key != uid))
+                  Semantics(identifier: 'game_mvp_${e.key}', button: true, container: true, child: ActionChip(
+                    onPressed: () async {
+                      try {
+                        await _ref.collection('votes').doc(uid).set({'target': e.key, 'at': FieldValue.serverTimestamp()});
+                      } catch (err) {
+                        if (mounted) showAppError(this.context, err);
+                      }
+                    },
+                    label: Text('${e.value['name'] ?? ''}'),
+                    backgroundColor: cardColor,
+                    side: BorderSide(color: borderColor),
+                    labelStyle: TextStyle(color: textPrimary, fontWeight: FontWeight.w700),
+                  )),
+              ])
+            else ...[
+              Text(tr('הצבעת ל${names[mine] ?? ''}. התוצאות עד עכשיו:', 'You voted for ${names[mine] ?? ''}. Results so far:'),
+                style: TextStyle(color: textSecondary, fontSize: 13)),
+              for (final c in tally.counts.take(5))
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Row(children: [
+                    Text(tally.winners.contains(c.key) ? '🏆 ' : '   '),
+                    Expanded(child: Text(names[c.key] ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800))),
+                    Text(tr('${c.value} קולות', '${c.value} votes'), style: TextStyle(color: textSecondary)),
+                  ]),
+                ),
+            ],
+          ]),
+        );
+      },
+    );
+  }
+
   Future<void> _cancelGame() async {
     if (!await _schoolConfirm(context, tr('לבטל את המשחק?', 'Cancel the game?'),
         tr('כל מי שנרשם יקבל הודעה.', 'Everyone signed up will be told.'), tr('בטל משחק', 'Cancel game'))) {
@@ -460,6 +590,15 @@ class _GameBodyState extends State<_GameBody> {
                   identifier: 'game_join',
                   onPressed: _busy ? null : () => _join(g),
                 ),
+              if (state != GameState.cancelled && myStatus == kGpConfirmed && now.isAfter(end)
+                  && now.isBefore(start.add(const Duration(days: 3))) && ins.length >= 2) ...[
+                const SizedBox(height: spaceMd),
+                _mvpBox(ins, uid!),
+              ],
+              if (state != GameState.cancelled && ins.length >= 2) ...[
+                const SizedBox(height: spaceLg),
+                _teamsBox(ins, isOrganizer, uid),
+              ],
               const SizedBox(height: spaceLg),
               choiceLabel(tr('בפנים ($confirmed/$max)', 'In ($confirmed/$max)')),
               if (ins.isEmpty) Text(tr('עוד אין נרשמים', 'Nobody yet'), style: TextStyle(color: textSecondary)),
