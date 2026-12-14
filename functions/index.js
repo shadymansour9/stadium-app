@@ -1131,3 +1131,57 @@ exports.onGameUpdated = onDocumentUpdated(
     for (const p of promoted) await tellPlayer(gameId, after, p, "promoted");
   }
 });
+
+// Every hour: a weekly game that ended makes next week's game (new link; the
+// organizer is in and is told to send it), and players get a reminder
+// (email + push) between a day and two hours before a game.
+exports.gamesHourly = onSchedule(
+  {schedule: "5 * * * *", timeZone: "Asia/Jerusalem", secrets: [GMAIL_APP_PASSWORD]}, async () => {
+  const db = admin.firestore();
+  const fs = {FieldValue: admin.firestore.FieldValue, Timestamp: admin.firestore.Timestamp};
+  const now = new Date();
+  const transport = mailer();
+
+  const weekly = await db.collection("games").where("weeklyPending", "==", true).get();
+  for (const d of weekly.docs) {
+    const made = await games.createNextWeekly(db, d.id, fs).catch((e) => {
+      logger.error("next weekly failed", {game: d.id, error: String(e)});
+      return null;
+    });
+    if (!made) continue;
+    const link = gameLinkOf(made.code);
+    const opensAt = made.game.opensAt.toDate();
+    await push([made.game.organizerId], {
+      title: "⚽ המשחק של השבוע הבא מוכן",
+      body: `${made.game.venueName || ""} · ${games.gameWhen(made.game.startAt.toDate())}. שלח את הקישור החדש לקבוצה`,
+      tag: `game-next-${made.gameId}`,
+    });
+    const contact = (await db.collection("games").doc(made.gameId).collection("contacts").doc(made.game.organizerId).get()).data()
+      || (await db.collection("games").doc(d.id).collection("contacts").doc(made.game.organizerId).get()).data() || {};
+    if (contact.email) {
+      const {subject, html} = games.nextWeekEmail({name: made.game.organizerName || "", game: made.game, link, opensAt});
+      await sendMail(transport, {to: contact.email, subject, html}).catch((e) => logger.error("next week mail failed", {error: String(e)}));
+    }
+    logger.info("weekly game made", {from: d.id, next: made.gameId});
+  }
+
+  const soon = await db.collection("games").where("status", "==", "open")
+    .where("startAt", ">", admin.firestore.Timestamp.fromDate(new Date(now.getTime() + 2 * 3600e3)))
+    .where("startAt", "<=", admin.firestore.Timestamp.fromDate(new Date(now.getTime() + 24 * 3600e3))).get();
+  for (const d of soon.docs) {
+    const game = d.data();
+    if (game.reminderSent === true) continue;
+    await d.ref.update({reminderSent: true});
+    const players = await d.ref.collection("players").where("status", "==", "confirmed").get();
+    const link = gameLinkOf(await gameCodeOf(d.id));
+    const members = players.docs.filter((p) => p.data().guest !== true).map((p) => p.id);
+    await push(members, {title: "⚽ תזכורת: יש לך משחק", body: `${game.venueName || ""} · ${games.gameWhen(game.startAt.toDate())}`, tag: `game-remind-${d.id}`});
+    for (const p of players.docs) {
+      const c = (await d.ref.collection("contacts").doc(p.id).get()).data() || {};
+      if (!c.email) continue;
+      const {subject, html} = games.reminderEmail({name: p.data().name || "", game, link});
+      await sendMail(transport, {to: c.email, subject, html}).catch((e) => logger.error("game reminder failed", {error: String(e)}));
+    }
+    logger.info("game reminders", {game: d.id, players: players.size});
+  }
+});

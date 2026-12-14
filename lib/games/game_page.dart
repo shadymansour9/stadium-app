@@ -483,6 +483,25 @@ class _GameBodyState extends State<_GameBody> {
                   if (state != GameState.cancelled && state != GameState.started)
                     Expanded(child: _adminActionButton('game_org_cancel', Icons.cancel_outlined, tr('בטל משחק', 'Cancel game'), colorError, _cancelGame)),
                 ]),
+                if (g['weekly'] != null && g['weeklyPending'] == true) ...[
+                  const SizedBox(height: spaceXs),
+                  _adminHint(tr('משחק קבוע: אחרי המשחק ייווצר לבד המשחק של השבוע הבא, עם קישור חדש, ותקבל התראה לשלוח אותו.',
+                      "Weekly: after the game, next week's game is made with a new link and you'll get a reminder to send it.")),
+                  Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
+                    onPressed: () async {
+                      if (!await _schoolConfirm(context, tr('להפסיק את המשחק הקבוע?', 'Stop the weekly game?'),
+                          tr('המשחק הזה נשאר, אבל לא ייווצר משחק לשבוע הבא.', "This game stays, but next week's won't be made."), tr('הפסק', 'Stop'))) {
+                        return;
+                      }
+                      try {
+                        await _ref.update({'weekly': null, 'weeklyPending': false});
+                      } catch (e) {
+                        if (context.mounted) showAppError(context, e);
+                      }
+                    },
+                    child: Text(tr('הפסק משחק קבוע', 'Stop the weekly game'), style: TextStyle(color: textSecondary)),
+                  )),
+                ],
               ],
               const SizedBox(height: spaceXl),
             ],

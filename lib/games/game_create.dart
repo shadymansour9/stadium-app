@@ -242,6 +242,7 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
         'waitMax': _waitMax,
         'opensAt': _opensAt == null ? null : Timestamp.fromDate(_opensAt!),
         'weekly': _weekly ? {'openWeekday': _openWeekday, 'openHour': int.parse(p[0]), 'openMinute': int.parse(p[1])} : null,
+        'weeklyPending': _weekly,
         'price': {'mode': _priceMode, 'amount': num.tryParse(_price.text.trim()) ?? 0},
         'payBit': _bit.text.trim(),
         'payPaybox': _paybox.text.trim(),

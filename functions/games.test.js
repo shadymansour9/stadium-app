@@ -3,7 +3,7 @@
 //   firebase emulators:exec --only firestore --project demo-stadium "node functions/games.test.js"
 const assert = require("assert");
 const admin = require("firebase-admin");
-const {promoteFromWaitlist} = require("./games");
+const {promoteFromWaitlist, israelParts, nextWeeklyStart, weeklyOpensAt, createNextWeekly} = require("./games");
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error("run inside firebase emulators:exec");
 admin.initializeApp({projectId: "demo-stadium"});
@@ -13,10 +13,14 @@ const {FieldValue, Timestamp} = admin.firestore;
 async function clear() {
   const games = await db.collection("games").get();
   for (const g of games.docs) {
-    const players = await g.ref.collection("players").get();
-    await Promise.all(players.docs.map((d) => d.ref.delete()));
+    for (const sub of ["players", "contacts", "private"]) {
+      const docs = await g.ref.collection(sub).get();
+      await Promise.all(docs.docs.map((d) => d.ref.delete()));
+    }
     await g.ref.delete();
   }
+  const codes = await db.collection("game_codes").get();
+  await Promise.all(codes.docs.map((d) => d.ref.delete()));
 }
 
 const at = (s) => Timestamp.fromMillis(Date.UTC(2026, 11, 14, 20, 0, s));
@@ -61,6 +65,41 @@ async function run(name, fn) {
     const g = (await db.doc("games/g1").get()).data();
     assert.deepStrictEqual([g.confirmedCount, g.waitCount], [3, 1]);
     assert.strictEqual((await db.doc("games/g1/players/w3").get()).data().status, "waitlisted");
+  });
+
+  // Weekly games, in Israel time.
+  const iso = (d) => d.toISOString();
+  const thu = new Date("2026-12-17T16:00:00Z"); // Thursday 18:00 (winter)
+  assert.deepStrictEqual(israelParts(thu), {y: 2026, m: 12, d: 17, h: 18, mi: 0, wd: 4});
+  assert.strictEqual(iso(nextWeeklyStart(thu)), "2026-12-24T16:00:00.000Z");
+  assert.strictEqual(iso(nextWeeklyStart(new Date("2027-03-25T16:00:00Z"))), "2027-04-01T15:00:00.000Z"); // summer time
+  const sun20 = {openWeekday: 7, openHour: 20, openMinute: 0};
+  assert.strictEqual(iso(weeklyOpensAt(thu, sun20)), "2026-12-13T18:00:00.000Z");
+  assert.strictEqual(iso(weeklyOpensAt(new Date("2026-12-20T17:00:00Z"), sun20)), "2026-12-13T18:00:00.000Z");
+  assert.strictEqual(iso(weeklyOpensAt(new Date("2026-12-20T19:00:00Z"), sun20)), "2026-12-20T18:00:00.000Z");
+  console.log("  ✔ weekly times in Israel time (incl. the summer-time switch)");
+
+  await run("after a weekly game: next week's game, new code, the organizer in, once", async () => {
+    const start = Timestamp.fromDate(new Date("2026-12-17T16:00:00Z"));
+    await db.doc("games/w1").set({
+      organizerId: "org", organizerName: "Shady", venueName: "Court X", maxPlayers: 15, waitMax: 4, durationMin: 120,
+      weekly: sun20, weeklyPending: true, status: "open", startAt: start, confirmedCount: 12, waitCount: 3,
+    });
+    await db.doc("games/w1/players/org").set({name: "Shady", status: "confirmed"});
+    await db.doc("games/w1/contacts/org").set({fullName: "Shady M", phone: "0501234567", email: "o@x.com"});
+    const fs = {FieldValue, Timestamp};
+    assert.strictEqual(await createNextWeekly(db, "w1", fs, new Date("2026-12-17T17:00:00Z")), null); // still playing
+    const made = await createNextWeekly(db, "w1", fs, new Date("2026-12-17T19:00:00Z"));
+    assert.ok(made && made.code.length === 6);
+    const next = (await db.doc(`games/${made.gameId}`).get()).data();
+    assert.strictEqual(iso(next.startAt.toDate()), "2026-12-24T16:00:00.000Z");
+    assert.strictEqual(iso(next.opensAt.toDate()), "2026-12-20T18:00:00.000Z");
+    assert.deepStrictEqual([next.confirmedCount, next.waitCount, next.status, next.seriesId], [1, 0, "open", "w1"]);
+    assert.strictEqual((await db.doc(`games/${made.gameId}/players/org`).get()).data().status, "confirmed");
+    assert.strictEqual((await db.doc(`game_codes/${made.code}`).get()).data().gameId, made.gameId);
+    const old = (await db.doc("games/w1").get()).data();
+    assert.deepStrictEqual([old.nextGameId, old.weeklyPending, old.status], [made.gameId, false, "done"]);
+    assert.strictEqual(await createNextWeekly(db, "w1", fs, new Date("2026-12-17T20:00:00Z")), null); // only once
   });
 
   console.log("games tests passed");
