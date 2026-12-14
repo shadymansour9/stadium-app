@@ -13,8 +13,11 @@ Future<T> _retrySeat<T>(Future<T> Function() run) async {
       return await run();
     } on FirebaseException catch (e) {
       final retry = e.code == 'permission-denied' || e.code == 'aborted' || e.code == 'failed-precondition' || e.code == 'unavailable';
-      if (!retry || i >= 7) rethrow;
-      await Future<void>.delayed(Duration(milliseconds: 60 + DateTime.now().microsecond % 300));
+      if (!retry || i >= 11) rethrow;
+      // Back off longer each time (with jitter), so a burst of players
+      // joining the moment registration opens all get through.
+      final cap = 80 * (1 << (i < 5 ? i : 5));
+      await Future<void>.delayed(Duration(milliseconds: cap ~/ 2 + DateTime.now().microsecond % cap));
     }
   }
 }
