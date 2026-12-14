@@ -25,6 +25,7 @@ import 'export_stub.dart' if (dart.library.html) 'export_web.dart';
 import 'school/school_logic.dart';
 import 'modules/license.dart';
 import 'modules/crm_logic.dart';
+import 'games/games_logic.dart';
 
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
@@ -38,6 +39,7 @@ part 'modules/venue_modules.dart';
 part 'modules/crm_screens.dart';
 part 'modules/store_admin.dart';
 part 'modules/store_shop.dart';
+part 'games/community_courts.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -4302,7 +4304,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         child: Row(children: [
           Icon(Icons.shield_outlined, color: accentAmber, size: 20),
           const SizedBox(width: 8),
-          Text(_tab == 'plans' ? tr('חבילות ומודולים', 'Plans & modules') : tr('מגרשים ומנהלים', 'Courts & admins'),
+          Text(switch (_tab) {
+            'plans' => tr('חבילות ומודולים', 'Plans & modules'),
+            'community' => tr('מגרשים של שחקנים', "Players' courts"),
+            _ => tr('מגרשים ומנהלים', 'Courts & admins'),
+          },
             style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
         ]),
       ),
@@ -4312,13 +4318,17 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
-          child: Row(children: [
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
             _tabChip('courts', Icons.stadium_outlined, tr('מגרשים ומנהלים', 'Courts & admins')),
-            const SizedBox(width: 8),
             _tabChip('plans', Icons.workspace_premium_outlined, tr('חבילות ומודולים', 'Plans & modules')),
+            _tabChip('community', Icons.groups_2_outlined, tr('מגרשים של שחקנים', "Players' courts")),
           ]),
         ),
-        Expanded(child: _tab == 'plans' ? const OwnerLicensesView() : CourtsAdminTab()),
+        Expanded(child: switch (_tab) {
+          'plans' => const OwnerLicensesView(),
+          'community' => const OwnerCommunityCourtsView(),
+          _ => CourtsAdminTab(),
+        }),
       ]),
     )),
   );
