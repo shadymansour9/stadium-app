@@ -15,6 +15,11 @@
 //   game_codes/{code}      gameId
 import 'dart:math';
 
+/// Player-organized games are paused (the user, 2026-12-14): for now every
+/// court runs like a registered venue. Data, rules and server jobs stay;
+/// turn this on to bring back "organize a game" everywhere.
+const bool kPlayerGamesOn = false;
+
 const String kGameOpen = 'open';
 const String kGameCancelled = 'cancelled';
 const String kGameDone = 'done';
