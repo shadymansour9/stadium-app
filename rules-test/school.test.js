@@ -610,3 +610,170 @@ describe("store", () => {
     await assertFails(parent(0).doc("store_orders/o1/payments/y").set({amount: 80}));
   });
 });
+
+describe("player games (courts without an owner)", () => {
+  const HOUR = 3600 * 1000;
+  const ORG = "parent99";
+  const guestDb = (uid = "guest1") => env.authenticatedContext(uid, {firebase: {sign_in_provider: "anonymous"}}).firestore();
+  const game = (extra = {}) => ({
+    organizerId: ORG, status: "open", startAt: new Date(Date.now() + 72 * HOUR), durationMin: 120,
+    maxPlayers: 14, waitMax: 4, confirmedCount: 0, waitCount: 0, communityVenueId: "cv1", venueName: "Court X", ...extra,
+  });
+
+  /** The app's join: a seat while there is room, else the waitlist, else full. */
+  async function joinGameOnce(db, {uid, gameId = "pg1", code = "ABC234", name = "P", guest = false, phone = "0501234567"}) {
+    return db.runTransaction(async (tx) => {
+      const gRef = db.doc(`games/${gameId}`);
+      const g = (await tx.get(gRef)).data();
+      let status;
+      if (g.confirmedCount < g.maxPlayers) status = "confirmed";
+      else if (g.waitCount < g.waitMax) status = "waitlisted";
+      else return "full";
+      const contact = {fullName: name, code};
+      if (phone) contact.phone = phone;
+      tx.set(db.doc(`games/${gameId}/contacts/${uid}`), contact);
+      tx.set(db.doc(`games/${gameId}/players/${uid}`), {name, status, joinedAt: "now", guest, regular: false});
+      tx.update(gRef, status === "confirmed"
+        ? {confirmedCount: g.confirmedCount + 1, lastSeat: uid}
+        : {waitCount: g.waitCount + 1, lastSeat: uid});
+      return status;
+    });
+  }
+  async function joinGame(db, args, tries = 12) {
+    for (let i = 0; ; i++) {
+      try {
+        return await joinGameOnce(db, args);
+      } catch (e) {
+        if (!/permission|aborted|contention|precondition/i.test(String(e.code || e.message)) || i >= tries - 1) throw e;
+        await new Promise((r) => setTimeout(r, 20 + Math.random() * 120));
+      }
+    }
+  }
+  const leave = (db, uid, gameId = "pg1") => db.runTransaction(async (tx) => {
+    const gRef = db.doc(`games/${gameId}`);
+    const g = (await tx.get(gRef)).data();
+    const pRef = db.doc(`games/${gameId}/players/${uid}`);
+    const p = (await tx.get(pRef)).data();
+    tx.update(pRef, {status: "cancelled", cancelledAt: "now"});
+    tx.update(gRef, p.status === "confirmed" ? {confirmedCount: g.confirmedCount - 1, lastSeat: uid} : {waitCount: g.waitCount - 1, lastSeat: uid});
+  });
+
+  beforeEach(async () => {
+    await seed({
+      "community_venues/cv1": {name: "Court X", createdBy: "owner", claimed: false},
+      "games/pg1": game(),
+      "games/pg1/private/meta": {code: "ABC234"},
+      "game_codes/ABC234": {gameId: "pg1"},
+    });
+  });
+
+  it("20 players at once into a game of 14 with 4 waitlist places: 14 in, 4 waiting, 2 told it's full", async () => {
+    const results = await Promise.all([...Array(20).keys()].map((i) => joinGame(parent(i), {uid: `parent${i}`, name: `P${i}`})));
+    assert.strictEqual(results.filter((r) => r === "confirmed").length, 14);
+    assert.strictEqual(results.filter((r) => r === "waitlisted").length, 4);
+    assert.strictEqual(results.filter((r) => r === "full").length, 2);
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const g = (await ctx.firestore().doc("games/pg1").get()).data();
+      assert.deepStrictEqual([g.confirmedCount, g.waitCount], [14, 4]);
+      const players = await ctx.firestore().collection("games/pg1/players").get();
+      assert.strictEqual(players.docs.filter((d) => d.data().status === "confirmed").length, 14);
+    });
+  });
+
+  it("a guest joins only with the code from the link (and a phone)", async () => {
+    await assertFails(joinGameOnce(guestDb(), {uid: "guest1", code: "WRONG1", guest: true}));
+    await assertFails(joinGameOnce(guestDb(), {uid: "guest1", guest: true, phone: ""}));
+    await assertFails(joinGameOnce(guestDb(), {uid: "guest1", guest: false}));
+    await assertSucceeds(joinGameOnce(guestDb(), {uid: "guest1", guest: true}));
+    await assertFails(guestDb().collection("community_venues").add({name: "Mine", createdBy: "guest1"}));
+  });
+
+  it("not before registration opens, not after the start, not when cancelled", async () => {
+    for (const extra of [{opensAt: new Date(Date.now() + HOUR)}, {startAt: new Date(Date.now() - HOUR)}, {status: "cancelled"}]) {
+      await seed({"games/pg1": game(extra)});
+      await assertFails(joinGameOnce(parent(0), {uid: "parent0"}));
+    }
+    await seed({"games/pg1": game({opensAt: new Date(Date.now() - HOUR)})});
+    await assertSucceeds(joinGameOnce(parent(0), {uid: "parent0"}));
+  });
+
+  it("leaving gives the seat back; nobody just changes the counters", async () => {
+    await joinGame(parent(0), {uid: "parent0"});
+    await assertFails(parent(1).doc("games/pg1").update({confirmedCount: 0, lastSeat: "parent0"}));
+    await assertFails(parent(1).doc("games/pg1").update({confirmedCount: 5}));
+    await assertFails(parent(0).doc("games/pg1/players/parent0").update({status: "cancelled", cancelledAt: "now"}));
+    await assertSucceeds(leave(parent(0), "parent0"));
+    // Coming back after cancelling (the player doc exists, so it's an update).
+    await assertSucceeds(joinGameOnce(parent(0), {uid: "parent0"}));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      assert.strictEqual((await ctx.firestore().doc("games/pg1").get()).data().confirmedCount, 1);
+    });
+  });
+
+  it("only the organizer edits the game and marks payments; a player only says 'I paid'", async () => {
+    await joinGame(parent(0), {uid: "parent0"});
+    await assertFails(parent(1).doc("games/pg1").update({venueName: "Mine"}));
+    await assertSucceeds(parent(99).doc("games/pg1").update({venueName: "Court Y"}));
+    await assertFails(parent(99).doc("games/pg1").update({confirmedCount: 9}));
+    await assertFails(parent(99).doc("games/pg1").update({maxPlayers: 0}));
+    await assertSucceeds(parent(0).doc("games/pg1/players/parent0").update({paid: "claimed", paidMethod: "bit"}));
+    await assertFails(parent(0).doc("games/pg1/players/parent0").update({paid: "paid"}));
+    await assertFails(parent(1).doc("games/pg1/players/parent0").update({paid: "no"}));
+    await assertSucceeds(parent(99).doc("games/pg1/players/parent0").update({paid: "paid", team: "A"}));
+    await assertFails(parent(0).doc("games/pg1/players/parent0").update({paid: "no"}));
+  });
+
+  it("phones and the join code stay private", async () => {
+    await joinGame(parent(0), {uid: "parent0"});
+    await assertSucceeds(parent(1).doc("games/pg1/players/parent0").get());
+    await assertFails(parent(1).doc("games/pg1/contacts/parent0").get());
+    await assertSucceeds(parent(0).doc("games/pg1/contacts/parent0").get());
+    await assertSucceeds(parent(99).doc("games/pg1/contacts/parent0").get());
+    await assertFails(parent(1).doc("games/pg1/private/meta").get());
+    await assertSucceeds(parent(1).doc("game_codes/ABC234").get());
+    await assertFails(parent(1).collection("game_codes").get());
+  });
+
+  it("organizing: an account, a time ahead, and a secret code", async () => {
+    const organize = (db, uid, extra = {}) => {
+      const batch = db.batch();
+      batch.set(db.doc("games/pg9"), {...game({organizerId: uid}), ...extra});
+      batch.set(db.doc("games/pg9/private/meta"), {code: "XYZ789"});
+      batch.set(db.doc("game_codes/XYZ789"), {gameId: "pg9"});
+      return batch.commit();
+    };
+    await assertFails(organize(guestDb(), "guest1"));
+    await assertFails(organize(parent(5), "parent6"));
+    await assertFails(organize(parent(5), "parent5", {startAt: new Date(Date.now() - HOUR)}));
+    await assertFails(organize(parent(5), "parent5", {confirmedCount: 3}));
+    await assertSucceeds(organize(parent(5), "parent5"));
+  });
+
+  it("MVP: one vote, only players who played, only after the game", async () => {
+    await seed({
+      "games/pg2": game({startAt: new Date(Date.now() - 3 * HOUR), durationMin: 60}),
+      "games/pg2/players/parent0": {name: "A", status: "confirmed"},
+      "games/pg2/players/parent1": {name: "B", status: "confirmed"},
+      "games/pg2/players/parent2": {name: "C", status: "waitlisted"},
+      "games/pg1/players/parent0": {name: "A", status: "confirmed"},
+      "games/pg1/players/parent1": {name: "B", status: "confirmed"},
+    });
+    await assertFails(parent(0).doc("games/pg1/votes/parent0").set({target: "parent1", at: "now"}));
+    await assertFails(parent(2).doc("games/pg2/votes/parent2").set({target: "parent1", at: "now"}));
+    await assertFails(parent(1).doc("games/pg2/votes/parent1").set({target: "parent2", at: "now"}));
+    await assertSucceeds(parent(0).doc("games/pg2/votes/parent0").set({target: "parent1", at: "now"}));
+    await assertFails(parent(0).doc("games/pg2/votes/parent0").set({target: "parent0", at: "again"}));
+    await assertFails(parent(1).doc("games/pg2/votes/parent0").set({target: "parent1", at: "now"}));
+  });
+
+  it("courts: players add them, only the owner merges or claims", async () => {
+    await assertSucceeds(parent(0).collection("community_venues").add({name: "Moans Dabour", city: "Nazareth", createdBy: "parent0", claimed: false}));
+    await assertFails(parent(0).collection("community_venues").add({name: "Fake", createdBy: "parent0", gamesCount: 500}));
+    await assertFails(parent(0).collection("community_venues").add({name: "Fake", createdBy: "parent1"}));
+    await seed({"community_venues/cv2": {name: "Old name", createdBy: "parent0", claimed: false}});
+    await assertSucceeds(parent(0).doc("community_venues/cv2").update({name: "New name"}));
+    await assertFails(parent(0).doc("community_venues/cv2").update({claimed: true, linkedVenueId: "v1"}));
+    await assertFails(admin("admin1@test.com").doc("community_venues/cv2").update({mergedInto: "cv1"}));
+    await assertSucceeds(admin(OWNER).doc("community_venues/cv2").update({mergedInto: "cv1"}));
+  });
+});
