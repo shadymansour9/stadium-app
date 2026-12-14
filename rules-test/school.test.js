@@ -629,10 +629,14 @@ describe("player games (courts without an owner)", () => {
       if (g.confirmedCount < g.maxPlayers) status = "confirmed";
       else if (g.waitCount < g.waitMax) status = "waitlisted";
       else return "full";
+      // A player who cancelled before is updated (their marks stay).
+      const pRef = db.doc(`games/${gameId}/players/${uid}`);
+      const before = await tx.get(pRef);
       const contact = {fullName: name, code};
       if (phone) contact.phone = phone;
       tx.set(db.doc(`games/${gameId}/contacts/${uid}`), contact);
-      tx.set(db.doc(`games/${gameId}/players/${uid}`), {name, status, joinedAt: "now", guest});
+      if (before.exists) tx.update(pRef, {name, status, joinedAt: "again", guest});
+      else tx.set(pRef, {name, status, joinedAt: "now", guest});
       tx.update(gRef, status === "confirmed"
         ? {confirmedCount: g.confirmedCount + 1, lastSeat: uid}
         : {waitCount: g.waitCount + 1, lastSeat: uid});
@@ -703,11 +707,30 @@ describe("player games (courts without an owner)", () => {
     await assertFails(parent(1).doc("games/pg1").update({confirmedCount: 5}));
     await assertFails(parent(0).doc("games/pg1/players/parent0").update({status: "cancelled", cancelledAt: "now"}));
     await assertSucceeds(leave(parent(0), "parent0"));
-    // Coming back after cancelling (the player doc exists, so it's an update).
+    // Coming back after cancelling (the player doc exists, so it's an update);
+    // a mark from before stays, and can't be turned into "paid" on the way.
+    await seed({"games/pg1/players/parent0": {name: "P", status: "cancelled", joinedAt: "now", guest: false, paid: "claimed", cancelledAt: "x"}});
+    const p0 = parent(0);
+    await assertFails(p0.runTransaction(async (tx) => {
+      const g = (await tx.get(p0.doc("games/pg1"))).data();
+      tx.update(p0.doc("games/pg1/players/parent0"), {status: "confirmed", joinedAt: "again", paid: "paid"});
+      tx.update(p0.doc("games/pg1"), {confirmedCount: g.confirmedCount + 1, lastSeat: "parent0"});
+    }));
     await assertSucceeds(joinGameOnce(parent(0), {uid: "parent0"}));
     await env.withSecurityRulesDisabled(async (ctx) => {
       assert.strictEqual((await ctx.firestore().doc("games/pg1").get()).data().confirmedCount, 1);
     });
+  });
+
+  it("the organizer can take a player out (the seat goes back); other players can't", async () => {
+    await joinGame(parent(0), {uid: "parent0"});
+    const takeOut = (db) => db.runTransaction(async (tx) => {
+      const g = (await tx.get(db.doc("games/pg1"))).data();
+      tx.update(db.doc("games/pg1/players/parent0"), {status: "cancelled", cancelledAt: "now", removedBy: "organizer"});
+      tx.update(db.doc("games/pg1"), {confirmedCount: g.confirmedCount - 1, lastSeat: "parent0"});
+    });
+    await assertFails(takeOut(parent(1)));
+    await assertSucceeds(takeOut(parent(99)));
   });
 
   it("only the organizer edits the game and marks payments; a player only says 'I paid'", async () => {

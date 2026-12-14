@@ -41,6 +41,7 @@ part 'modules/store_admin.dart';
 part 'modules/store_shop.dart';
 part 'games/community_courts.dart';
 part 'games/game_create.dart';
+part 'games/game_page.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -505,6 +506,9 @@ String? pendingSchoolVenueId;
 /// Court id from a court's booking link (?court=…), opened after sign-in.
 String? pendingCourtId;
 
+/// Game code from a player game's link (?game=…), opened after sign-in.
+String? pendingGameCode;
+
 /// A court's own booking link: opens straight on its booking page.
 /// Always the website, so it works on any phone without the app.
 String courtBookingLink(String courtId) {
@@ -540,6 +544,12 @@ void openPendingJoin(NavigatorState nav) {
   if (court != null && court.isNotEmpty) {
     pendingCourtId = null;
     _openCourtFromLink(nav, court);
+    return;
+  }
+  final game = pendingGameCode;
+  if (game != null && game.isNotEmpty) {
+    pendingGameCode = null;
+    nav.push(MaterialPageRoute(builder: (_) => GameScreen(code: game)));
   }
 }
 
@@ -2806,6 +2816,7 @@ void main() async {
     pendingJoinBookingId = Uri.base.queryParameters['join'];
     pendingSchoolVenueId = Uri.base.queryParameters['school'];
     pendingCourtId = Uri.base.queryParameters['court'];
+    pendingGameCode = Uri.base.queryParameters['game'];
   }
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -3267,7 +3278,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     var user = FirebaseAuth.instance.currentUser;
     // A parent opening the school link sees the groups right away, as a guest;
     // signing up asks for an account.
-    if (user == null && ((pendingSchoolVenueId ?? '').isNotEmpty || (pendingCourtId ?? '').isNotEmpty)) {
+    if (user == null && ((pendingSchoolVenueId ?? '').isNotEmpty || (pendingCourtId ?? '').isNotEmpty || (pendingGameCode ?? '').isNotEmpty)) {
       try {
         user = (await FirebaseAuth.instance.signInAnonymously()).user;
         await loadCatalog();
@@ -11103,6 +11114,11 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
   }
 
   Future<void> _find() async {
+    final typed = _ctrl.text.trim().toUpperCase();
+    if (RegExp(r'^[A-Z2-9]{6}$').hasMatch(typed) && RegExp(r'[A-Z]').hasMatch(typed)) {
+      navigateTo(context, GameScreen(code: typed));
+      return;
+    }
     setState(() { _loading=true; _error=''; _booking=null; _success=''; });
     final s = await FirebaseFirestore.instance.collection('booking_slots').where('bookingCode', isEqualTo: _ctrl.text.trim()).get();
     // Four-digit codes come back around, so a code may also match old bookings.

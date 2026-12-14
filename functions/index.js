@@ -41,6 +41,7 @@ const school = require("./school");
 const {bookingSlot} = require("./slots");
 const crm = require("./crm");
 const store = require("./store");
+const games = require("./games");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -1028,4 +1029,90 @@ exports.onStoreOrderUpdated = onDocumentUpdated("store_orders/{orderId}", async 
     });
   }
   await syncStoreOnCard(after);
+});
+
+// ==================== PLAYER GAMES ====================
+// A seat opens (a player cancels, or the organizer takes them out): the first
+// on the waitlist gets it (functions/games.js) and hears about it; a guest
+// has no app, so the organizer is told to message them. The organizer hears
+// about cancellations. A cancelled game: every player with an account hears.
+
+async function gameCodeOf(gameId) {
+  const m = await admin.firestore().collection("games").doc(gameId).collection("private").doc("meta").get();
+  return m.exists ? m.data().code || "" : "";
+}
+const gameLinkOf = (code) => code ? `${APP_URL}/?game=${code}` : APP_URL;
+
+async function tellPlayer(gameId, game, uid, kind) {
+  const db = admin.firestore();
+  const [player, contact] = await Promise.all([
+    db.collection("games").doc(gameId).collection("players").doc(uid).get(),
+    db.collection("games").doc(gameId).collection("contacts").doc(uid).get(),
+  ]);
+  const p = player.exists ? player.data() : {};
+  const c = contact.exists ? contact.data() : {};
+  const when = game.startAt ? games.gameWhen(game.startAt.toDate()) : "";
+  if (p.guest === true) {
+    // No app: the organizer messages them.
+    if (kind === "promoted") {
+      await push([game.organizerId], {
+        title: `🔔 ${p.name || "אורח"} עלה מרשימת ההמתנה`,
+        body: `${game.venueName || ""} · ${when}. אין לו אפליקציה: שלח לו הודעה${c.phone ? " · " + c.phone : ""}`,
+        tag: `game-promoted-${gameId}-${uid}`,
+      });
+    }
+  } else {
+    await push([uid], kind === "promoted"
+      ? {title: "🎉 נכנסת למשחק!", body: `${game.venueName || ""} · ${when}`, tag: `game-in-${gameId}`}
+      : {title: "המשחק בוטל", body: `${game.venueName || ""} · ${when}`, tag: `game-cancel-${gameId}`});
+  }
+  const email = c.email || "";
+  if (email) {
+    const {subject, html} = games.gameEmail(kind, {name: (p.name || ""), game, link: gameLinkOf(await gameCodeOf(gameId))});
+    await sendMail(mailer(), {to: email, subject, html})
+      .catch((e) => logger.error("game mail failed", {kind, error: String(e)}));
+  }
+}
+
+exports.onGamePlayerWritten = onDocumentWritten(
+  {document: "games/{gameId}/players/{uid}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const before = event.data.before.exists ? event.data.before.data() : null;
+  const after = event.data.after.exists ? event.data.after.data() : null;
+  if (!before || !after || before.status === after.status) return;
+  if (after.status !== "cancelled") return;
+  const {gameId, uid} = event.params;
+  const db = admin.firestore();
+  const game = (await db.collection("games").doc(gameId).get()).data();
+  if (!game || game.status !== "open") return;
+  if (uid !== game.organizerId) {
+    await push([game.organizerId], {
+      title: `↩️ ${after.name || ""} ביטל`,
+      body: `${game.venueName || ""} · ${game.confirmedCount || 0}/${game.maxPlayers || 0} בפנים`,
+      tag: `game-left-${gameId}`,
+    });
+  }
+  if (before.status !== "confirmed") return;
+  const promoted = await games.promoteFromWaitlist(db, gameId, admin.firestore.FieldValue);
+  for (const p of promoted) await tellPlayer(gameId, game, p, "promoted");
+  logger.info("game waitlist", {gameId, promoted});
+});
+
+exports.onGameUpdated = onDocumentUpdated(
+  {document: "games/{gameId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!before || !after) return;
+  const {gameId} = event.params;
+  // Cancelled by the organizer: everyone in it hears.
+  if (before.status !== "cancelled" && after.status === "cancelled") {
+    const players = await admin.firestore().collection("games").doc(gameId).collection("players")
+      .where("status", "in", ["confirmed", "waitlisted"]).get();
+    for (const p of players.docs) if (p.id !== after.organizerId) await tellPlayer(gameId, after, p.id, "cancelled");
+    return;
+  }
+  // The organizer added seats: waiting players move up.
+  if (after.status === "open" && Number(after.maxPlayers) > Number(before.maxPlayers)) {
+    const promoted = await games.promoteFromWaitlist(admin.firestore(), gameId, admin.firestore.FieldValue);
+    for (const p of promoted) await tellPlayer(gameId, after, p, "promoted");
+  }
 });

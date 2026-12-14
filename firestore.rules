@@ -477,7 +477,9 @@ service cloud.firestore {
           (request.auth.uid == uid && resource.data.status == 'cancelled' && canJoin(gameId, uid)
             && request.resource.data.diff(resource.data).affectedKeys()
                  .hasOnly(['name', 'status', 'joinedAt', 'guest', 'cancelledAt', 'removedBy'])
-            && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest', 'paid', 'paidMethod', 'team'])
+            && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest', 'paid', 'paidMethod', 'team',
+                 'cancelledAt', 'removedBy', 'promotedAt'])
+            && request.resource.data.get('paid', 'no') == resource.data.get('paid', 'no')
             && request.resource.data.name is string
             && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 30
             && request.resource.data.get('guest', false) == !isMember()
