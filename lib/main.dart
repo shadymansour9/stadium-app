@@ -69,6 +69,11 @@ Map<String, dynamic>? venueForStadium(String stadiumId) {
 /// shown to players.
 bool courtIsReady(Map<String, dynamic> court) => court['pricePerHour'] is num || court['price'] is num;
 
+/// A court in its trial period (the owner's switch, 2026-12-14): a booking
+/// doesn't take the time from others, so a test booking nobody cancels
+/// blocks no one. Several groups may book the same time; the admin sees all.
+bool courtOpenBooking(Map<String, dynamic>? court) => court?['openBooking'] == true;
+
 /// Venues players can see: at least one court with a price.
 bool venueIsReady(Map<String, dynamic> venue) {
   final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
@@ -2737,7 +2742,7 @@ Future<void> showManualBookingDialog(BuildContext context, String stadiumName, S
                     .where('stadiumId', isEqualTo: stadiumId)
                     .where('date', isEqualTo: selectedDate)
                     .get();
-                if (taken.docs.any((d) => d.data()['time'] == selectedTime)) {
+                if (!courtOpenBooking(court) && taken.docs.any((d) => d.data()['time'] == selectedTime)) {
                   setS(() { saving = false; error = tr('השעה הזו כבר תפוסה ביום הזה. בחר שעה אחרת.', 'That time is already booked on this day. Pick another.'); });
                   return;
                 }
@@ -5509,7 +5514,34 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
                   ] else ...[
                     Builder(builder: (ctx) {
                       try {
-                        final match = bookedDocs.where((d) => d.data()['time'] == label);
+                        final match = bookedDocs.where((d) => d.data()['time'] == label).toList();
+                        // Open booking (trial period): several groups at one time.
+                        if (match.length > 1) {
+                          return TextButton(
+                            onPressed: () => showModalBottomSheet<void>(
+                              context: context,
+                              backgroundColor: cardColor,
+                              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                              builder: (sheetCtx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                                ListTile(title: Text(tr('${match.length} הזמנות ב-$label', '${match.length} bookings at $label'),
+                                  style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+                                for (final m in match)
+                                  ListTile(
+                                    leading: Icon(Icons.person_outline, color: colorWarning),
+                                    title: Text((m.data()['userName'] as String?) ?? '', style: TextStyle(color: textPrimary)),
+                                    subtitle: Text((m.data()['phone'] as String?) ?? '', style: TextStyle(color: textSecondary)),
+                                    trailing: Icon(Icons.info_outline, color: accentGreen, size: 18),
+                                    onTap: () {
+                                      Navigator.pop(sheetCtx);
+                                      showBookingDetails(context, m.data(), isAdmin: true, docId: m.id);
+                                    }),
+                                const SizedBox(height: spaceSm),
+                              ])),
+                            ),
+                            child: Text(tr('${match.length} הזמנות · פרטים', '${match.length} bookings · details'),
+                              style: TextStyle(color: colorWarning, fontWeight: FontWeight.w800, fontSize: 12)),
+                          );
+                        }
                         if (match.isNotEmpty) {
                           final bookingData = match.first.data();
                           final count = ((bookingData['players'] as List?) ?? []).length;
@@ -7826,6 +7858,18 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
     }
   }
 
+  Future<void> _setOpenBooking(Map<String, dynamic> court, bool on) async {
+    try {
+      await _courtsCol.doc(court['id'] as String).set({'openBooking': on}, SetOptions(merge: true));
+      await _reload();
+      _toast(on
+          ? tr('${court['name']}: הזמנות לא חוסמות שעות', '${court['name']}: bookings don\u2019t block times')
+          : tr('${court['name']}: הזמנה תופסת את השעה', '${court['name']}: a booking takes the time'));
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+  }
+
   void _openSchedule(Map<String, dynamic> court) {
     navigateTo(context, Scaffold(
       backgroundColor: bgColor,
@@ -7895,6 +7939,26 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
               ),
               if (_monthCount != null)
                 _statusChip(monthBookingsLabel(_monthCount![court['name']] ?? 0), colorInfo),
+            ]),
+          ),
+          const SizedBox(height: spaceXs),
+          Semantics(
+            identifier: 'court_open_booking_$id',
+            container: true,
+            child: Row(children: [
+              Icon(Icons.lock_open_rounded, size: 18, color: courtOpenBooking(court) ? accentAmber : textSecondary),
+              const SizedBox(width: 8),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('תקופת ניסיון: הזמנה לא חוסמת', 'Trial period: bookings don\u2019t block'),
+                  style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800, fontSize: 13)),
+                Text(tr('השעה נשארת פנויה לאחרים, וכמה קבוצות יכולות להזמין אותה', 'The time stays free for others; several groups can book it'),
+                  style: TextStyle(color: textSecondary, fontSize: 11)),
+              ])),
+              Switch(
+                value: courtOpenBooking(court),
+                activeColor: accentAmber,
+                onChanged: (v) => _setOpenBooking(court, v),
+              ),
             ]),
           ),
           const SizedBox(height: spaceSm),
@@ -8243,6 +8307,8 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
         'openTime': '08:00',
         'closeTime': '23:00',
         'slotMinutes': sportDefaults[_sport]!['defaultSlotMinutes'] as int,
+        // Trial period: until real use, a booking doesn't block others.
+        'openBooking': true,
         'active': true,
         'createdAt': DateTime.now().toIso8601String(),
       });
@@ -9792,7 +9858,7 @@ class _BookingScreenState extends State<BookingScreen> {
       types = defaultBookingTypes.map((t) => {...t, 'price': widget.stadium['price'] ?? t['price']}).toList();
     }
     setState(() {
-      _bookedSlots = bSnap.docs.map((d) => d.data()['time'] as String).toSet();
+      _bookedSlots = courtOpenBooking(widget.stadium) ? <String>{} : bSnap.docs.map((d) => d.data()['time'] as String).toSet();
       _trainingGroups = schoolGroupsAsTraining(gSnap.docs);
       _recurringBlocks = rSnap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
       _bookingTypes = types;
@@ -10275,7 +10341,7 @@ class _BookingScreenState extends State<BookingScreen> {
       ]);
       final slotExisting = results[0];
       final userExisting = results[1];
-      if (slotExisting.docs.isNotEmpty) {
+      if (slotExisting.docs.isNotEmpty && !courtOpenBooking(widget.stadium)) {
         setState(() { _booking = false; });
         if (context.mounted) _dlg(
           tr('שעה תפוסה ❌', 'Slot Taken ❌'),
@@ -10322,7 +10388,10 @@ class _BookingScreenState extends State<BookingScreen> {
     // exact same millisecond, only one transaction wins.
     final startTime = bookedSlot['start']!;
     final slotKey   = '${widget.stadium['id']}_${date.replaceAll('/', '-')}_$startTime';
-    final bookingRef = FirebaseFirestore.instance.collection('bookings').doc(slotKey);
+    // In a trial period (open booking) each booking gets its own id instead.
+    final bookingRef = courtOpenBooking(widget.stadium)
+        ? FirebaseFirestore.instance.collection('bookings').doc()
+        : FirebaseFirestore.instance.collection('bookings').doc(slotKey);
 
     final bookingData = <String, dynamic>{
       'userId': user?.uid ?? '',
@@ -10394,7 +10463,7 @@ class _BookingScreenState extends State<BookingScreen> {
 
     await _loadData();
     // The public slot list updates a moment later on the server; show ours now.
-    setState(() { _bookedSlots.add(label); _booking = false; _selSlot = null; });
+    setState(() { if (!courtOpenBooking(widget.stadium)) _bookedSlots.add(label); _booking = false; _selSlot = null; });
     if (!mounted) return;
     showDialog(context: context, builder: (dialogContext) => AlertDialog(
       scrollable: true,
@@ -10440,7 +10509,7 @@ class _BookingScreenState extends State<BookingScreen> {
             style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
         ],
         const SizedBox(height: 20),
-        BookingSharePanel(bookingId: slotKey, code: code, summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label'
+        BookingSharePanel(bookingId: bookingRef.id, code: code, summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label'
             '${courtHasLocation(widget.stadium) ? '\n📍 ${courtAddress(widget.stadium).isNotEmpty ? '${courtAddress(widget.stadium)} ' : ''}${wazeUri(widget.stadium)}' : ''}'),
       ]),
       actions: [ElevatedButton(onPressed: () => Navigator.pop(dialogContext), style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: Text(tr('הבנתי','GOT IT'), style: const TextStyle(fontWeight: FontWeight.w900)))],
