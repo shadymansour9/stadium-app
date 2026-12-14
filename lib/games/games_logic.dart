@@ -160,3 +160,21 @@ String newGameCode([Random? rng]) {
   final r = rng ?? Random.secure();
   return String.fromCharCodes([for (var i = 0; i < 6; i++) _codeChars.codeUnitAt(r.nextInt(_codeChars.length))]);
 }
+
+/// Two games at the same court overlap in time (a warning only: player
+/// games never block anything).
+bool gamesOverlap(DateTime aStart, int aMinutes, DateTime bStart, int bMinutes) {
+  final aEnd = aStart.add(Duration(minutes: aMinutes));
+  final bEnd = bStart.add(Duration(minutes: bMinutes));
+  return aStart.isBefore(bEnd) && bStart.isBefore(aEnd);
+}
+
+/// Latitude and longitude from a Google Maps link ("@32.7,35.3",
+/// "q=32.7,35.3", "ll=", "query=", "destination="), or null.
+({double lat, double lng})? latLngFromMapsLink(String link) {
+  final m = RegExp(r'(?:@|[?&](?:q|ll|query|destination|center)=)(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)').firstMatch(link);
+  if (m == null) return null;
+  final lat = double.tryParse(m.group(1)!), lng = double.tryParse(m.group(2)!);
+  if (lat == null || lng == null || lat.abs() > 90 || lng.abs() > 180) return null;
+  return (lat: lat, lng: lng);
+}

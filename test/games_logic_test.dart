@@ -92,6 +92,23 @@ void main() {
     });
   });
 
+  test('overlap warning: same court, times that cross', () {
+    final a = DateTime(2026, 12, 15, 14);
+    expect(gamesOverlap(a, 120, DateTime(2026, 12, 15, 15), 60), isTrue);
+    expect(gamesOverlap(a, 120, DateTime(2026, 12, 15, 16), 60), isFalse); // starts as ours ends
+    expect(gamesOverlap(a, 120, DateTime(2026, 12, 15, 12), 120), isFalse); // ends as ours starts
+    expect(gamesOverlap(a, 120, DateTime(2026, 12, 15, 13), 180), isTrue);
+  });
+
+  test('location from a Google Maps link', () {
+    final p = latLngFromMapsLink('https://www.google.com/maps/place/X/@32.7027,35.2972,17z');
+    expect(p?.lat, closeTo(32.7027, 1e-6));
+    expect(p?.lng, closeTo(35.2972, 1e-6));
+    expect(latLngFromMapsLink('https://maps.google.com/?q=32.71,35.30')?.lng, closeTo(35.30, 1e-6));
+    expect(latLngFromMapsLink('https://waze.com/ul?ll=32.70,35.29&navigate=yes')?.lat, closeTo(32.70, 1e-6));
+    expect(latLngFromMapsLink('https://maps.app.goo.gl/abc123'), isNull);
+  });
+
   test('join codes: 6 characters, no look-alikes', () {
     for (var i = 0; i < 200; i++) {
       final c = newGameCode(Random(i));
