@@ -95,7 +95,7 @@ async function run(name, fn) {
     const fs = {FieldValue, Timestamp};
     assert.strictEqual(await createNextWeekly(db, "w1", fs, new Date("2026-12-17T17:00:00Z")), null); // still playing
     const made = await createNextWeekly(db, "w1", fs, new Date("2026-12-17T19:00:00Z"));
-    assert.ok(made && made.code.length === 6);
+    assert.ok(made && /^[1-9][0-9]{5}$/.test(made.code));
     const next = (await db.doc(`games/${made.gameId}`).get()).data();
     assert.strictEqual(iso(next.startAt.toDate()), "2026-12-24T16:00:00.000Z");
     assert.strictEqual(iso(next.opensAt.toDate()), "2026-12-20T18:00:00.000Z");

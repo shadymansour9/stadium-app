@@ -153,13 +153,16 @@ List<Map<String, dynamic>> didYouMean(List<Map<String, dynamic>> venues, {
   }).toList();
 }
 
-const String _codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-/// A join code for the link: 6 characters without look-alikes (0/O, 1/I).
+/// A join code for the link: 6 digits (easy to type on a phone; a code
+/// already in use is refused and another is drawn). Never starts with 0.
 String newGameCode([Random? rng]) {
   final r = rng ?? Random.secure();
-  return String.fromCharCodes([for (var i = 0; i < 6; i++) _codeChars.codeUnitAt(r.nextInt(_codeChars.length))]);
+  return '${1 + r.nextInt(9)}${[for (var i = 0; i < 5; i++) r.nextInt(10)].join()}';
 }
+
+/// What a typed code is: a booking (4 digits) or a player game (6 digits;
+/// older game codes had letters).
+bool isGameCode(String code) => RegExp(r'^[0-9]{6}$').hasMatch(code) || RegExp(r'^(?=.*[A-Z])[A-Z0-9]{6}$').hasMatch(code);
 
 /// Two games at the same court overlap in time (a warning only: player
 /// games never block anything).

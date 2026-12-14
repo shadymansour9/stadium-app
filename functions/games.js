@@ -111,10 +111,10 @@ function weeklyOpensAt(start, weekly) {
   return israelTime(p.y, p.m, p.d - 7, weekly.openHour || 0, weekly.openMinute || 0);
 }
 
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** A 6-digit join code (same as newGameCode in the app), not starting with 0. */
 function newCode() {
-  let c = "";
-  for (let i = 0; i < 6; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  let c = String(1 + Math.floor(Math.random() * 9));
+  for (let i = 0; i < 5; i++) c += Math.floor(Math.random() * 10);
   return c;
 }
 
