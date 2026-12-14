@@ -6,6 +6,8 @@
 #     20 parallel sign-ups into 5 seats)
 #   - Store order placing on the emulator (20 parallel orders for 5 shirts:
 #     exactly 5 placed, stock never below zero)
+#   - Player games: the waitlist moves up when a seat opens (never past the
+#     cap, even with two promotions at once)
 name: Tests
 
 on:
@@ -45,4 +47,4 @@ jobs:
       - name: Run tests on the Firestore emulator
         run: >
           firebase emulators:exec --only firestore --project demo-stadium
-          "npm --prefix rules-test test && node functions/store.test.js"
+          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js"

@@ -25,6 +25,7 @@ import 'export_stub.dart' if (dart.library.html) 'export_web.dart';
 import 'school/school_logic.dart';
 import 'modules/license.dart';
 import 'modules/crm_logic.dart';
+import 'games/games_logic.dart';
 
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
@@ -38,6 +39,9 @@ part 'modules/venue_modules.dart';
 part 'modules/crm_screens.dart';
 part 'modules/store_admin.dart';
 part 'modules/store_shop.dart';
+part 'games/community_courts.dart';
+part 'games/game_create.dart';
+part 'games/game_page.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -502,6 +506,9 @@ String? pendingSchoolVenueId;
 /// Court id from a court's booking link (?court=…), opened after sign-in.
 String? pendingCourtId;
 
+/// Game code from a player game's link (?game=…), opened after sign-in.
+String? pendingGameCode;
+
 /// A court's own booking link: opens straight on its booking page.
 /// Always the website, so it works on any phone without the app.
 String courtBookingLink(String courtId) {
@@ -537,6 +544,12 @@ void openPendingJoin(NavigatorState nav) {
   if (court != null && court.isNotEmpty) {
     pendingCourtId = null;
     _openCourtFromLink(nav, court);
+    return;
+  }
+  final game = pendingGameCode;
+  if (game != null && game.isNotEmpty) {
+    pendingGameCode = null;
+    nav.push(MaterialPageRoute(builder: (_) => GameScreen(code: game)));
   }
 }
 
@@ -2803,6 +2816,7 @@ void main() async {
     pendingJoinBookingId = Uri.base.queryParameters['join'];
     pendingSchoolVenueId = Uri.base.queryParameters['school'];
     pendingCourtId = Uri.base.queryParameters['court'];
+    pendingGameCode = Uri.base.queryParameters['game'];
   }
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -3264,7 +3278,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     var user = FirebaseAuth.instance.currentUser;
     // A parent opening the school link sees the groups right away, as a guest;
     // signing up asks for an account.
-    if (user == null && ((pendingSchoolVenueId ?? '').isNotEmpty || (pendingCourtId ?? '').isNotEmpty)) {
+    if (user == null && ((pendingSchoolVenueId ?? '').isNotEmpty || (pendingCourtId ?? '').isNotEmpty || (pendingGameCode ?? '').isNotEmpty)) {
       try {
         user = (await FirebaseAuth.instance.signInAnonymously()).user;
         await loadCatalog();
@@ -4302,7 +4316,11 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
         child: Row(children: [
           Icon(Icons.shield_outlined, color: accentAmber, size: 20),
           const SizedBox(width: 8),
-          Text(_tab == 'plans' ? tr('חבילות ומודולים', 'Plans & modules') : tr('מגרשים ומנהלים', 'Courts & admins'),
+          Text(switch (_tab) {
+            'plans' => tr('חבילות ומודולים', 'Plans & modules'),
+            'community' => tr('מגרשים של שחקנים', "Players' courts"),
+            _ => tr('מגרשים ומנהלים', 'Courts & admins'),
+          },
             style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
         ]),
       ),
@@ -4312,13 +4330,17 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
-          child: Row(children: [
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
             _tabChip('courts', Icons.stadium_outlined, tr('מגרשים ומנהלים', 'Courts & admins')),
-            const SizedBox(width: 8),
             _tabChip('plans', Icons.workspace_premium_outlined, tr('חבילות ומודולים', 'Plans & modules')),
+            _tabChip('community', Icons.groups_2_outlined, tr('מגרשים של שחקנים', "Players' courts")),
           ]),
         ),
-        Expanded(child: _tab == 'plans' ? const OwnerLicensesView() : CourtsAdminTab()),
+        Expanded(child: switch (_tab) {
+          'plans' => const OwnerLicensesView(),
+          'community' => const OwnerCommunityCourtsView(),
+          _ => CourtsAdminTab(),
+        }),
       ]),
     )),
   );
@@ -8574,6 +8596,8 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
 
                         const NextGameCard(),
 
+                        organizeGameCard(context),
+
                         if (!isGuestUser) const PushPromptBanner(),
 
                         if (isGuestUser) ...[
@@ -11090,6 +11114,11 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
   }
 
   Future<void> _find() async {
+    final typed = _ctrl.text.trim().toUpperCase();
+    if (RegExp(r'^[A-Z2-9]{6}$').hasMatch(typed) && RegExp(r'[A-Z]').hasMatch(typed)) {
+      navigateTo(context, GameScreen(code: typed));
+      return;
+    }
     setState(() { _loading=true; _error=''; _booking=null; _success=''; });
     final s = await FirebaseFirestore.instance.collection('booking_slots').where('bookingCode', isEqualTo: _ctrl.text.trim()).get();
     // Four-digit codes come back around, so a code may also match old bookings.
@@ -11406,6 +11435,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 _menuItem(Icons.calendar_month_outlined, tr('ההזמנות שלי', 'My Bookings'), accentGreen,
                     () => openPlayerTab(context, 1)),
+                const SizedBox(height: 10),
+                _menuItem(Icons.groups_outlined, tr('המשחקים שלי', 'My games'), accentGreen,
+                    () => navigateTo(context, const MyGamesScreen())),
                 if (anyStoreOpen()) ...[
                   const SizedBox(height: 10),
                   _menuItem(Icons.shopping_bag_outlined, tr('ההזמנות שלי מהחנות', 'My store orders'), accentAmber,

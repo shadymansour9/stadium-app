@@ -41,6 +41,7 @@ const school = require("./school");
 const {bookingSlot} = require("./slots");
 const crm = require("./crm");
 const store = require("./store");
+const games = require("./games");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -1028,4 +1029,177 @@ exports.onStoreOrderUpdated = onDocumentUpdated("store_orders/{orderId}", async 
     });
   }
   await syncStoreOnCard(after);
+});
+
+// ==================== PLAYER GAMES ====================
+// A seat opens (a player cancels, or the organizer takes them out): the first
+// on the waitlist gets it (functions/games.js) and hears about it; a guest
+// has no app, so the organizer is told to message them. The organizer hears
+// about cancellations. A cancelled game: every player with an account hears.
+
+async function gameCodeOf(gameId) {
+  const m = await admin.firestore().collection("games").doc(gameId).collection("private").doc("meta").get();
+  return m.exists ? m.data().code || "" : "";
+}
+const gameLinkOf = (code) => code ? `${APP_URL}/?game=${code}` : APP_URL;
+
+async function tellPlayer(gameId, game, uid, kind) {
+  const db = admin.firestore();
+  const [player, contact] = await Promise.all([
+    db.collection("games").doc(gameId).collection("players").doc(uid).get(),
+    db.collection("games").doc(gameId).collection("contacts").doc(uid).get(),
+  ]);
+  const p = player.exists ? player.data() : {};
+  const c = contact.exists ? contact.data() : {};
+  const when = game.startAt ? games.gameWhen(game.startAt.toDate()) : "";
+  if (p.guest === true) {
+    // No app: the organizer messages them.
+    if (kind === "promoted") {
+      await push([game.organizerId], {
+        title: `🔔 ${p.name || "אורח"} עלה מרשימת ההמתנה`,
+        body: `${game.venueName || ""} · ${when}. אין לו אפליקציה: שלח לו הודעה${c.phone ? " · " + c.phone : ""}`,
+        tag: `game-promoted-${gameId}-${uid}`,
+      });
+    }
+  } else {
+    await push([uid], kind === "promoted"
+      ? {title: "🎉 נכנסת למשחק!", body: `${game.venueName || ""} · ${when}`, tag: `game-in-${gameId}`}
+      : {title: "המשחק בוטל", body: `${game.venueName || ""} · ${when}`, tag: `game-cancel-${gameId}`});
+  }
+  const email = c.email || "";
+  if (email) {
+    const {subject, html} = games.gameEmail(kind, {name: (p.name || ""), game, link: gameLinkOf(await gameCodeOf(gameId))});
+    await sendMail(mailer(), {to: email, subject, html})
+      .catch((e) => logger.error("game mail failed", {kind, error: String(e)}));
+  }
+}
+
+/** users/{uid}/my_games/{gameId}: the player's own list of games. */
+async function syncMyGame(gameId, uid, player) {
+  const db = admin.firestore();
+  const ref = db.collection("users").doc(uid).collection("my_games").doc(gameId);
+  if (!player) return ref.delete().catch(() => {});
+  const game = (await db.collection("games").doc(gameId).get()).data();
+  if (!game) return;
+  await ref.set({
+    gameId, code: await gameCodeOf(gameId), venueName: game.venueName || "", venueCity: game.venueCity || "",
+    startAt: game.startAt || null, organizerId: game.organizerId || "", myStatus: player.status || "",
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+}
+
+exports.onGamePlayerWritten = onDocumentWritten(
+  {document: "games/{gameId}/players/{uid}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const before = event.data.before.exists ? event.data.before.data() : null;
+  const after = event.data.after.exists ? event.data.after.data() : null;
+  await syncMyGame(event.params.gameId, event.params.uid, after).catch((e) => logger.error("my_games sync failed", {error: String(e)}));
+  if (!before || !after || before.status === after.status) return;
+  if (after.status !== "cancelled") return;
+  const {gameId, uid} = event.params;
+  const db = admin.firestore();
+  const game = (await db.collection("games").doc(gameId).get()).data();
+  if (!game || game.status !== "open") return;
+  if (uid !== game.organizerId) {
+    await push([game.organizerId], {
+      title: `↩️ ${after.name || ""} ביטל`,
+      body: `${game.venueName || ""} · ${game.confirmedCount || 0}/${game.maxPlayers || 0} בפנים`,
+      tag: `game-left-${gameId}`,
+    });
+  }
+  if (before.status !== "confirmed") return;
+  const promoted = await games.promoteFromWaitlist(db, gameId, admin.firestore.FieldValue);
+  for (const p of promoted) await tellPlayer(gameId, game, p, "promoted");
+  logger.info("game waitlist", {gameId, promoted});
+});
+
+exports.onGameUpdated = onDocumentUpdated(
+  {document: "games/{gameId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!before || !after) return;
+  const {gameId} = event.params;
+  // Cancelled by the organizer: everyone in it hears.
+  if (before.status !== "cancelled" && after.status === "cancelled") {
+    const players = await admin.firestore().collection("games").doc(gameId).collection("players")
+      .where("status", "in", ["confirmed", "waitlisted"]).get();
+    for (const p of players.docs) if (p.id !== after.organizerId) await tellPlayer(gameId, after, p.id, "cancelled");
+    return;
+  }
+  // The organizer added seats: waiting players move up.
+  if (after.status === "open" && Number(after.maxPlayers) > Number(before.maxPlayers)) {
+    const promoted = await games.promoteFromWaitlist(admin.firestore(), gameId, admin.firestore.FieldValue);
+    for (const p of promoted) await tellPlayer(gameId, after, p, "promoted");
+  }
+});
+
+// Every hour: a weekly game that ended makes next week's game (new link; the
+// organizer is in and is told to send it), and players get a reminder
+// (email + push) between a day and two hours before a game.
+exports.gamesHourly = onSchedule(
+  {schedule: "5 * * * *", timeZone: "Asia/Jerusalem", secrets: [GMAIL_APP_PASSWORD]}, async () => {
+  const db = admin.firestore();
+  const fs = {FieldValue: admin.firestore.FieldValue, Timestamp: admin.firestore.Timestamp};
+  const now = new Date();
+  const transport = mailer();
+
+  const weekly = await db.collection("games").where("weeklyPending", "==", true).get();
+  for (const d of weekly.docs) {
+    const made = await games.createNextWeekly(db, d.id, fs).catch((e) => {
+      logger.error("next weekly failed", {game: d.id, error: String(e)});
+      return null;
+    });
+    if (!made) continue;
+    const link = gameLinkOf(made.code);
+    const opensAt = made.game.opensAt.toDate();
+    await push([made.game.organizerId], {
+      title: "⚽ המשחק של השבוע הבא מוכן",
+      body: `${made.game.venueName || ""} · ${games.gameWhen(made.game.startAt.toDate())}. שלח את הקישור החדש לקבוצה`,
+      tag: `game-next-${made.gameId}`,
+    });
+    const contact = (await db.collection("games").doc(made.gameId).collection("contacts").doc(made.game.organizerId).get()).data()
+      || (await db.collection("games").doc(d.id).collection("contacts").doc(made.game.organizerId).get()).data() || {};
+    if (contact.email) {
+      const {subject, html} = games.nextWeekEmail({name: made.game.organizerName || "", game: made.game, link, opensAt});
+      await sendMail(transport, {to: contact.email, subject, html}).catch((e) => logger.error("next week mail failed", {error: String(e)}));
+    }
+    logger.info("weekly game made", {from: d.id, next: made.gameId});
+  }
+
+  // Finished games count for their court (games played, unique players).
+  const ended = await db.collection("games").where("counted", "==", false)
+    .where("startAt", "<=", admin.firestore.Timestamp.fromDate(now)).get();
+  for (const d of ended.docs) {
+    await games.countFinishedGame(db, d.id, admin.firestore.FieldValue, now)
+      .catch((e) => logger.error("game count failed", {game: d.id, error: String(e)}));
+  }
+
+  const soon = await db.collection("games").where("status", "==", "open")
+    .where("startAt", ">", admin.firestore.Timestamp.fromDate(new Date(now.getTime() + 2 * 3600e3)))
+    .where("startAt", "<=", admin.firestore.Timestamp.fromDate(new Date(now.getTime() + 24 * 3600e3))).get();
+  for (const d of soon.docs) {
+    const game = d.data();
+    if (game.reminderSent === true) continue;
+    await d.ref.update({reminderSent: true});
+    const players = await d.ref.collection("players").where("status", "==", "confirmed").get();
+    const link = gameLinkOf(await gameCodeOf(d.id));
+    const members = players.docs.filter((p) => p.data().guest !== true).map((p) => p.id);
+    await push(members, {title: "⚽ תזכורת: יש לך משחק", body: `${game.venueName || ""} · ${games.gameWhen(game.startAt.toDate())}`, tag: `game-remind-${d.id}`});
+    for (const p of players.docs) {
+      const c = (await d.ref.collection("contacts").doc(p.id).get()).data() || {};
+      if (!c.email) continue;
+      const {subject, html} = games.reminderEmail({name: p.data().name || "", game, link});
+      await sendMail(transport, {to: c.email, subject, html}).catch((e) => logger.error("game reminder failed", {error: String(e)}));
+    }
+    logger.info("game reminders", {game: d.id, players: players.size});
+  }
+});
+
+// The owner merged a duplicate court into another: games, counts and
+// players move over (functions/games.js).
+exports.onCommunityVenueMerged = onDocumentUpdated("community_venues/{venueId}", async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!after || !after.mergedInto || (before && before.mergedInto === after.mergedInto)) return;
+  const r = await games.mergeCommunityVenues(admin.firestore(), event.params.venueId, after.mergedInto, admin.firestore.FieldValue);
+  logger.info("courts merged", {from: event.params.venueId, to: after.mergedInto, ...r});
 });

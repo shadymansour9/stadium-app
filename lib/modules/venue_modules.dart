@@ -151,6 +151,20 @@ class VenueMoreView extends StatelessWidget {
                     ? SchoolAdminView(court: court, venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); })
                     : SchoolOffView(venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); }),
               )))),
+          // A players' court the owner linked to this venue: its history.
+          if (venue != null)
+            StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance.collection('community_venues')
+                  .where('linkedVenueId', isEqualTo: venue!['id']).limit(1).snapshots(),
+              builder: (ctx, snap) {
+                final d = (snap.data?.docs.isNotEmpty ?? false) ? snap.data!.docs.first : null;
+                if (d == null) return const SizedBox.shrink();
+                return _tile(context, 'more_player_games', '', Icons.groups_2_outlined, tr('משחקים של שחקנים', "Players' games"),
+                  tr('${d.data()['gamesCount'] ?? 0} משחקים ו-${d.data()['uniquePlayersCount'] ?? 0} שחקנים שונים במגרש שלך',
+                      "${d.data()['gamesCount'] ?? 0} games and ${d.data()['uniquePlayersCount'] ?? 0} different players at your court"),
+                  () => navigateTo(context, CommunityVenueScreen(venueId: d.id)));
+              },
+            ),
           _tile(context, 'more_reports', '', Icons.bar_chart_rounded, tr('דוחות', 'Reports'),
             tr('הכנסות והזמנות שעברו', 'Income and past bookings'),
             () => navigateTo(context, Scaffold(

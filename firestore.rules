@@ -325,6 +325,228 @@ service cloud.firestore {
       }
     }
 
+    // ================= PLAYER GAMES (courts without an owner) =================
+    // community_venues: courts the owner or players add (not registered
+    // venues; nothing here blocks any booking). games: a one-off or weekly
+    // game a player organizes there. Seats: confirmedCount (<= maxPlayers) and
+    // waitCount (<= waitMax) move in the same write as the player's own doc,
+    // and lastSeat names that player. Guests (anonymous accounts) can only
+    // join, and only with the game's code from the shared link.
+
+    function gamePath(gameId) {
+      return /databases/$(database)/documents/games/$(gameId);
+    }
+    function gamePlayerPath(gameId, uid) {
+      return /databases/$(database)/documents/games/$(gameId)/players/$(uid);
+    }
+    function gameContactPath(gameId, uid) {
+      return /databases/$(database)/documents/games/$(gameId)/contacts/$(uid);
+    }
+    function gameMetaPath(gameId) {
+      return /databases/$(database)/documents/games/$(gameId)/private/meta;
+    }
+    function organizes(gameId) {
+      return isSignedIn() && get(gamePath(gameId)).data.organizerId == request.auth.uid;
+    }
+    // Registration is open: the game is on, not started, past its opening
+    // time, and the joiner has the code (or the game is public and they have
+    // an account). The code rides on the joiner's private contacts doc.
+    function canJoin(gameId, uid) {
+      let g = get(gamePath(gameId)).data;
+      return isSignedIn()
+        && g.status == 'open'
+        && request.time < g.startAt
+        && (g.get('opensAt', null) == null || request.time >= g.opensAt)
+        && (getAfter(gameContactPath(gameId, uid)).data.get('code', '') == get(gameMetaPath(gameId)).data.get('code', '-')
+            || (isMember() && g.get('public', false) == true));
+    }
+    // Seats taken (in the game + waiting), before and after this write. A
+    // player's own change must move this by one in the same write, so a seat
+    // can't be kept (or taken) without the counters following.
+    function seatsBefore(gameId) {
+      let g = get(gamePath(gameId)).data;
+      return g.get('confirmedCount', 0) + g.get('waitCount', 0);
+    }
+    function seatsAfter(gameId) {
+      let g = getAfter(gamePath(gameId)).data;
+      return g.get('confirmedCount', 0) + g.get('waitCount', 0);
+    }
+    // A game's seat counters moved by exactly one player's change.
+    function seatMove(gameId) {
+      let g = resource.data;
+      let n = request.resource.data;
+      let uid = n.get('lastSeat', '');
+      let pp = gamePlayerPath(gameId, uid);
+      let was = exists(pp) ? get(pp).data.get('status', 'none') : 'none';
+      let now = existsAfter(pp) ? getAfter(pp).data.get('status', 'none') : 'none';
+      let dc = n.get('confirmedCount', 0) - g.get('confirmedCount', 0);
+      let dw = n.get('waitCount', 0) - g.get('waitCount', 0);
+      return uid is string && uid != ''
+        && n.diff(g).affectedKeys().hasOnly(['confirmedCount', 'waitCount', 'lastSeat'])
+        && n.get('confirmedCount', 0) >= 0 && n.get('waitCount', 0) >= 0
+        && n.get('confirmedCount', 0) <= g.maxPlayers
+        && n.get('waitCount', 0) <= g.get('waitMax', 0)
+        && (
+          ((was == 'none' || was == 'cancelled') && now == 'confirmed' && dc == 1 && dw == 0)
+          || ((was == 'none' || was == 'cancelled') && now == 'waitlisted' && dc == 0 && dw == 1
+              && g.get('confirmedCount', 0) == g.maxPlayers)
+          || (was == 'confirmed' && now == 'cancelled' && dc == -1 && dw == 0)
+          || (was == 'waitlisted' && now == 'cancelled' && dc == 0 && dw == -1)
+        );
+    }
+
+    match /community_venues/{cvId} {
+      allow read: if isSignedIn();
+      allow create: if isMember()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
+        && request.resource.data.get('claimed', false) == false
+        && !request.resource.data.keys().hasAny(['linkedVenueId', 'mergedInto', 'gamesCount', 'gamesThisMonth', 'uniquePlayersCount']);
+      allow update: if isOwner() || (
+        isMember() && resource.data.createdBy == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'city', 'address', 'lat', 'lng', 'mapsLink'])
+      );
+      allow delete: if isOwner();
+      // Unique players (for the counts): the server's.
+      match /players/{uid} {
+        allow read: if isOwner();
+        allow write: if false;
+      }
+    }
+
+    // A player's own list of the games they joined (the server keeps it).
+    match /users/{uid}/my_games/{gameId} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Join code -> game (get by exact code only; never listed).
+    match /game_codes/{code} {
+      allow get: if isSignedIn();
+      allow list: if false;
+      allow create: if isMember()
+        && getAfter(gamePath(request.resource.data.gameId)).data.organizerId == request.auth.uid
+        && getAfter(gameMetaPath(request.resource.data.gameId)).data.code == code;
+      allow delete: if isOwner();
+    }
+
+    match /games/{gameId} {
+      allow read: if isSignedIn();
+      allow create: if isMember()
+        && request.resource.data.organizerId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.waitCount == 0
+        && (request.resource.data.confirmedCount == 0
+            || (request.resource.data.confirmedCount == 1
+                && request.resource.data.lastSeat == request.auth.uid
+                && getAfter(gamePlayerPath(gameId, request.auth.uid)).data.status == 'confirmed'))
+        && request.resource.data.maxPlayers is int
+        && request.resource.data.maxPlayers >= 2 && request.resource.data.maxPlayers <= 40
+        && request.resource.data.waitMax is int
+        && request.resource.data.waitMax >= 0 && request.resource.data.waitMax <= 20
+        && request.resource.data.startAt is timestamp && request.resource.data.startAt > request.time
+        && getAfter(gameMetaPath(gameId)).data.code is string
+        && getAfter(gameMetaPath(gameId)).data.code.size() >= 6;
+      allow update: if (
+          // the organizer edits the game (never the seat counters)
+          isSignedIn() && resource.data.organizerId == request.auth.uid
+          && request.resource.data.organizerId == resource.data.organizerId
+          && !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['confirmedCount', 'waitCount', 'lastSeat', 'counted', 'nextGameId', 'previousGameId', 'seriesId', 'reminderSent'])
+          && request.resource.data.maxPlayers >= resource.data.confirmedCount
+          && request.resource.data.maxPlayers <= 40
+          && request.resource.data.status in ['open', 'cancelled', 'done']
+        ) || (isSignedIn() && seatMove(gameId));
+      allow delete: if isOwner();
+
+      // Public: first name, status, paid, team.
+      match /players/{uid} {
+        allow read: if isSignedIn();
+        // The organizer is in from the start, with the game (before opening).
+        allow create: if request.auth.uid == uid && !exists(gamePath(gameId))
+          && getAfter(gamePath(gameId)).data.organizerId == uid
+          && getAfter(gamePath(gameId)).data.confirmedCount == 1
+          && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest'])
+          && request.resource.data.status == 'confirmed'
+          && request.resource.data.guest == false;
+        allow create: if request.auth.uid == uid && canJoin(gameId, uid)
+          && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 30
+          && request.resource.data.status in ['confirmed', 'waitlisted']
+          && request.resource.data.guest == !isMember()
+          && getAfter(gamePath(gameId)).data.lastSeat == uid
+          && seatsAfter(gameId) == seatsBefore(gameId) + 1
+          && existsAfter(gameContactPath(gameId, uid));
+        allow update: if isSignedIn() && (
+          // the player comes back after cancelling
+          (request.auth.uid == uid && resource.data.status == 'cancelled' && canJoin(gameId, uid)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['name', 'status', 'joinedAt', 'guest', 'cancelledAt', 'removedBy'])
+            && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest', 'paid', 'paidMethod', 'team',
+                 'cancelledAt', 'removedBy', 'promotedAt'])
+            && request.resource.data.get('paid', 'no') == resource.data.get('paid', 'no')
+            && request.resource.data.name is string
+            && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 30
+            && request.resource.data.get('guest', false) == !isMember()
+            && request.resource.data.status in ['confirmed', 'waitlisted']
+            && getAfter(gamePath(gameId)).data.lastSeat == uid
+            && seatsAfter(gameId) == seatsBefore(gameId) + 1)
+          // the player, or the organizer, takes them out (the seat goes back)
+          || ((request.auth.uid == uid || organizes(gameId))
+            && resource.data.status in ['confirmed', 'waitlisted']
+            && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'removedBy'])
+            && getAfter(gamePath(gameId)).data.lastSeat == uid
+            && seatsAfter(gameId) == seatsBefore(gameId) - 1)
+          // the player: "I paid" (not undoing the organizer's mark)
+          || (request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid', 'paidMethod'])
+            && resource.data.get('paid', 'no') != 'paid'
+            && request.resource.data.get('paid', 'no') in ['no', 'claimed'])
+          // the organizer: payments and teams
+          || (organizes(gameId)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid', 'paidMethod', 'team'])
+            && request.resource.data.get('paid', 'no') in ['no', 'claimed', 'paid'])
+        );
+        allow delete: if false;
+      }
+
+      // Full name, phone, email (reminders) and the join code: the player
+      // and the organizer only.
+      match /contacts/{uid} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || organizes(gameId));
+        allow create: if isSignedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['fullName', 'phone', 'email', 'code'])
+          && (isMember() || (request.resource.data.get('phone', '') is string && request.resource.data.get('phone', '').size() >= 9));
+        allow update: if isSignedIn() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fullName', 'phone', 'email']);
+        allow delete: if false;
+      }
+
+      // The join code and the organizer's private notes (levels 1-5).
+      match /private/{docId} {
+        allow read, update: if organizes(gameId);
+        allow create: if isMember() && getAfter(gamePath(gameId)).data.organizerId == request.auth.uid;
+        allow delete: if false;
+      }
+
+      // MVP: one vote per player who played, for someone who played, within
+      // two days after the game.
+      match /votes/{voterId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.auth.uid == voterId
+          && request.resource.data.keys().hasOnly(['target', 'at'])
+          && request.resource.data.target != voterId
+          && get(gamePlayerPath(gameId, voterId)).data.status == 'confirmed'
+          && get(gamePlayerPath(gameId, request.resource.data.target)).data.status == 'confirmed'
+          && request.time > get(gamePath(gameId)).data.startAt + duration.value(get(gamePath(gameId)).data.get('durationMin', 60), 'm')
+          && request.time < get(gamePath(gameId)).data.startAt + duration.value(3, 'd');
+        allow update, delete: if false;
+      }
+    }
+
     // Plan name, monthly price and the owner's notes: the owner only.
     match /venue_licenses/{venueId} {
       allow read, write: if isOwner();
