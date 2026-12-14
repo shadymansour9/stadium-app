@@ -415,6 +415,12 @@ service cloud.firestore {
       }
     }
 
+    // A player's own list of the games they joined (the server keeps it).
+    match /users/{uid}/my_games/{gameId} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
     // Join code -> game (get by exact code only; never listed).
     match /game_codes/{code} {
       allow get: if isSignedIn();

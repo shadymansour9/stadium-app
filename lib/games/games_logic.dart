@@ -178,3 +178,20 @@ bool gamesOverlap(DateTime aStart, int aMinutes, DateTime bStart, int bMinutes) 
   if (lat == null || lng == null || lat.abs() > 90 || lng.abs() > 180) return null;
   return (lat: lat, lng: lng);
 }
+
+/// The organizer's money view: of the confirmed players, how many paid
+/// (organizer-confirmed), how many say they paid (waiting for the
+/// organizer), and the shekels in / expected at [each] per player.
+({int paid, int claimed, int unpaid, int collected, int expected}) paymentSummary(
+    Iterable<Map<String, dynamic>> players, int each) {
+  var paid = 0, claimed = 0, unpaid = 0;
+  for (final p in players) {
+    if (p['status'] != kGpConfirmed) continue;
+    switch (p['paid'] as String? ?? kPaidNo) {
+      case kPaidYes: paid++;
+      case kPaidClaimed: claimed++;
+      default: unpaid++;
+    }
+  }
+  return (paid: paid, claimed: claimed, unpaid: unpaid, collected: paid * each, expected: (paid + claimed + unpaid) * each);
+}

@@ -746,6 +746,13 @@ describe("player games (courts without an owner)", () => {
     await assertFails(parent(0).doc("games/pg1/players/parent0").update({paid: "no"}));
   });
 
+  it("my games: only my own list, and only the server writes it", async () => {
+    await seed({"users/parent0/my_games/pg1": {gameId: "pg1", code: "ABC234"}});
+    await assertSucceeds(parent(0).collection("users/parent0/my_games").get());
+    await assertFails(parent(1).collection("users/parent0/my_games").get());
+    await assertFails(parent(0).doc("users/parent0/my_games/pg9").set({gameId: "pg9"}));
+  });
+
   it("phones and the join code stay private", async () => {
     await joinGame(parent(0), {uid: "parent0"});
     await assertSucceeds(parent(1).doc("games/pg1/players/parent0").get());

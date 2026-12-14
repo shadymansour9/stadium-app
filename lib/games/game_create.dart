@@ -19,7 +19,18 @@ String gameWhenLabel(DateTime d) => '${dayShort(d.weekday)} ${d.day}/${d.month} 
 /// "Organize a game" card on Home.
 Widget organizeGameCard(BuildContext context) => Padding(
   padding: const EdgeInsets.only(top: spaceMd),
-  child: Semantics(identifier: 'organize_game_open', button: true, container: true, child: Material(
+  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    _organizeCard(context),
+    if (!isGuestUser)
+      Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
+        onPressed: () => navigateTo(context, const MyGamesScreen()),
+        icon: Icon(Icons.list_alt_rounded, size: 18, color: accentGreen),
+        label: Text(tr('המשחקים שלי', 'My games'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+      )),
+  ]),
+);
+
+Widget _organizeCard(BuildContext context) => Semantics(identifier: 'organize_game_open', button: true, container: true, child: Material(
     color: accentGreen.withValues(alpha: 0.08),
     borderRadius: BorderRadius.circular(radiusLg),
     child: InkWell(
@@ -44,8 +55,7 @@ Widget organizeGameCard(BuildContext context) => Padding(
         ]),
       ),
     ),
-  )),
-);
+  ));
 
 class OrganizeGameScreen extends StatefulWidget {
   const OrganizeGameScreen({super.key});

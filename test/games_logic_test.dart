@@ -109,6 +109,18 @@ void main() {
     expect(latLngFromMapsLink('https://maps.app.goo.gl/abc123'), isNull);
   });
 
+  test('payments: paid, says paid, not yet (confirmed players only)', () {
+    final s = paymentSummary([
+      {'status': kGpConfirmed, 'paid': kPaidYes},
+      {'status': kGpConfirmed, 'paid': kPaidYes},
+      {'status': kGpConfirmed, 'paid': kPaidClaimed},
+      {'status': kGpConfirmed},
+      {'status': kGpWaitlisted, 'paid': kPaidYes},
+      {'status': kGpCancelled},
+    ], 20);
+    expect((s.paid, s.claimed, s.unpaid, s.collected, s.expected), (2, 1, 1, 40, 80));
+  });
+
   test('join codes: 6 characters, no look-alikes', () {
     for (var i = 0; i < 200; i++) {
       final c = newGameCode(Random(i));

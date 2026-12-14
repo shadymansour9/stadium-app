@@ -11435,6 +11435,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 _menuItem(Icons.calendar_month_outlined, tr('ההזמנות שלי', 'My Bookings'), accentGreen,
                     () => openPlayerTab(context, 1)),
+                const SizedBox(height: 10),
+                _menuItem(Icons.groups_outlined, tr('המשחקים שלי', 'My games'), accentGreen,
+                    () => navigateTo(context, const MyGamesScreen())),
                 if (anyStoreOpen()) ...[
                   const SizedBox(height: 10),
                   _menuItem(Icons.shopping_bag_outlined, tr('ההזמנות שלי מהחנות', 'My store orders'), accentAmber,

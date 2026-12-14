@@ -1074,10 +1074,25 @@ async function tellPlayer(gameId, game, uid, kind) {
   }
 }
 
+/** users/{uid}/my_games/{gameId}: the player's own list of games. */
+async function syncMyGame(gameId, uid, player) {
+  const db = admin.firestore();
+  const ref = db.collection("users").doc(uid).collection("my_games").doc(gameId);
+  if (!player) return ref.delete().catch(() => {});
+  const game = (await db.collection("games").doc(gameId).get()).data();
+  if (!game) return;
+  await ref.set({
+    gameId, code: await gameCodeOf(gameId), venueName: game.venueName || "", venueCity: game.venueCity || "",
+    startAt: game.startAt || null, organizerId: game.organizerId || "", myStatus: player.status || "",
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  });
+}
+
 exports.onGamePlayerWritten = onDocumentWritten(
   {document: "games/{gameId}/players/{uid}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
   const before = event.data.before.exists ? event.data.before.data() : null;
   const after = event.data.after.exists ? event.data.after.data() : null;
+  await syncMyGame(event.params.gameId, event.params.uid, after).catch((e) => logger.error("my_games sync failed", {error: String(e)}));
   if (!before || !after || before.status === after.status) return;
   if (after.status !== "cancelled") return;
   const {gameId, uid} = event.params;
