@@ -79,10 +79,16 @@ class _CommunityCourtPickerScreenState extends State<CommunityCourtPickerScreen>
     super.dispose();
   }
 
+  bool get _isOwner => isOwnerEmail(FirebaseAuth.instance.currentUser?.email);
+
   Future<void> _add(List<Map<String, dynamic>> all) async {
     if (!await requireAccount(context) || !mounted) return;
-    final court = await navigateTo<Map<String, dynamic>>(context, CommunityCourtEditScreen(existing: all, initialName: _search.text.trim()));
-    if (court != null && mounted) Navigator.pop(context, court);
+    if (_isOwner) {
+      final court = await navigateTo<Map<String, dynamic>>(context, CommunityCourtEditScreen(existing: all, initialName: _search.text.trim()));
+      if (court != null && mounted) Navigator.pop(context, court);
+      return;
+    }
+    navigateTo(context, CourtRequestScreen(initialName: _search.text.trim()));
   }
 
   @override
@@ -117,7 +123,7 @@ class _CommunityCourtPickerScreenState extends State<CommunityCourtPickerScreen>
               Semantics(identifier: 'community_court_add', button: true, container: true, child: OutlinedButton.icon(
                 onPressed: () => _add(all),
                 icon: Icon(Icons.add_location_alt_outlined, color: accentGreen),
-                label: Text(tr('המגרש לא ברשימה? הוסף אותו', 'Court not listed? Add it'),
+                label: Text(_isOwner ? tr('הוסף מגרש', 'Add a court') : tr('המגרש לא ברשימה? בקש להוסיף אותו', 'Court not listed? Ask to add it'),
                   style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 14),
@@ -139,7 +145,9 @@ class CommunityCourtEditScreen extends StatefulWidget {
   final List<Map<String, dynamic>> existing;
   final Map<String, dynamic>? court;
   final String initialName;
-  const CommunityCourtEditScreen({super.key, this.existing = const [], this.court, this.initialName = ''});
+  /// Approving a player's request: its details, and the request to close.
+  final Map<String, dynamic>? request;
+  const CommunityCourtEditScreen({super.key, this.existing = const [], this.court, this.initialName = '', this.request});
   @override State<CommunityCourtEditScreen> createState() => _CommunityCourtEditScreenState();
 }
 
@@ -150,10 +158,18 @@ class _CommunityCourtEditScreenState extends State<CommunityCourtEditScreen> {
 
   bool get _isNew => widget.court == null;
 
+  /// A request this court answers is marked approved (with the court).
+  Future<void> _closeRequest(String courtId) async {
+    final id = widget.request?['id'] as String?;
+    if (id == null) return;
+    await FirebaseFirestore.instance.collection('court_requests').doc(id)
+        .update({'status': 'approved', 'courtId': courtId}).catchError((_) {});
+  }
+
   @override
   void initState() {
     super.initState();
-    final c = widget.court ?? const {};
+    final c = widget.court ?? widget.request ?? const {};
     _name = TextEditingController(text: (c['name'] as String?) ?? widget.initialName);
     _city = TextEditingController(text: (c['city'] as String?) ?? '');
     _address = TextEditingController(text: (c['address'] as String?) ?? '');
@@ -192,7 +208,8 @@ class _CommunityCourtEditScreenState extends State<CommunityCourtEditScreen> {
         final pick = await _askDidYouMean(matches);
         if (pick == null || !mounted) return;
         if (pick['new'] != true) {
-          Navigator.pop(context, pick);
+          await _closeRequest(pick['id'] as String);
+          if (mounted) Navigator.pop(context, pick);
           return;
         }
       }
@@ -214,6 +231,7 @@ class _CommunityCourtEditScreenState extends State<CommunityCourtEditScreen> {
           'claimed': false,
           'createdAt': FieldValue.serverTimestamp(),
         }).timeout(const Duration(seconds: 15));
+        await _closeRequest(ref.id);
         if (mounted) Navigator.pop(context, {...data, 'id': ref.id});
       } else {
         await col.doc(widget.court!['id'] as String).update(data).timeout(const Duration(seconds: 15));
@@ -415,6 +433,7 @@ class _OwnerCommunityCourtsViewState extends State<OwnerCommunityCourtsView> {
                 padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: 14)),
             )),
           ]),
+          _CourtRequestsBox(all: all),
           const SizedBox(height: spaceSm),
           Text(tr('${all.length} מגרשים', '${all.length} courts'), style: TextStyle(color: textSecondary, fontWeight: FontWeight.w700)),
           const SizedBox(height: spaceXs),
@@ -530,6 +549,142 @@ class CommunityVenueScreen extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+
+/// A player asks the owner to add a court (name, city, maps link).
+class CourtRequestScreen extends StatefulWidget {
+  final String initialName;
+  const CourtRequestScreen({super.key, this.initialName = ''});
+  @override State<CourtRequestScreen> createState() => _CourtRequestScreenState();
+}
+
+class _CourtRequestScreenState extends State<CourtRequestScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _name = TextEditingController(text: widget.initialName);
+  final _city = TextEditingController();
+  final _maps = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    for (final c in [_name, _city, _maps]) { c.dispose(); }
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _busy = true);
+    try {
+      final user = FirebaseAuth.instance.currentUser!;
+      final profile = (await FirebaseFirestore.instance.collection('users').doc(user.uid).get()).data() ?? const {};
+      await FirebaseFirestore.instance.collection('court_requests').add({
+        'name': _name.text.trim(),
+        'city': _city.text.trim(),
+        'address': '',
+        'mapsLink': _maps.text.trim(),
+        'requestedBy': user.uid,
+        'requestedByName': (profile['name'] as String?) ?? user.displayName ?? '',
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      }).timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('הבקשה נשלחה. נודיע לך כשהמגרש יתווסף.', "Request sent. We'll let you know when the court is added.")),
+        backgroundColor: accentGreen));
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showAppError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: bgColor,
+      appBar: _schoolAppBar(tr('בקשה להוסיף מגרש', 'Ask to add a court'), 'court_request_screen'),
+      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: Form(
+        key: _formKey,
+        child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
+          _adminHint(tr('את המגרשים מוסיפים אצלנו, כדי שהרשימה תישאר מסודרת. שלח את הפרטים ונוסיף אותו בהקדם.',
+              'We add the courts ourselves so the list stays tidy. Send the details and we will add it soon.')),
+          const SizedBox(height: spaceMd),
+          appTextField(controller: _name, label: tr('שם המגרש', 'Court name'), icon: Icons.sports_soccer_rounded, identifier: 'court_request_name',
+            validator: (v) {
+              final t = (v ?? '').trim();
+              return t.length < 2 || t.length > 80 ? tr('כתוב את שם המגרש', 'Enter the court name') : null;
+            }),
+          const SizedBox(height: spaceSm),
+          CityField(controller: _city, label: tr('עיר', 'City'), english: !isHebrew, identifier: 'court_request_city'),
+          const SizedBox(height: spaceSm),
+          appTextField(controller: _maps, label: tr('קישור מ-Google Maps או Waze (עוזר לנו)', 'Google Maps or Waze link (helps us)'),
+            icon: Icons.link_rounded, keyboardType: TextInputType.url, identifier: 'court_request_maps'),
+          const SizedBox(height: spaceLg),
+          appPrimaryButton(
+            label: _busy ? tr('שולח...', 'Sending...') : tr('שלח בקשה', 'Send request'),
+            icon: _busy ? null : Icons.send_rounded,
+            identifier: 'court_request_send',
+            onPressed: _busy ? null : _send,
+          ),
+        ]),
+      ))),
+    );
+  }
+}
+
+/// The owner's pending court requests: approve (opens the court form with
+/// the details, "did you mean X?" included) or decline.
+class _CourtRequestsBox extends StatelessWidget {
+  final List<Map<String, dynamic>> all;
+  const _CourtRequestsBox({required this.all});
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance.collection('court_requests').where('status', isEqualTo: 'pending').snapshots(),
+      builder: (context, snap) {
+        final reqs = snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+        if (reqs.isEmpty) return const SizedBox.shrink();
+        return Container(
+          margin: const EdgeInsets.only(top: spaceSm),
+          padding: const EdgeInsets.all(spaceSm),
+          decoration: BoxDecoration(
+            color: accentAmber.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(radiusMd),
+            border: Border.all(color: accentAmber.withValues(alpha: 0.4)),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(tr('בקשות להוספת מגרש (${reqs.length})', 'Court requests (${reqs.length})'),
+              style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+            for (final r in reqs)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('${r.data()['name'] ?? ''}', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
+                subtitle: Text([
+                  (r.data()['city'] as String?) ?? '',
+                  if (((r.data()['requestedByName'] as String?) ?? '').isNotEmpty) tr('מ${r.data()['requestedByName']}', 'from ${r.data()['requestedByName']}'),
+                  if (((r.data()['mapsLink'] as String?) ?? '').isNotEmpty) tr('יש קישור', 'has a link'),
+                ].where((x) => x.isNotEmpty).join(' · '), style: TextStyle(color: textSecondary, fontSize: 12)),
+                trailing: Wrap(spacing: 4, children: [
+                  Semantics(identifier: 'court_request_approve_${r.id}', button: true, container: true, child: IconButton(
+                    tooltip: tr('אשר', 'Approve'),
+                    onPressed: () => navigateTo(context, CommunityCourtEditScreen(existing: all, request: {...r.data(), 'id': r.id})),
+                    icon: Icon(Icons.check_circle_rounded, color: accentGreen),
+                  )),
+                  Semantics(identifier: 'court_request_decline_${r.id}', button: true, container: true, child: IconButton(
+                    tooltip: tr('דחה', 'Decline'),
+                    onPressed: () => r.reference.update({'status': 'declined'}).catchError((_) {}),
+                    icon: Icon(Icons.cancel_rounded, color: colorError),
+                  )),
+                ]),
+              ),
+          ]),
+        );
+      },
     );
   }
 }

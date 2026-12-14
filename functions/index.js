@@ -1203,3 +1203,30 @@ exports.onCommunityVenueMerged = onDocumentUpdated("community_venues/{venueId}",
   const r = await games.mergeCommunityVenues(admin.firestore(), event.params.venueId, after.mergedInto, admin.firestore.FieldValue);
   logger.info("courts merged", {from: event.params.venueId, to: after.mergedInto, ...r});
 });
+
+// ==================== COURT REQUESTS ====================
+// A player asks to add a court: the owner gets a push. The owner approves
+// (the court is added) or declines: the player gets a push.
+const OWNER_EMAIL = "mansourshady69@gmail.com"; // same as kOwnerEmail in the app and isOwner() in the rules
+
+exports.onCourtRequestCreated = onDocumentCreated("court_requests/{reqId}", async (event) => {
+  const r = event.data && event.data.data();
+  if (!r) return;
+  const owner = await uidsByEmails([OWNER_EMAIL]).catch(() => []);
+  await push(owner, {
+    title: `📍 בקשה להוסיף מגרש: ${r.name || ""}`,
+    body: `${r.city || ""}${r.requestedByName ? " · מ" + r.requestedByName : ""}`,
+    tag: `court-request-${event.params.reqId}`,
+  });
+});
+
+exports.onCourtRequestUpdated = onDocumentUpdated("court_requests/{reqId}", async (event) => {
+  const before = event.data.before.data();
+  const after = event.data.after.data();
+  if (!before || !after || before.status === after.status || !after.requestedBy) return;
+  if (after.status === "approved") {
+    await push([after.requestedBy], {title: "✅ המגרש נוסף", body: `${after.name || ""}: אפשר לארגן בו משחק`, tag: `court-request-${event.params.reqId}`});
+  } else if (after.status === "declined") {
+    await push([after.requestedBy], {title: "הבקשה להוסיף מגרש לא אושרה", body: after.name || "", tag: `court-request-${event.params.reqId}`});
+  }
+});

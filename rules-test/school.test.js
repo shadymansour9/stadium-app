@@ -839,13 +839,21 @@ describe("player games (courts without an owner)", () => {
     await assertFails(parent(1).doc("games/pg2/votes/parent0").set({target: "parent1", at: "now"}));
   });
 
-  it("courts: players add them, only the owner merges or claims", async () => {
-    await assertSucceeds(parent(0).collection("community_venues").add({name: "Moans Dabour", city: "Nazareth", createdBy: "parent0", claimed: false}));
-    await assertFails(parent(0).collection("community_venues").add({name: "Fake", createdBy: "parent0", gamesCount: 500}));
-    await assertFails(parent(0).collection("community_venues").add({name: "Fake", createdBy: "parent1"}));
+  it("courts: only the owner adds and edits them; players send a request", async () => {
+    await assertFails(parent(0).collection("community_venues").add({name: "Moans Dabour", city: "Nazareth", createdBy: "parent0", claimed: false}));
+    await assertSucceeds(admin(OWNER).collection("community_venues").add({name: "Moans Dabour", city: "Nazareth", createdBy: OWNER, claimed: false}));
+    // A request: an account, pending, only the expected fields.
+    await assertSucceeds(parent(0).doc("court_requests/q1").set({name: "Court Y", city: "Nazareth", mapsLink: "", requestedBy: "parent0", requestedByName: "P", status: "pending"}));
+    await assertFails(parent(0).doc("court_requests/q2").set({name: "Court Y", requestedBy: "parent0", status: "approved"}));
+    await assertFails(parent(0).doc("court_requests/q3").set({name: "Court Y", requestedBy: "parent1", status: "pending"}));
+    await assertFails(guestDb().collection("court_requests").add({name: "Court Y", requestedBy: "guest1", status: "pending"}));
+    await assertSucceeds(parent(0).doc("court_requests/q1").get());
+    await assertFails(parent(1).doc("court_requests/q1").get());
+    await assertFails(parent(0).doc("court_requests/q1").update({status: "approved"}));
+    await assertSucceeds(admin(OWNER).doc("court_requests/q1").update({status: "approved", courtId: "cv1"}));
+    // Merging: the owner only.
     await seed({"community_venues/cv2": {name: "Old name", createdBy: "parent0", claimed: false}});
-    await assertSucceeds(parent(0).doc("community_venues/cv2").update({name: "New name"}));
-    await assertFails(parent(0).doc("community_venues/cv2").update({claimed: true, linkedVenueId: "v1"}));
+    await assertFails(parent(0).doc("community_venues/cv2").update({name: "New name"}));
     await assertFails(admin("admin1@test.com").doc("community_venues/cv2").update({mergedInto: "cv1"}));
     await assertSucceeds(admin(OWNER).doc("community_venues/cv2").update({mergedInto: "cv1"}));
     // Linking a court to a registered venue: the owner only.

@@ -662,101 +662,97 @@ class _GameBodyState extends State<_GameBody> {
 
 // ---------------- my games ----------------
 
-/// Games I joined (users/{uid}/my_games, kept by the server) and games I
-/// organize, upcoming first.
-class MyGamesScreen extends StatelessWidget {
-  const MyGamesScreen({super.key});
+/// The player-organized games I joined (users/{uid}/my_games, kept by the
+/// server) and the ones I organize, as a section inside "My bookings":
+/// coming up ([upcoming]) or past. Nothing when there are none.
+class MyGamesSection extends StatelessWidget {
+  final bool upcoming;
+  const MyGamesSection({super.key, required this.upcoming});
 
   @override
   Widget build(BuildContext context) {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '_';
     final db = FirebaseFirestore.instance;
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: PlayerAppBar(title: tr('המשחקים שלי', 'MY GAMES')),
-      floatingActionButton: isGuestUser ? null : Semantics(identifier: 'my_games_organize', button: true, container: true,
-        child: FloatingActionButton.extended(
-          backgroundColor: accentGreen,
-          foregroundColor: onAccent,
-          onPressed: () => navigateTo(context, const OrganizeGameScreen()),
-          icon: const Icon(Icons.add_rounded),
-          label: Text(tr('ארגן משחק', 'Organize a game'), style: const TextStyle(fontWeight: FontWeight.w900)),
-        )),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: db.collection('users').doc(uid).collection('my_games').snapshots(),
-        builder: (context, mSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: db.collection('games').where('organizerId', isEqualTo: uid).snapshots(),
-          builder: (context, oSnap) {
-            if (!mSnap.hasData && !oSnap.hasData) return appLoading();
-            final now = DateTime.now();
-            final byId = <String, Map<String, dynamic>>{};
-            for (final d in oSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
-              byId[d.id] = {...d.data(), 'gameId': d.id, 'organizer': true};
-            }
-            for (final d in mSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
-              byId[d.id] = {...?byId[d.id], ...d.data(), 'gameId': d.id};
-            }
-            final list = byId.values.where((g) => g['myStatus'] != kGpCancelled || g['organizer'] == true).toList();
-            DateTime at(Map<String, dynamic> g) => _ts(g['startAt']) ?? now;
-            final upcoming = list.where((g) => at(g).add(const Duration(hours: 3)).isAfter(now)).toList()..sort((a, b) => at(a).compareTo(at(b)));
-            final past = list.where((g) => !at(g).add(const Duration(hours: 3)).isAfter(now)).toList()..sort((a, b) => at(b).compareTo(at(a)));
-            if (list.isEmpty) {
-              return appEmptyState(icon: Icons.groups_outlined, title: tr('עוד אין לך משחקים', 'No games yet'),
-                subtitle: tr('נרשמת למשחק מקישור? הוא יופיע כאן. תפסת מגרש? ארגן משחק.', 'Joined a game from a link? It shows here. Got a court? Organize one.'));
-            }
-            Widget card(Map<String, dynamic> g) {
-              final status = g['myStatus'] as String?;
-              final organizer = g['organizer'] == true || g['organizerId'] == uid;
-              final cancelled = g['status'] == kGameCancelled;
-              return Semantics(identifier: 'my_game_${g['gameId']}', button: true, container: true, child: Material(
-                color: cardColor,
-                borderRadius: BorderRadius.circular(radiusLg),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(radiusLg),
-                  onTap: () async {
-                    var code = (g['code'] as String?) ?? '';
-                    if (code.isEmpty && organizer) {
-                      code = ((await db.collection('games').doc(g['gameId'] as String).collection('private').doc('meta').get())
-                          .data()?['code'] as String?) ?? '';
-                    }
-                    if (code.isNotEmpty && context.mounted) navigateTo(context, GameScreen(code: code));
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(spaceSm),
-                    decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: borderColor)),
-                    child: Row(children: [
-                      Icon(Icons.sports_soccer_rounded, color: cancelled ? textTertiary : accentGreen),
-                      const SizedBox(width: spaceSm),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text((g['venueName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-                        Text(gameWhenLabel(at(g)), style: TextStyle(color: textSecondary, fontSize: 13)),
-                      ])),
-                      if (cancelled) _tag(tr('בוטל', 'Cancelled'), textSecondary)
-                      else if (organizer) _tag(tr('מארגן', 'Organizer'), accentAmber)
-                      else if (status == kGpWaitlisted) _tag(tr('בהמתנה', 'Waiting'), colorInfo)
-                      else if (status == kGpConfirmed) _tag(tr('בפנים', 'In'), accentGreen),
-                    ]),
-                  ),
-                ),
-              ));
-            }
-            return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: ListView(
-              padding: const EdgeInsets.fromLTRB(spaceMd, spaceMd, spaceMd, 96),
-              children: [
-                if (upcoming.isNotEmpty) ...[
-                  choiceLabel(tr('הבאים', 'Coming up')),
-                  for (final g in upcoming) Padding(padding: const EdgeInsets.only(bottom: spaceXs), child: card(g)),
-                ],
-                if (past.isNotEmpty) ...[
-                  const SizedBox(height: spaceMd),
-                  choiceLabel(tr('היו', 'Past')),
-                  for (final g in past.take(20)) Padding(padding: const EdgeInsets.only(bottom: spaceXs), child: Opacity(opacity: 0.7, child: card(g))),
-                ],
-              ],
-            )));
-          },
-        ),
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: db.collection('users').doc(uid).collection('my_games').snapshots(),
+      builder: (context, mSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: db.collection('games').where('organizerId', isEqualTo: uid).snapshots(),
+        builder: (context, oSnap) {
+          final now = DateTime.now();
+          final byId = <String, Map<String, dynamic>>{};
+          for (final d in oSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+            byId[d.id] = {...d.data(), 'gameId': d.id, 'organizer': true};
+          }
+          for (final d in mSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
+            byId[d.id] = {...?byId[d.id], ...d.data(), 'gameId': d.id};
+          }
+          DateTime at(Map<String, dynamic> g) => _ts(g['startAt']) ?? now;
+          bool ahead(Map<String, dynamic> g) => at(g).add(const Duration(hours: 3)).isAfter(now);
+          final list = byId.values.where((g) => (g['myStatus'] != kGpCancelled || g['organizer'] == true) && ahead(g) == upcoming).toList()
+            ..sort((a, b) => upcoming ? at(a).compareTo(at(b)) : at(b).compareTo(at(a)));
+          if (list.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(upcoming ? tr('משחקים שאורגנו בקבוצה', 'Group games') : tr('משחקים שהיו', 'Past games'),
+                style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w800)),
+              const SizedBox(height: spaceXs),
+              // Never more than a third of the screen; the bookings stay in view.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.33),
+                child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (final g in list.take(upcoming ? 20 : 10))
+                    Padding(padding: const EdgeInsets.only(bottom: spaceXs),
+                      child: Opacity(opacity: upcoming ? 1 : 0.7, child: _gameCard(context, g, uid))),
+                ])),
+              ),
+            ]),
+          );
+        },
       ),
     );
+  }
+
+  Widget _gameCard(BuildContext context, Map<String, dynamic> g, String uid) {
+    final now = DateTime.now();
+    final status = g['myStatus'] as String?;
+    final organizer = g['organizer'] == true || g['organizerId'] == uid;
+    final cancelled = g['status'] == kGameCancelled;
+    return Semantics(identifier: 'my_game_${g['gameId']}', button: true, container: true, child: Material(
+      color: cardColor,
+      borderRadius: BorderRadius.circular(radiusLg),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radiusLg),
+        onTap: () async {
+          var code = (g['code'] as String?) ?? '';
+          if (code.isEmpty && organizer) {
+            code = ((await FirebaseFirestore.instance.collection('games').doc(g['gameId'] as String).collection('private').doc('meta').get())
+                .data()?['code'] as String?) ?? '';
+          }
+          if (!context.mounted) return;
+          if (code.isNotEmpty) {
+            navigateTo(context, GameScreen(code: code));
+          } else {
+            navigateTo(context, GameScreen(gameId: g['gameId'] as String));
+          }
+        },
+        child: Container(
+          padding: const EdgeInsets.all(spaceSm),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: borderColor)),
+          child: Row(children: [
+            Icon(Icons.groups_rounded, color: cancelled ? textTertiary : accentGreen),
+            const SizedBox(width: spaceSm),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text((g['venueName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+              Text(gameWhenLabel(_ts(g['startAt']) ?? now), style: TextStyle(color: textSecondary, fontSize: 13)),
+            ])),
+            if (cancelled) _tag(tr('בוטל', 'Cancelled'), textSecondary)
+            else if (organizer) _tag(tr('מארגן', 'Organizer'), accentAmber)
+            else if (status == kGpWaitlisted) _tag(tr('בהמתנה', 'Waiting'), colorInfo)
+            else if (status == kGpConfirmed) _tag(tr('בפנים', 'In'), accentGreen),
+          ]),
+        ),
+      ),
+    ));
   }
 }

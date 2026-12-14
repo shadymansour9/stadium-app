@@ -181,7 +181,19 @@ class VenueMoreView extends StatelessWidget {
 /// The venue runs its kids school for parents (its admin turned it on; free).
 bool schoolOpenAt(Map<String, dynamic> venue) => venue['hasTraining'] == true;
 
-bool anySchoolOpen() => venues.any(schoolOpenAt);
+/// Some school has a group open for sign-up (checked by checkSchoolGroups):
+/// without one there's nothing for parents yet, so no School tab.
+bool schoolGroupsOpen = false;
+
+Future<void> checkSchoolGroups() async {
+  try {
+    final snap = await FirebaseFirestore.instance.collection('school_groups').where('active', isEqualTo: true).limit(20).get();
+    final open = {for (final g in snap.docs) g.data()['venueId']};
+    schoolGroupsOpen = venues.any((v) => schoolOpenAt(v) && open.contains(v['id']));
+  } catch (_) {/* keep the last answer */}
+}
+
+bool anySchoolOpen() => schoolGroupsOpen && venues.any(schoolOpenAt);
 
 /// A coach has an active card at a venue (the school is free).
 Future<bool> coachSchoolOpen(String email) async => (await myCoachCards(email)).isNotEmpty;
