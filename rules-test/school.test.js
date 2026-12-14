@@ -632,7 +632,7 @@ describe("player games (courts without an owner)", () => {
       const contact = {fullName: name, code};
       if (phone) contact.phone = phone;
       tx.set(db.doc(`games/${gameId}/contacts/${uid}`), contact);
-      tx.set(db.doc(`games/${gameId}/players/${uid}`), {name, status, joinedAt: "now", guest, regular: false});
+      tx.set(db.doc(`games/${gameId}/players/${uid}`), {name, status, joinedAt: "now", guest});
       tx.update(gRef, status === "confirmed"
         ? {confirmedCount: g.confirmedCount + 1, lastSeat: uid}
         : {waitCount: g.waitCount + 1, lastSeat: uid});
@@ -747,6 +747,24 @@ describe("player games (courts without an owner)", () => {
     await assertFails(organize(parent(5), "parent5", {startAt: new Date(Date.now() - HOUR)}));
     await assertFails(organize(parent(5), "parent5", {confirmedCount: 3}));
     await assertSucceeds(organize(parent(5), "parent5"));
+  });
+
+  it("the organizer (who took the court) is in from the start, even before registration opens", async () => {
+    const organizeIn = (db, uid, gameId, extra = {}) => {
+      const batch = db.batch();
+      batch.set(db.doc(`games/${gameId}`), {...game({organizerId: uid, opensAt: new Date(Date.now() + 24 * HOUR)}),
+        confirmedCount: 1, lastSeat: uid, ...extra});
+      batch.set(db.doc(`games/${gameId}/private/meta`), {code: `C${gameId}XX`});
+      batch.set(db.doc(`games/${gameId}/players/${uid}`), {name: "Org", status: "confirmed", joinedAt: "now", guest: false});
+      batch.set(db.doc(`games/${gameId}/contacts/${uid}`), {fullName: "Org One"});
+      return batch.commit();
+    };
+    await assertSucceeds(organizeIn(parent(5), "parent5", "pg7"));
+    await assertFails(organizeIn(parent(6), "parent6", "pg8", {confirmedCount: 2}));
+    // Others still wait for the opening time.
+    await assertFails(joinGameOnce(parent(1), {uid: "parent1", gameId: "pg7", code: "Cpg7XX"}));
+    // A player can't slip in as "organizer" of someone else's game.
+    await assertFails(parent(2).doc("games/pg7/players/parent2").set({name: "X", status: "confirmed", joinedAt: "now", guest: false}));
   });
 
   it("MVP: one vote, only players who played, only after the game", async () => {

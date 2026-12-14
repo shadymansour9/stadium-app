@@ -430,8 +430,11 @@ service cloud.firestore {
       allow create: if isMember()
         && request.resource.data.organizerId == request.auth.uid
         && request.resource.data.status == 'open'
-        && request.resource.data.confirmedCount == 0
         && request.resource.data.waitCount == 0
+        && (request.resource.data.confirmedCount == 0
+            || (request.resource.data.confirmedCount == 1
+                && request.resource.data.lastSeat == request.auth.uid
+                && getAfter(gamePlayerPath(gameId, request.auth.uid)).data.status == 'confirmed'))
         && request.resource.data.maxPlayers is int
         && request.resource.data.maxPlayers >= 2 && request.resource.data.maxPlayers <= 40
         && request.resource.data.waitMax is int
@@ -453,8 +456,15 @@ service cloud.firestore {
       // Public: first name, status, paid, team.
       match /players/{uid} {
         allow read: if isSignedIn();
+        // The organizer is in from the start, with the game (before opening).
+        allow create: if request.auth.uid == uid && !exists(gamePath(gameId))
+          && getAfter(gamePath(gameId)).data.organizerId == uid
+          && getAfter(gamePath(gameId)).data.confirmedCount == 1
+          && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest'])
+          && request.resource.data.status == 'confirmed'
+          && request.resource.data.guest == false;
         allow create: if request.auth.uid == uid && canJoin(gameId, uid)
-          && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest', 'regular'])
+          && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest'])
           && request.resource.data.name is string
           && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 30
           && request.resource.data.status in ['confirmed', 'waitlisted']
@@ -466,8 +476,8 @@ service cloud.firestore {
           // the player comes back after cancelling
           (request.auth.uid == uid && resource.data.status == 'cancelled' && canJoin(gameId, uid)
             && request.resource.data.diff(resource.data).affectedKeys()
-                 .hasOnly(['name', 'status', 'joinedAt', 'guest', 'regular', 'cancelledAt', 'removedBy'])
-            && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest', 'regular', 'paid', 'paidMethod', 'team'])
+                 .hasOnly(['name', 'status', 'joinedAt', 'guest', 'cancelledAt', 'removedBy'])
+            && request.resource.data.keys().hasOnly(['name', 'status', 'joinedAt', 'guest', 'paid', 'paidMethod', 'team'])
             && request.resource.data.name is string
             && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 30
             && request.resource.data.get('guest', false) == !isMember()
@@ -481,9 +491,9 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'removedBy'])
             && getAfter(gamePath(gameId)).data.lastSeat == uid
             && seatsAfter(gameId) == seatsBefore(gameId) - 1)
-          // the player: "every week", and "I paid" (not undoing the organizer's mark)
+          // the player: "I paid" (not undoing the organizer's mark)
           || (request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['regular', 'paid', 'paidMethod'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid', 'paidMethod'])
             && resource.data.get('paid', 'no') != 'paid'
             && request.resource.data.get('paid', 'no') in ['no', 'claimed'])
           // the organizer: payments and teams
