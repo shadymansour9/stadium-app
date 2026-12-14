@@ -395,18 +395,11 @@ service cloud.firestore {
         );
     }
 
+    // Courts: the owner adds and edits them (players ask through
+    // court_requests below), so the list stays clean.
     match /community_venues/{cvId} {
       allow read: if isSignedIn();
-      allow create: if isMember()
-        && request.resource.data.createdBy == request.auth.uid
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80
-        && request.resource.data.get('claimed', false) == false
-        && !request.resource.data.keys().hasAny(['linkedVenueId', 'mergedInto', 'gamesCount', 'gamesThisMonth', 'uniquePlayersCount']);
-      allow update: if isOwner() || (
-        isMember() && resource.data.createdBy == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'city', 'address', 'lat', 'lng', 'mapsLink'])
-      );
+      allow create, update: if isOwner();
       allow delete: if isOwner();
       // Unique players (for the counts): the server's.
       match /players/{uid} {
@@ -419,6 +412,18 @@ service cloud.firestore {
     match /users/{uid}/my_games/{gameId} {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow write: if false;
+    }
+
+    // A player asks the owner to add a court; the owner approves or declines.
+    match /court_requests/{reqId} {
+      allow read: if isOwner() || (isSignedIn() && resource.data.requestedBy == request.auth.uid);
+      allow create: if isMember()
+        && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['name', 'city', 'address', 'mapsLink', 'requestedBy', 'requestedByName', 'status', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 80;
+      allow update, delete: if isOwner();
     }
 
     // Join code -> game (get by exact code only; never listed).

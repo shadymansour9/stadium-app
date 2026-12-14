@@ -19,15 +19,7 @@ String gameWhenLabel(DateTime d) => '${dayShort(d.weekday)} ${d.day}/${d.month} 
 /// "Organize a game" card on Home.
 Widget organizeGameCard(BuildContext context) => Padding(
   padding: const EdgeInsets.only(top: spaceMd),
-  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    _organizeCard(context),
-    if (!isGuestUser)
-      Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
-        onPressed: () => navigateTo(context, const MyGamesScreen()),
-        icon: Icon(Icons.list_alt_rounded, size: 18, color: accentGreen),
-        label: Text(tr('המשחקים שלי', 'My games'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-      )),
-  ]),
+  child: _organizeCard(context),
 );
 
 Widget _organizeCard(BuildContext context) => Semantics(identifier: 'organize_game_open', button: true, container: true, child: Material(
@@ -101,6 +93,14 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
     for (final c in [_price, _bit, _paybox, _notes]) { c.dispose(); }
     super.dispose();
   }
+
+  String get _moreSummary => [
+    tr('עד $_waitMax בהמתנה', 'up to $_waitMax waiting'),
+    _iPlay ? tr('אני משחק', "I'm playing") : tr('אני לא משחק', "I'm not playing"),
+    if (_public) tr('פתוח לכולם', 'open to everyone'),
+    _weekly ? tr('קבוע כל שבוע', 'every week') : tr('חד-פעמי', 'one-off'),
+    (num.tryParse(_price.text.trim()) ?? 0) > 0 ? '₪${_price.text.trim()}' : tr('בלי מחיר', 'no price'),
+  ].join(' · ');
 
   DateTime get _start {
     final p = _time.split(':');
@@ -341,64 +341,82 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
           const SizedBox(height: spaceLg),
           choiceLabel(tr('כמה שחקנים?', 'How many players?')),
           _stepper('organize_max', tr('משחקים', 'Playing'), _max, 2, 40, (v) => setState(() => _max = v)),
-          const SizedBox(height: spaceXs),
-          _stepper('organize_wait', tr('רשימת המתנה', 'Waitlist'), _waitMax, 0, 20, (v) => setState(() => _waitMax = v)),
-          const SizedBox(height: 4),
-          Text(tr('הראשונים שנרשמים בפנים, אחריהם עד $_waitMax ממתינים. מי שמבטל, הראשון בהמתנה נכנס במקומו.',
-              'The first to sign up are in, then up to $_waitMax wait. When someone cancels, the first waiting gets in.'),
-            style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: spaceSm),
-          _schoolSwitch('organize_i_play', _iPlay, (v) => setState(() => _iPlay = v),
-            tr('גם אני משחק', "I'm playing too"), tr('אתה בפנים מההתחלה, לפני כולם', "You're in from the start, before everyone")),
-          const SizedBox(height: spaceSm),
-          _schoolSwitch('organize_public', _public, (v) => setState(() => _public = v),
-            tr('פתוח לכולם', 'Open to everyone'), tr('יופיע בדף המגרש, וכל מי שיש לו חשבון יוכל להצטרף גם בלי הקישור',
-                'Shows on the court page; anyone with an account can join without the link')),
-          const SizedBox(height: spaceLg),
-          _schoolSwitch('organize_weekly', _weekly, (v) => setState(() => _weekly = v),
-            tr('קבוע כל שבוע', 'Every week'), tr('כל שבוע נוצר משחק חדש עם קישור חדש, ואתה מקבל התראה לשלוח אותו לקבוצה',
-                'Each week a new game with a new link is made, and you get a reminder to send it to the group')),
-          if (_weekly) ...[
-            const SizedBox(height: spaceSm),
-            choiceLabel(tr('ההרשמה נפתחת כל שבוע ב...', 'Registration opens each week on...')),
-            Row(children: [
-              Expanded(child: _dropdown<int>('organize_open_day', tr('יום', 'Day'), _openWeekday,
-                [for (final d in kWeekOrderIL) (d, dayShort(d))], (d) => setState(() => _openWeekday = d))),
-              const SizedBox(width: spaceSm),
-              Expanded(child: _dropdown<String>('organize_open_time', tr('שעה', 'Time'), _openTime,
-                [for (final t in kCourtTimes.where((t) => t != '00:00')) (t, t)], (t) => setState(() => _openTime = t))),
-            ]),
-            if (opens != null) ...[
-              const SizedBox(height: 4),
-              Text(tr('למשחק הראשון: ההרשמה נפתחת ב${gameWhenLabel(opens)}', 'First game: registration opens ${gameWhenLabel(opens)}'),
-                style: TextStyle(color: accentGreen, fontSize: 13, fontWeight: FontWeight.w700)),
-            ],
-          ],
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('כמה זה עולה? (לא חובה)', 'What does it cost? (optional)')),
-          Semantics(identifier: 'organize_price_mode', container: true, child: choiceRow<String>(
-            [(kPriceTotal, tr('סכום כולל למגרש', 'Total for the court')), (kPricePerPlayer, tr('לכל שחקן', 'Per player'))],
-            _priceMode, (m) => setState(() => _priceMode = m))),
-          const SizedBox(height: spaceSm),
-          appTextField(controller: _price, label: tr('סכום (₪)', 'Amount (₪)'), icon: Icons.payments_outlined,
-            keyboardType: TextInputType.number, identifier: 'organize_price'),
-          if (_priceMode == kPriceTotal && (num.tryParse(_price.text.trim()) ?? 0) > 0) ...[
-            const SizedBox(height: 4),
-            Text(tr('עם $_max שחקנים: ₪${pricePerPlayer(mode: kPriceTotal, amount: num.parse(_price.text.trim()), players: _max)} לשחקן. מתחלק לפי מי שבאמת נרשם.',
-                'With $_max players: ₪${pricePerPlayer(mode: kPriceTotal, amount: num.parse(_price.text.trim()), players: _max)} each. Split by who actually signs up.'),
-              style: TextStyle(color: textSecondary, fontSize: 12)),
-          ],
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('איך משלמים לך?', 'How do players pay you?')),
-          appTextField(controller: _bit, label: tr('מספר ל-bit (לא חובה)', 'Number for bit (optional)'), icon: Icons.phone_iphone,
-            keyboardType: TextInputType.phone, identifier: 'organize_bit'),
-          const SizedBox(height: spaceSm),
-          appTextField(controller: _paybox, label: tr('קישור PayBox (לא חובה)', 'PayBox link (optional)'), icon: Icons.link_rounded,
-            keyboardType: TextInputType.url, identifier: 'organize_paybox'),
-          const SizedBox(height: spaceSm),
-          _schoolSwitch('organize_cash', _cash, (v) => setState(() => _cash = v), tr('מזומן במגרש', 'Cash at the court'), ''),
-          const SizedBox(height: spaceLg),
-          _schoolMultiline(_notes, tr('הערה לשחקנים (לא חובה): להביא כדור, צבע חולצה...', 'A note (optional): bring a ball, shirt colour...'), 'organize_notes'),
+          const SizedBox(height: spaceMd),
+          // Everything else, closed by default with sensible choices.
+          Semantics(identifier: 'organize_more', container: true, child: Container(
+            decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
+            child: Theme(
+              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: const EdgeInsets.symmetric(horizontal: spaceSm),
+                childrenPadding: const EdgeInsets.fromLTRB(spaceSm, 0, spaceSm, spaceSm),
+                iconColor: accentGreen,
+                collapsedIconColor: textSecondary,
+                title: Text(tr('הגדרות נוספות', 'More settings'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
+                subtitle: Text(_moreSummary, style: TextStyle(color: textSecondary, fontSize: 12)),
+                children: [
+                const SizedBox(height: spaceXs),
+                _stepper('organize_wait', tr('רשימת המתנה', 'Waitlist'), _waitMax, 0, 20, (v) => setState(() => _waitMax = v)),
+                const SizedBox(height: 4),
+                Text(tr('הראשונים שנרשמים בפנים, אחריהם עד $_waitMax ממתינים. מי שמבטל, הראשון בהמתנה נכנס במקומו.',
+                    'The first to sign up are in, then up to $_waitMax wait. When someone cancels, the first waiting gets in.'),
+                  style: TextStyle(color: textSecondary, fontSize: 12)),
+                const SizedBox(height: spaceSm),
+                _schoolSwitch('organize_i_play', _iPlay, (v) => setState(() => _iPlay = v),
+                  tr('גם אני משחק', "I'm playing too"), tr('אתה בפנים מההתחלה, לפני כולם', "You're in from the start, before everyone")),
+                const SizedBox(height: spaceSm),
+                _schoolSwitch('organize_public', _public, (v) => setState(() => _public = v),
+                  tr('פתוח לכולם', 'Open to everyone'), tr('יופיע בדף המגרש, וכל מי שיש לו חשבון יוכל להצטרף גם בלי הקישור',
+                      'Shows on the court page; anyone with an account can join without the link')),
+                const SizedBox(height: spaceLg),
+                _schoolSwitch('organize_weekly', _weekly, (v) => setState(() => _weekly = v),
+                  tr('קבוע כל שבוע', 'Every week'), tr('כל שבוע נוצר משחק חדש עם קישור חדש, ואתה מקבל התראה לשלוח אותו לקבוצה',
+                      'Each week a new game with a new link is made, and you get a reminder to send it to the group')),
+                if (_weekly) ...[
+                  const SizedBox(height: spaceSm),
+                  choiceLabel(tr('ההרשמה נפתחת כל שבוע ב...', 'Registration opens each week on...')),
+                  Row(children: [
+                    Expanded(child: _dropdown<int>('organize_open_day', tr('יום', 'Day'), _openWeekday,
+                      [for (final d in kWeekOrderIL) (d, dayShort(d))], (d) => setState(() => _openWeekday = d))),
+                    const SizedBox(width: spaceSm),
+                    Expanded(child: _dropdown<String>('organize_open_time', tr('שעה', 'Time'), _openTime,
+                      [for (final t in kCourtTimes.where((t) => t != '00:00')) (t, t)], (t) => setState(() => _openTime = t))),
+                  ]),
+                  if (opens != null) ...[
+                    const SizedBox(height: 4),
+                    Text(tr('למשחק הראשון: ההרשמה נפתחת ב${gameWhenLabel(opens)}', 'First game: registration opens ${gameWhenLabel(opens)}'),
+                      style: TextStyle(color: accentGreen, fontSize: 13, fontWeight: FontWeight.w700)),
+                  ],
+                ],
+                const SizedBox(height: spaceLg),
+                choiceLabel(tr('כמה זה עולה? (לא חובה)', 'What does it cost? (optional)')),
+                Semantics(identifier: 'organize_price_mode', container: true, child: choiceRow<String>(
+                  [(kPriceTotal, tr('סכום כולל למגרש', 'Total for the court')), (kPricePerPlayer, tr('לכל שחקן', 'Per player'))],
+                  _priceMode, (m) => setState(() => _priceMode = m))),
+                const SizedBox(height: spaceSm),
+                appTextField(controller: _price, label: tr('סכום (₪)', 'Amount (₪)'), icon: Icons.payments_outlined,
+                  keyboardType: TextInputType.number, identifier: 'organize_price'),
+                if (_priceMode == kPriceTotal && (num.tryParse(_price.text.trim()) ?? 0) > 0) ...[
+                  const SizedBox(height: 4),
+                  Text(tr('עם $_max שחקנים: ₪${pricePerPlayer(mode: kPriceTotal, amount: num.parse(_price.text.trim()), players: _max)} לשחקן. מתחלק לפי מי שבאמת נרשם.',
+                      'With $_max players: ₪${pricePerPlayer(mode: kPriceTotal, amount: num.parse(_price.text.trim()), players: _max)} each. Split by who actually signs up.'),
+                    style: TextStyle(color: textSecondary, fontSize: 12)),
+                ],
+                const SizedBox(height: spaceLg),
+                choiceLabel(tr('איך משלמים לך?', 'How do players pay you?')),
+                appTextField(controller: _bit, label: tr('מספר ל-bit (לא חובה)', 'Number for bit (optional)'), icon: Icons.phone_iphone,
+                  keyboardType: TextInputType.phone, identifier: 'organize_bit'),
+                const SizedBox(height: spaceSm),
+                appTextField(controller: _paybox, label: tr('קישור PayBox (לא חובה)', 'PayBox link (optional)'), icon: Icons.link_rounded,
+                  keyboardType: TextInputType.url, identifier: 'organize_paybox'),
+                const SizedBox(height: spaceSm),
+                _schoolSwitch('organize_cash', _cash, (v) => setState(() => _cash = v), tr('מזומן במגרש', 'Cash at the court'), ''),
+                const SizedBox(height: spaceLg),
+                _schoolMultiline(_notes, tr('הערה לשחקנים (לא חובה): להביא כדור, צבע חולצה...', 'A note (optional): bring a ball, shirt colour...'), 'organize_notes'),
+                ],
+              ),
+            ),
+          )),
           const SizedBox(height: spaceSm),
           _adminHint(tr('המשחק לא תופס את המגרש באפליקציה ולא חוסם אף אחד. את המגרש סוגרים מול המגרש עצמו.',
               "The game doesn't book the court in the app or block anyone. You arrange the court with the court itself.")),

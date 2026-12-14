@@ -377,6 +377,8 @@ class _PlayerShellState extends State<PlayerShell> {
   void initState() {
     super.initState();
     current = this;
+    // The School tab shows only when a school has a group open.
+    checkSchoolGroups().then((_) { if (mounted) setState(() {}); });
     // Apps ask once; the web asks only after a tap (banner / profile).
     syncPushToken(ask: !kIsWeb);
   }
@@ -11219,8 +11221,14 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
       Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(8), border: Border.all(color: accentGreen.withValues(alpha: 0.3))),
         child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.person_outline, color: accentGreen, size: 16), const SizedBox(width: 6), Text('${tr('מצטרף כ','Joining as')}: $_myName', style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold, fontSize: 13))])),
       const SizedBox(height: 28),
-      Text(tr('הכנס את הקוד שקיבלת מחבר','ENTER THE CODE A FRIEND SENT YOU'), style: TextStyle(color: textSecondary, fontSize: 11, letterSpacing: isHebrew ? 0 : 3)), const SizedBox(height: 12),
-      TextField(controller: _ctrl, textAlign: TextAlign.center, style: TextStyle(color: accentGreen, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 12), keyboardType: TextInputType.number, maxLength: 4,
+      Text(tr('הכנס את הקוד שקיבלת מחבר','ENTER THE CODE A FRIEND SENT YOU'), style: TextStyle(color: textSecondary, fontSize: 11, letterSpacing: isHebrew ? 0 : 3)), const SizedBox(height: 4),
+      Text(tr('קוד הזמנה (4 ספרות) או קוד משחק (6 תווים)', 'A booking code (4 digits) or a game code (6 characters)'), style: TextStyle(color: textTertiary, fontSize: 11)),
+      const SizedBox(height: 12),
+      // 4 digits: a booking; 6 letters/digits: a game players organized.
+      TextField(controller: _ctrl, textAlign: TextAlign.center, style: TextStyle(color: accentGreen, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 8),
+        keyboardType: TextInputType.text, textCapitalization: TextCapitalization.characters, maxLength: 6,
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]'))],
+        textDirection: TextDirection.ltr,
         decoration: InputDecoration(hintText: '0000', hintStyle: TextStyle(color: mutedIcon, fontSize: 32, letterSpacing: 12), filled: true, fillColor: cardColor, counterText: '',
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: borderColor)),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: borderColor)),
@@ -11435,9 +11443,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 10),
                 _menuItem(Icons.calendar_month_outlined, tr('ההזמנות שלי', 'My Bookings'), accentGreen,
                     () => openPlayerTab(context, 1)),
-                const SizedBox(height: 10),
-                _menuItem(Icons.groups_outlined, tr('המשחקים שלי', 'My games'), accentGreen,
-                    () => navigateTo(context, const MyGamesScreen())),
                 if (anyStoreOpen()) ...[
                   const SizedBox(height: 10),
                   _menuItem(Icons.shopping_bag_outlined, tr('ההזמנות שלי מהחנות', 'My store orders'), accentAmber,
@@ -11874,9 +11879,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
           return TabBarView(controller: _tab, children: [
             Column(children: [
               const MyFixedSlotsCard(),
+              const MyGamesSection(upcoming: true),
               Expanded(child: _buildList(context, upcoming, myName, user, tr('אין הזמנות עתידיות','No upcoming bookings'))),
             ]),
-            _buildList(context, past, myName, user, tr('אין היסטוריה','No booking history'), isPast: true),
+            Column(children: [
+              const MyGamesSection(upcoming: false),
+              Expanded(child: _buildList(context, past, myName, user, tr('אין היסטוריה','No booking history'), isPast: true)),
+            ]),
           ]);
         },
         ),
