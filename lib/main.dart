@@ -2818,7 +2818,7 @@ void main() async {
     pendingJoinBookingId = Uri.base.queryParameters['join'];
     pendingSchoolVenueId = Uri.base.queryParameters['school'];
     pendingCourtId = Uri.base.queryParameters['court'];
-    pendingGameCode = Uri.base.queryParameters['game'];
+    pendingGameCode = kPlayerGamesOn ? Uri.base.queryParameters['game'] : null;
   }
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -4335,7 +4335,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
           child: Wrap(spacing: 8, runSpacing: 8, children: [
             _tabChip('courts', Icons.stadium_outlined, tr('מגרשים ומנהלים', 'Courts & admins')),
             _tabChip('plans', Icons.workspace_premium_outlined, tr('חבילות ומודולים', 'Plans & modules')),
-            _tabChip('community', Icons.groups_2_outlined, tr('מגרשים של שחקנים', "Players' courts")),
+            if (kPlayerGamesOn) _tabChip('community', Icons.groups_2_outlined, tr('מגרשים של שחקנים', "Players' courts")),
           ]),
         ),
         Expanded(child: switch (_tab) {
@@ -8201,6 +8201,17 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
       var cityHe = (venueById(_clubId)?['region'] as String?) ?? '';
       if (_clubId == _newClub) {
         final clubName = _clubNameCtrl.text.trim();
+        // One place per real club: no second copy under the same name.
+        final same = venues.where((v) =>
+            normalizeVenueName((v['name'] as String?) ?? '') == normalizeVenueName(clubName)).toList();
+        if (same.isNotEmpty) {
+          setState(() {
+            _saving = false;
+            _error = tr('כבר קיים מקום בשם "${same.first['name']}". בחר אותו ברשימת המקומות במקום ליצור חדש.',
+                'A place named "${same.first['name']}" already exists. Pick it from the list instead of creating a new one.');
+          });
+          return;
+        }
         // Both names come from the list entry of the Hebrew city, so the
         // English one can't be a different (or mistyped) place.
         final listed = exactCity(_cityHeCtrl.text) ?? (_cityHeCtrl.text.trim(), _cityEnCtrl.text.trim());
@@ -8598,7 +8609,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
 
                         const NextGameCard(),
 
-                        organizeGameCard(context),
+                        if (kPlayerGamesOn) organizeGameCard(context),
 
                         if (!isGuestUser) const PushPromptBanner(),
 
@@ -11117,7 +11128,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
 
   Future<void> _find() async {
     final typed = _ctrl.text.trim().toUpperCase();
-    if (isGameCode(typed)) {
+    if (kPlayerGamesOn && isGameCode(typed)) {
       navigateTo(context, GameScreen(code: typed));
       return;
     }
@@ -11222,11 +11233,11 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
         child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.person_outline, color: accentGreen, size: 16), const SizedBox(width: 6), Text('${tr('מצטרף כ','Joining as')}: $_myName', style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold, fontSize: 13))])),
       const SizedBox(height: 28),
       Text(tr('הכנס את הקוד שקיבלת מחבר','ENTER THE CODE A FRIEND SENT YOU'), style: TextStyle(color: textSecondary, fontSize: 11, letterSpacing: isHebrew ? 0 : 3)), const SizedBox(height: 4),
-      Text(tr('קוד הזמנה (4 ספרות) או קוד משחק (6 ספרות)', 'A booking code (4 digits) or a game code (6 digits)'), style: TextStyle(color: textTertiary, fontSize: 11)),
+      if (kPlayerGamesOn) Text(tr('קוד הזמנה (4 ספרות) או קוד משחק (6 ספרות)', 'A booking code (4 digits) or a game code (6 digits)'), style: TextStyle(color: textTertiary, fontSize: 11)),
       const SizedBox(height: 12),
       // 4 digits: a booking; 6 digits: a game players organized.
       TextField(controller: _ctrl, textAlign: TextAlign.center, style: TextStyle(color: accentGreen, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 8),
-        keyboardType: TextInputType.number, maxLength: 6,
+        keyboardType: TextInputType.number, maxLength: kPlayerGamesOn ? 6 : 4,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         textDirection: TextDirection.ltr,
         decoration: InputDecoration(hintText: '0000', hintStyle: TextStyle(color: mutedIcon, fontSize: 32, letterSpacing: 12), filled: true, fillColor: cardColor, counterText: '',
@@ -11879,11 +11890,11 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
           return TabBarView(controller: _tab, children: [
             Column(children: [
               const MyFixedSlotsCard(),
-              const MyGamesSection(upcoming: true),
+              if (kPlayerGamesOn) const MyGamesSection(upcoming: true),
               Expanded(child: _buildList(context, upcoming, myName, user, tr('אין הזמנות עתידיות','No upcoming bookings'))),
             ]),
             Column(children: [
-              const MyGamesSection(upcoming: false),
+              if (kPlayerGamesOn) const MyGamesSection(upcoming: false),
               Expanded(child: _buildList(context, past, myName, user, tr('אין היסטוריה','No booking history'), isPast: true)),
             ]),
           ]);

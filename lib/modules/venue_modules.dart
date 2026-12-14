@@ -152,7 +152,7 @@ class VenueMoreView extends StatelessWidget {
                     : SchoolOffView(venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); }),
               )))),
           // A players' court the owner linked to this venue: its history.
-          if (venue != null)
+          if (venue != null && kPlayerGamesOn)
             StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
               stream: FirebaseFirestore.instance.collection('community_venues')
                   .where('linkedVenueId', isEqualTo: venue!['id']).limit(1).snapshots(),
