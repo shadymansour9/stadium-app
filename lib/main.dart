@@ -11117,7 +11117,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
 
   Future<void> _find() async {
     final typed = _ctrl.text.trim().toUpperCase();
-    if (RegExp(r'^[A-Z2-9]{6}$').hasMatch(typed) && RegExp(r'[A-Z]').hasMatch(typed)) {
+    if (isGameCode(typed)) {
       navigateTo(context, GameScreen(code: typed));
       return;
     }
@@ -11222,12 +11222,12 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
         child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.person_outline, color: accentGreen, size: 16), const SizedBox(width: 6), Text('${tr('מצטרף כ','Joining as')}: $_myName', style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold, fontSize: 13))])),
       const SizedBox(height: 28),
       Text(tr('הכנס את הקוד שקיבלת מחבר','ENTER THE CODE A FRIEND SENT YOU'), style: TextStyle(color: textSecondary, fontSize: 11, letterSpacing: isHebrew ? 0 : 3)), const SizedBox(height: 4),
-      Text(tr('קוד הזמנה (4 ספרות) או קוד משחק (6 תווים)', 'A booking code (4 digits) or a game code (6 characters)'), style: TextStyle(color: textTertiary, fontSize: 11)),
+      Text(tr('קוד הזמנה (4 ספרות) או קוד משחק (6 ספרות)', 'A booking code (4 digits) or a game code (6 digits)'), style: TextStyle(color: textTertiary, fontSize: 11)),
       const SizedBox(height: 12),
-      // 4 digits: a booking; 6 letters/digits: a game players organized.
+      // 4 digits: a booking; 6 digits: a game players organized.
       TextField(controller: _ctrl, textAlign: TextAlign.center, style: TextStyle(color: accentGreen, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 8),
-        keyboardType: TextInputType.text, textCapitalization: TextCapitalization.characters, maxLength: 6,
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9]'))],
+        keyboardType: TextInputType.number, maxLength: 6,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
         textDirection: TextDirection.ltr,
         decoration: InputDecoration(hintText: '0000', hintStyle: TextStyle(color: mutedIcon, fontSize: 32, letterSpacing: 12), filled: true, fillColor: cardColor, counterText: '',
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: borderColor)),

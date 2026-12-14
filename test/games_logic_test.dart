@@ -121,11 +121,14 @@ void main() {
     expect((s.paid, s.claimed, s.unpaid, s.collected, s.expected), (2, 1, 1, 40, 80));
   });
 
-  test('join codes: 6 characters, no look-alikes', () {
+  test('join codes: 6 digits, not starting with 0; told apart from booking codes', () {
     for (var i = 0; i < 200; i++) {
       final c = newGameCode(Random(i));
-      expect(c.length, 6);
-      expect(RegExp(r'^[A-HJ-NP-Z2-9]{6}$').hasMatch(c), isTrue);
+      expect(RegExp(r'^[1-9][0-9]{5}$').hasMatch(c), isTrue);
+      expect(isGameCode(c), isTrue);
     }
+    expect(isGameCode('4821'), isFalse); // a booking code
+    expect(isGameCode('K7MP2X'), isTrue); // an older game code
+    expect(isGameCode('12345'), isFalse);
   });
 }
