@@ -643,13 +643,14 @@ describe("player games (courts without an owner)", () => {
       return status;
     });
   }
-  async function joinGame(db, args, tries = 12) {
+  async function joinGame(db, args, tries = 30) {
     for (let i = 0; ; i++) {
       try {
         return await joinGameOnce(db, args);
       } catch (e) {
         if (!/permission|aborted|contention|precondition/i.test(String(e.code || e.message)) || i >= tries - 1) throw e;
-        await new Promise((r) => setTimeout(r, 20 + Math.random() * 120));
+        // Like the app: back off longer each time, with jitter.
+        await new Promise((r) => setTimeout(r, Math.min(1000, 25 * 2 ** i) * (0.5 + Math.random())));
       }
     }
   }
@@ -682,7 +683,7 @@ describe("player games (courts without an owner)", () => {
       const players = await ctx.firestore().collection("games/pg1/players").get();
       assert.strictEqual(players.docs.filter((d) => d.data().status === "confirmed").length, 14);
     });
-  });
+  }).timeout(120000); // the newer emulator queues the 20 transactions
 
   it("a guest joins only with the code from the link (and a phone)", async () => {
     await assertFails(joinGameOnce(guestDb(), {uid: "guest1", code: "WRONG1", guest: true}));
