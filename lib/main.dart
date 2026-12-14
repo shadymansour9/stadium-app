@@ -40,6 +40,7 @@ part 'modules/crm_screens.dart';
 part 'modules/store_admin.dart';
 part 'modules/store_shop.dart';
 part 'games/community_courts.dart';
+part 'games/game_create.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -8583,6 +8584,8 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
                         ],
 
                         const NextGameCard(),
+
+                        organizeGameCard(context),
 
                         if (!isGuestUser) const PushPromptBanner(),
 

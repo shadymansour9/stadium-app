@@ -749,6 +749,15 @@ describe("player games (courts without an owner)", () => {
     await assertSucceeds(organize(parent(5), "parent5"));
   });
 
+  it("a join code already in use can't be taken by another game", async () => {
+    const db = parent(5);
+    const batch = db.batch();
+    batch.set(db.doc("games/pg10"), game({organizerId: "parent5"}));
+    batch.set(db.doc("games/pg10/private/meta"), {code: "ABC234"});
+    batch.set(db.doc("game_codes/ABC234"), {gameId: "pg10"});
+    await assertFails(batch.commit());
+  });
+
   it("the organizer (who took the court) is in from the start, even before registration opens", async () => {
     const organizeIn = (db, uid, gameId, extra = {}) => {
       const batch = db.batch();
