@@ -39,4 +39,19 @@ void main() {
     expect(found, 1);
     await tester.pumpWidget(const SizedBox()); // stop the animation
   });
+
+  test('match room: names from the roster, else by position', () {
+    expect(bookingRoster({'playerIds': ['a', 'b'], 'players': ['Dana', 'Avi'], 'roster': {'b': 'Avraham'}}),
+      {'a': 'Dana', 'b': 'Avraham'});
+    expect(bookingRoster({'playerIds': ['a', ''], 'players': ['Dana']}), {'a': 'Dana'});
+  });
+
+  test('match room: MVP opens after the game, for 3 days', () {
+    final b = {'date': '10/6', 'time': '20:00 - 22:00', 'durationMinutes': 120};
+    final start = bookingStart(b)!;
+    expect(bookingOver(b, start.add(const Duration(minutes: 30))), isFalse);
+    expect(mvpOpen(b, start.add(const Duration(minutes: 30))), isFalse);
+    expect(mvpOpen(b, start.add(const Duration(hours: 3))), isTrue);
+    expect(mvpOpen(b, start.add(const Duration(days: 4))), isFalse);
+  });
 }

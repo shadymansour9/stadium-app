@@ -45,6 +45,7 @@ part 'games/game_create.dart';
 part 'games/game_page.dart';
 part 'home/home_hero.dart';
 part 'home/price_split.dart';
+part 'home/match_room.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -1455,6 +1456,8 @@ Future<void> _eraseMyData(User user) async {
     await ref.update({
       'players': FieldValue.arrayRemove([myName]),
       'playerIds': FieldValue.arrayRemove([uid]),
+      'roster.$uid': FieldValue.delete(),
+      'attending.$uid': FieldValue.delete(),
     });
   }
   for (final d in (await db.collection('fixed_requests').where('userId', isEqualTo: uid).get()).docs) {
@@ -9262,11 +9265,13 @@ class NextGameCard extends StatelessWidget {
         final until = DateTime(now.year, now.month, now.day + 2);
         Map<String, dynamic>? next;
         DateTime? nextStart;
+        String? nextId;
         for (final d in snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
           final s = bookingStart(d.data());
           if (s == null || s.isBefore(now) || !s.isBefore(until)) continue;
           if (nextStart == null || s.isBefore(nextStart)) {
             next = d.data();
+            nextId = d.id;
             nextStart = s;
           }
         }
@@ -9283,7 +9288,7 @@ class NextGameCard extends StatelessWidget {
               color: accentGreen.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(radiusLg),
               child: InkWell(
-                onTap: () => openPlayerTab(context, 1),
+                onTap: () => navigateTo(context, MatchRoomScreen(bookingId: nextId!)),
                 borderRadius: BorderRadius.circular(radiusLg),
                 child: Padding(
                   padding: const EdgeInsets.all(spaceSm),
@@ -10427,6 +10432,7 @@ class _BookingScreenState extends State<BookingScreen> {
       if (_payMethod != null) ...{'payMethod': _payMethod, 'paymentStatus': 'unpaid'},
       'players': [myName],
       'playerIds': [if (user != null) user.uid],
+      if (user != null) 'roster': {user.uid: myName},
       'createdAt': DateTime.now().toIso8601String(),
       'maxPlayers': _maxPlayersForBooking,
       if (isRacketSport(_sport)) ...{
@@ -11251,6 +11257,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
       await ref.update({
         'players': FieldValue.arrayUnion([_myName]),
         'playerIds': FieldValue.arrayUnion([FirebaseAuth.instance.currentUser?.uid ?? '']),
+        'roster.${FirebaseAuth.instance.currentUser?.uid ?? ''}': _myName,
       });
       return null;
     } on FirebaseException catch (e) {
@@ -11295,6 +11302,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     await FirebaseFirestore.instance.collection('bookings').doc(_booking!['id']).update({
       'players': FieldValue.arrayUnion([_myName]),
       'playerIds': FieldValue.arrayUnion([FirebaseAuth.instance.currentUser?.uid ?? '']),
+      'roster.${FirebaseAuth.instance.currentUser?.uid ?? ''}': _myName,
     });
     final user = FirebaseAuth.instance.currentUser;
     await FirebaseFirestore.instance.collection('notifications').add({
@@ -11317,6 +11325,8 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     await FirebaseFirestore.instance.collection('bookings').doc(_booking!['id']).update({
       'players': FieldValue.arrayRemove([_myName]),
       'playerIds': FieldValue.arrayRemove([FirebaseAuth.instance.currentUser?.uid ?? '']),
+      'roster.${FirebaseAuth.instance.currentUser?.uid ?? ''}': FieldValue.delete(),
+      'attending.${FirebaseAuth.instance.currentUser?.uid ?? ''}': FieldValue.delete(),
     });
     setState(() { _success=tr('הוסרת מההזמנה ✓','Removed ✓'); _loading=false; _joined=false; _booking=null; });
   }
@@ -11374,6 +11384,17 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
               style: TextButton.styleFrom(backgroundColor: Colors.red.withValues(alpha: 0.08), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Colors.red.withValues(alpha: 0.3)))),
               child: Text(tr('עזוב משחק','LEAVE GAME'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w900)))),
           ],
+        ],
+        // In the game: who's coming, teams and the MVP live in the room.
+        if (_joined && _booking != null) ...[
+          const SizedBox(height: 10),
+          Semantics(identifier: 'join_open_room', button: true, container: true, child: SizedBox(width: double.infinity, height: 50, child: ElevatedButton.icon(
+            onPressed: () => navigateTo(context, MatchRoomScreen(bookingId: _booking!['id'] as String)),
+            icon: const Icon(Icons.groups_rounded),
+            label: Text(tr('לחדר המשחק: מי מגיע וקבוצות', "Match room: who's coming, teams"), style: const TextStyle(fontWeight: FontWeight.w900)),
+            style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: onAccent, iconColor: onAccent,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+          ))),
         ],
       ],
     ])))),
@@ -11914,6 +11935,8 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
       await FirebaseFirestore.instance.collection('bookings').doc(docId).update({
         'players': FieldValue.arrayRemove([myName]),
         'playerIds': FieldValue.arrayRemove([FirebaseAuth.instance.currentUser?.uid ?? '']),
+        'roster.${FirebaseAuth.instance.currentUser?.uid ?? ''}': FieldValue.delete(),
+        'attending.${FirebaseAuth.instance.currentUser?.uid ?? ''}': FieldValue.delete(),
       });
       if (!mounted) return;
       setState(_refresh);
@@ -12066,7 +12089,21 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
               const SizedBox(height: 6),
               GameCountdown(start: bookingStart(b)!, durationMinutes: (b['durationMinutes'] as int?) ?? 60),
             ],
-            if (players.isNotEmpty && !isPast) ...[const SizedBox(height: 10), playersFill(have: players.length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b))]
+            if (players.isNotEmpty && !isPast) ...[const SizedBox(height: 10), playersFill(have: players.length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b))],
+            if (!isPast || mvpOpen(b, DateTime.now())) ...[
+              const SizedBox(height: 10),
+              Semantics(identifier: 'match_room_${doc.id}', button: true, container: true, child: SizedBox(
+                width: double.infinity, height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: () => navigateTo(context, MatchRoomScreen(bookingId: doc.id)),
+                  icon: Icon(isPast ? Icons.emoji_events_outlined : Icons.groups_rounded, size: 18, color: accentGreen),
+                  label: Text(isPast ? tr('הצבעה על MVP', 'Vote for the MVP') : tr('חדר המשחק · מי מגיע וקבוצות', 'Match room · who\u2019s coming, teams'),
+                    style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+                  style: OutlinedButton.styleFrom(side: BorderSide(color: accentGreen.withValues(alpha: 0.5)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                ),
+              )),
+            ]
             else if (players.isNotEmpty) ...[const SizedBox(height:8),Text('${tr('שחקנים','Players')}: ${players.length}/${b['maxPlayers'] ?? 15}', style: TextStyle(color: textSecondary, fontSize: 12))],
             if (isOrg && b['payMethod'] != null) ...[
               const SizedBox(height: 8),

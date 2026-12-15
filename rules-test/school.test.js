@@ -458,6 +458,50 @@ describe("paid modules (licensing): the store", () => {
   });
 });
 
+describe("match room (a booking's players)", () => {
+  beforeEach(async () => {
+    await seed({
+      "bookings/m1": {userId: "parent0", userName: "Dana", playerIds: ["parent0", "parent1"], players: ["Dana", "Avi"],
+        roster: {parent0: "Dana", parent1: "Avi"}, stadiumId: "s1", stadiumName: "Court 1", date: "5/12", time: "18:00 - 20:00", maxPlayers: 15},
+    });
+  });
+
+  it("joining writes your own name; you can't rename others", async () => {
+    const p2 = parent(2);
+    await assertSucceeds(p2.doc("bookings/m1").update({
+      players: require("firebase/compat/app").default.firestore.FieldValue.arrayUnion("Moshe"),
+      playerIds: require("firebase/compat/app").default.firestore.FieldValue.arrayUnion("parent2"),
+      "roster.parent2": "Moshe",
+    }));
+    await assertFails(p2.doc("bookings/m1").update({"roster.parent1": "Someone"}));
+  });
+
+  it("coming or not: only for yourself, only once you're in, only yes or no", async () => {
+    await assertSucceeds(parent(1).doc("bookings/m1").update({"attending.parent1": "yes"}));
+    await assertSucceeds(parent(1).doc("bookings/m1").update({"attending.parent1": "no"}));
+    await assertFails(parent(1).doc("bookings/m1").update({"attending.parent0": "no"}));
+    await assertFails(parent(1).doc("bookings/m1").update({"attending.parent1": "maybe"}));
+    await assertFails(parent(3).doc("bookings/m1").update({"attending.parent3": "yes"}));
+  });
+
+  it("teams: the booker splits them, a player can't", async () => {
+    await assertSucceeds(parent(0).doc("bookings/m1").update({teams: {parent0: "A", parent1: "B"}}));
+    await assertFails(parent(1).doc("bookings/m1").update({teams: {parent1: "A"}}));
+  });
+
+  it("MVP: one vote each, not for yourself, only players vote and get votes", async () => {
+    const vote = (n, forUid) => parent(n).doc(`bookings/m1/votes/parent${n}`).set({for: forUid, at: "now"});
+    await assertFails(vote(1, "parent1"));
+    await assertFails(vote(1, "parent7"));
+    await assertFails(vote(3, "parent0"));
+    await assertSucceeds(vote(1, "parent0"));
+    await assertFails(vote(1, "parent0")); // already voted (no changing)
+    await assertFails(parent(0).doc("bookings/m1/votes/parent1").set({for: "parent0", at: "now"}));
+    await assertSucceeds(parent(0).collection("bookings/m1/votes").get());
+    await assertFails(parent(3).collection("bookings/m1/votes").get());
+  });
+});
+
 describe("bookings privacy", () => {
   beforeEach(async () => {
     await seed({
