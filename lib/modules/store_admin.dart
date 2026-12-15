@@ -232,7 +232,7 @@ class _OrderCardState extends State<_OrderCard> {
     final phone = (o['phone'] as String?) ?? '';
     final open = status == kOrderNew || status == kOrderReady;
     Widget action(String id, IconData icon, String label, Color color, VoidCallback onTap) =>
-        Expanded(child: _adminActionButton('${id}_${widget.id}', icon, label, color, _busy ? () {} : onTap));
+        Expanded(child: adminActionButton('${id}_${widget.id}', icon, label, color, _busy ? () {} : onTap));
     return Semantics(
       identifier: 'store_order_${widget.id}',
       container: true,
@@ -317,10 +317,10 @@ class _StoreRevenue extends StatelessWidget {
           padding: const EdgeInsets.all(spaceMd),
           children: [
             AdaptiveGrid(children: [
-              _adminStatTile('₪${todayTotal.round()}', tr('היום', 'Today'), Icons.today_rounded, accentGreen),
-              _adminStatTile('₪${monthTotal.round()}', tr('החודש', 'This month'), Icons.calendar_month_rounded, accentTeal),
-              _adminStatTile('₪${monthPaid.round()}', tr('נגבה החודש', 'Collected this month'), Icons.payments_rounded, colorInfo),
-              _adminStatTile('₪${unpaid.round()}', tr('עוד לא שולם', 'Still unpaid'), Icons.money_off_rounded, colorError),
+              adminStatTile('₪${todayTotal.round()}', tr('היום', 'Today'), Icons.today_rounded, accentGreen),
+              adminStatTile('₪${monthTotal.round()}', tr('החודש', 'This month'), Icons.calendar_month_rounded, accentTeal),
+              adminStatTile('₪${monthPaid.round()}', tr('נגבה החודש', 'Collected this month'), Icons.payments_rounded, colorInfo),
+              adminStatTile('₪${unpaid.round()}', tr('עוד לא שולם', 'Still unpaid'), Icons.money_off_rounded, colorError),
             ]),
             const SizedBox(height: spaceLg),
             choiceLabel(tr('לפי יום (14 ימים)', 'By day (14 days)')),

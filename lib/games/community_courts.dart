@@ -269,7 +269,7 @@ class _CommunityCourtEditScreenState extends State<CommunityCourtEditScreen> {
               'With a link players get a "Navigate" button, and we can tell it\'s the same court.'),
             style: TextStyle(color: textSecondary, fontSize: 12)),
           const SizedBox(height: spaceLg),
-          _adminHint(tr('רק שם וכתובת. בלי לוגו ובלי תמונות של המגרש. המגרש יופיע כ"לא רשום באפליקציה".',
+          adminHint(tr('רק שם וכתובת. בלי לוגו ובלי תמונות של המגרש. המגרש יופיע כ"לא רשום באפליקציה".',
               'Name and address only, no logo or photos of the court. It shows as "not registered in the app".')),
           const SizedBox(height: spaceLg),
           appPrimaryButton(
@@ -419,7 +419,7 @@ class _OwnerCommunityCourtsViewState extends State<OwnerCommunityCourtsView> {
         final all = _liveCourts(snap.data);
         final shown = all.where((c) => _courtMatches(c, _search.text)).toList();
         return ListView(padding: const EdgeInsets.all(spaceMd), children: [
-          _adminHint(tr('מגרשים שלא רשומים באפליקציה, לשחקנים שמארגנים משחקים לבד. הוסף מראש את המגרשים שאתה מכיר; שחקנים יכולים להוסיף עוד. לחיצה על מגרש: דף, עריכה, איחוד כפולים, וקישור למקום רשום.',
+          adminHint(tr('מגרשים שלא רשומים באפליקציה, לשחקנים שמארגנים משחקים לבד. הוסף מראש את המגרשים שאתה מכיר; שחקנים יכולים להוסיף עוד. לחיצה על מגרש: דף, עריכה, איחוד כפולים, וקישור למקום רשום.',
               "Courts not registered in the app, for players who organize games themselves. Add the courts you know; players can add more. Tap a court: page, edit, merge duplicates, link to a registered venue.")),
           const SizedBox(height: spaceSm),
           Row(children: [
@@ -503,9 +503,9 @@ class CommunityVenueScreen extends StatelessWidget {
                 navigateButtons(context, v),
                 const SizedBox(height: spaceMd),
                 AdaptiveGrid(children: [
-                  _adminStatTile('$thisMonth', tr('משחקים החודש', 'Games this month'), Icons.calendar_month_rounded, accentGreen),
-                  _adminStatTile('${(v['uniquePlayersCount'] as num?) ?? 0}', tr('שחקנים שונים', 'Different players'), Icons.groups_rounded, colorInfo),
-                  _adminStatTile('${(v['gamesCount'] as num?) ?? 0}', tr('משחקים בסך הכול', 'Games in all'), Icons.sports_soccer_rounded, accentTeal),
+                  adminStatTile('$thisMonth', tr('משחקים החודש', 'Games this month'), Icons.calendar_month_rounded, accentGreen),
+                  adminStatTile('${(v['uniquePlayersCount'] as num?) ?? 0}', tr('שחקנים שונים', 'Different players'), Icons.groups_rounded, colorInfo),
+                  adminStatTile('${(v['gamesCount'] as num?) ?? 0}', tr('משחקים בסך הכול', 'Games in all'), Icons.sports_soccer_rounded, accentTeal),
                 ]),
                 const SizedBox(height: spaceLg),
                 choiceLabel(tr('משחקים פתוחים', 'Open games')),
@@ -534,7 +534,7 @@ class CommunityVenueScreen extends StatelessWidget {
                     ),
                 const SizedBox(height: spaceLg),
                 if (venueById((v['linkedVenueId'] as String?) ?? '') == null) ...[
-                _adminHint(tr('המגרש לא רשום באפליקציה. את המשחקים כאן מארגנים השחקנים עצמם.',
+                adminHint(tr('המגרש לא רשום באפליקציה. את המשחקים כאן מארגנים השחקנים עצמם.',
                     'This court is not registered in the app. Players organize the games here themselves.')),
                 const SizedBox(height: spaceSm),
                 Center(child: TextButton.icon(
@@ -610,7 +610,7 @@ class _CourtRequestScreenState extends State<CourtRequestScreen> {
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: Form(
         key: _formKey,
         child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
-          _adminHint(tr('את המגרשים מוסיפים אצלנו, כדי שהרשימה תישאר מסודרת. שלח את הפרטים ונוסיף אותו בהקדם.',
+          adminHint(tr('את המגרשים מוסיפים אצלנו, כדי שהרשימה תישאר מסודרת. שלח את הפרטים ונוסיף אותו בהקדם.',
               'We add the courts ourselves so the list stays tidy. Send the details and we will add it soon.')),
           const SizedBox(height: spaceMd),
           appTextField(controller: _name, label: tr('שם המגרש', 'Court name'), icon: Icons.sports_soccer_rounded, identifier: 'court_request_name',

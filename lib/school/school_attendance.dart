@@ -71,7 +71,7 @@ class SchoolAttendanceGroupsScreen extends StatelessWidget {
           return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
             padding: const EdgeInsets.all(spaceMd),
             children: [
-              _adminHint(tr('לא חובה לסמן נוכחות. מי שמסמן — בכרטיסייה יורד אימון אוטומטית, וההורה רואה כמה נשארו.',
+              adminHint(tr('לא חובה לסמן נוכחות. מי שמסמן — בכרטיסייה יורד אימון אוטומטית, וההורה רואה כמה נשארו.',
                   "Marking attendance is optional. When you mark it, punch cards go down by one and parents see what's left.")),
               const SizedBox(height: spaceMd),
               AdaptiveGrid(children: [

@@ -418,7 +418,7 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
             ),
           )),
           const SizedBox(height: spaceSm),
-          _adminHint(tr('המשחק לא תופס את המגרש באפליקציה ולא חוסם אף אחד. את המגרש סוגרים מול המגרש עצמו.',
+          adminHint(tr('המשחק לא תופס את המגרש באפליקציה ולא חוסם אף אחד. את המגרש סוגרים מול המגרש עצמו.',
               "The game doesn't book the court in the app or block anyone. You arrange the court with the court itself.")),
           const SizedBox(height: spaceLg),
           appPrimaryButton(
@@ -487,14 +487,14 @@ class GameShareScreen extends StatelessWidget {
                   )),
                   const SizedBox(height: spaceXs),
                   Row(children: [
-                    Expanded(child: _adminActionButton('game_share_copy', Icons.link, tr('העתק קישור', 'Copy link'), colorInfo, () async {
+                    Expanded(child: adminActionButton('game_share_copy', Icons.link, tr('העתק קישור', 'Copy link'), colorInfo, () async {
                       await Clipboard.setData(ClipboardData(text: link));
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied')), backgroundColor: accentGreen));
                       }
                     })),
                     const SizedBox(width: spaceXs),
-                    Expanded(child: _adminActionButton('game_share_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
+                    Expanded(child: adminActionButton('game_share_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
                       try {
                         await SharePlus.instance.share(ShareParams(text: message));
                       } catch (_) {
@@ -504,7 +504,7 @@ class GameShareScreen extends StatelessWidget {
                   ]),
                   if (g['weekly'] != null) ...[
                     const SizedBox(height: spaceMd),
-                    _adminHint(tr('משחק קבוע: בכל שבוע ייווצר משחק חדש עם קישור חדש, ותקבל התראה לשלוח אותו לקבוצה.',
+                    adminHint(tr('משחק קבוע: בכל שבוע ייווצר משחק חדש עם קישור חדש, ותקבל התראה לשלוח אותו לקבוצה.',
                         "Weekly game: each week a new game with a new link is made, and you'll get a reminder to send it.")),
                   ],
                 ],

@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert' show base64Decode, base64Encode;
-import 'dart:typed_data' show Uint8List;
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -38,6 +37,22 @@ import 'services/lang.dart';
 import 'services/navigation.dart';
 import 'services/push_service.dart';
 import 'services/roles.dart';
+import 'widgets/adaptive_grid.dart';
+import 'widgets/admin_widgets.dart';
+import 'widgets/app_bars.dart';
+import 'widgets/app_logo.dart';
+import 'widgets/booking_details_dialog.dart';
+import 'widgets/booking_share_panel.dart';
+import 'widgets/city_field.dart';
+import 'widgets/court_info.dart';
+import 'widgets/design_widgets.dart';
+import 'widgets/guest_gate.dart';
+import 'widgets/manual_booking_dialog.dart';
+import 'widgets/my_fixed_slots_card.dart';
+import 'widgets/next_game_card.dart';
+import 'widgets/no_show_button.dart';
+import 'widgets/privacy_link.dart';
+import 'widgets/push_prompt_banner.dart';
 
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
@@ -196,1179 +211,6 @@ void openVenueBooking(BuildContext context, Map<String, dynamic> venue) {
   navigateTo(context, BookingScreen(stadium: courts.first, courts: courts));
 }
 
-/// Code, QR and link for inviting friends to a booking.
-class BookingSharePanel extends StatelessWidget {
-  final String bookingId;
-  final String code;
-  final String summary;
-
-  const BookingSharePanel({super.key, required this.bookingId, required this.code, required this.summary});
-
-  void _snack(BuildContext context, String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(text),
-      backgroundColor: accentGreen,
-      duration: const Duration(seconds: 2),
-    ));
-  }
-
-  Future<void> _sendLink(BuildContext context, String link) async {
-    final text = tr('הצטרף למשחק: $summary\nקוד: $code\n$link', 'Join the game: $summary\nCode: $code\n$link');
-    try {
-      await SharePlus.instance.share(ShareParams(text: text, subject: 'STADIUM'));
-    } catch (_) {
-      await Clipboard.setData(ClipboardData(text: text));
-      if (context.mounted) _snack(context, tr('הקישור הועתק', 'Link copied'));
-    }
-  }
-
-  Widget _action(String id, IconData icon, String label, VoidCallback onTap) => Expanded(
-    child: Semantics(
-      identifier: id,
-      button: true,
-      container: true,
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 16, color: accentGreen),
-        label: Text(label, style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w800)),
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-          side: BorderSide(color: accentGreen.withValues(alpha: 0.4)),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-        ),
-      ),
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    final link = bookingJoinLink(bookingId);
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Semantics(
-        identifier: 'share_whatsapp',
-        button: true,
-        container: true,
-        child: SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            onPressed: () => sendWhatsApp(context,
-              tr('בואו לשחק! ⚽ $summary\nלהצטרפות: $link\nקוד: $code', "Let's play! ⚽ $summary\nJoin: $link\nCode: $code")),
-            icon: const Icon(Icons.chat),
-            label: Text(tr('שלח לחברים בוואטסאפ', 'Send to friends on WhatsApp'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF25D366),
-              foregroundColor: Colors.white, iconColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 14),
-      Text(tr('או שלח את הקוד', 'OR SHARE THE CODE'), style: TextStyle(color: textSecondary, fontSize: 11, letterSpacing: isHebrew ? 0 : 2)),
-      const SizedBox(height: 8),
-      GestureDetector(
-        onTap: () async {
-          await Clipboard.setData(ClipboardData(text: code));
-          if (context.mounted) _snack(context, tr('הקוד הועתק!', 'Code copied!'));
-        },
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12), border: Border.all(color: accentGreen.withValues(alpha: 0.3))),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Semantics(
-                identifier: 'share_code',
-                container: true,
-                child: Text(code, style: TextStyle(color: accentGreen, fontSize: 40, fontWeight: FontWeight.w900, letterSpacing: 10)),
-              ),
-              const SizedBox(width: 12),
-              Icon(Icons.copy_outlined, color: accentGreen, size: 20),
-            ]),
-          ),
-        ),
-      ),
-      const SizedBox(height: 4),
-      Text(tr('לחץ על הקוד להעתקה', 'Tap code to copy'), style: TextStyle(color: textSecondary, fontSize: 11)),
-      const SizedBox(height: 14),
-      // QR codes need dark modules on white to scan, in either app theme.
-      Semantics(
-        identifier: 'share_qr',
-        container: true,
-        image: true,
-        label: tr('ברקוד להצטרפות', 'Join QR code'),
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-          child: QrImageView(data: link, size: 170, backgroundColor: Colors.white, padding: EdgeInsets.zero),
-        ),
-      ),
-      const SizedBox(height: 6),
-      Text(tr('סריקה במצלמת הטלפון פותחת את ההזמנה', "Scan with a phone camera to open the booking"), style: TextStyle(color: textSecondary, fontSize: 11), textAlign: TextAlign.center),
-      const SizedBox(height: 14),
-      Row(children: [
-        _action('share_send_link', Icons.send_rounded, tr('שלח קישור', 'Send link'), () => _sendLink(context, link)),
-        const SizedBox(width: 8),
-        _action('share_copy_link', Icons.link_rounded, tr('העתק קישור', 'Copy link'), () async {
-          await Clipboard.setData(ClipboardData(text: link));
-          if (context.mounted) _snack(context, tr('הקישור הועתק', 'Link copied'));
-        }),
-      ]),
-    ]);
-  }
-}
-
-/// Picks the dates a fixed slot is free once (court admin or the player it
-/// belongs to). A date someone already booked can't be taken back.
-Future<void> showFixedSkipDialog(BuildContext context, String blockId, Map<String, dynamic> block) async {
-  final dates = nextFixedDates(block);
-  final before = fixedSkipDates(block).toSet();
-  final chosen = await showDialog<Set<String>>(context: context, builder: (dctx) {
-    final sel = {...before};
-    return StatefulBuilder(builder: (dctx, setD) => AlertDialog(
-      backgroundColor: cardColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text(tr('לא מגיעים? לפנות את השעה', 'Not coming? Free the slot'),
-        style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(tr('בתאריך שתסמן, השעות \u200E${fixedTimeLabel(block)}\u200F יהיו פנויות וכל אחד יוכל להזמין. בשבוע שאחרי הן חוזרות להיות קבועות.',
-            'On the dates you mark, ${fixedTimeLabel(block)} is free for anyone to book. The week after, it is fixed again.'),
-          style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4)),
-        const SizedBox(height: 14),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final d in dates)
-            Semantics(identifier: 'fixed_skip_${d.day}_${d.month}', container: true, button: true, child: FilterChip(
-              label: Text('${hebrewWeekday(d.weekday, isHebrew)} ${d.day}/${d.month}'),
-              selected: sel.contains(fixedDateKey(d)),
-              onSelected: (v) => setD(() => v ? sel.add(fixedDateKey(d)) : sel.remove(fixedDateKey(d))),
-              backgroundColor: bgSecondary,
-              selectedColor: accentGreen,
-              checkmarkColor: onAccent,
-              labelStyle: TextStyle(color: sel.contains(fixedDateKey(d)) ? onAccent : textPrimary, fontWeight: FontWeight.w700),
-              side: BorderSide(color: sel.contains(fixedDateKey(d)) ? accentGreen : borderColor),
-            )),
-        ]),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(dctx), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
-        Semantics(identifier: 'fixed_skip_save', container: true, button: true, child: ElevatedButton(
-          onPressed: () => Navigator.pop(dctx, sel),
-          style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: onAccent, iconColor: onAccent),
-          child: Text(tr('שמור', 'Save'), style: const TextStyle(fontWeight: FontWeight.w900)),
-        )),
-      ],
-    ));
-  });
-  if (chosen == null) return;
-  // Only upcoming dates are kept, so old ones don't pile up.
-  final upcoming = nextFixedDates(block, count: 26).map(fixedDateKey).toSet();
-  final keep = chosen.where(upcoming.contains).toSet();
-  try {
-    final takenBack = before.difference(keep).where(upcoming.contains).toList();
-    if (takenBack.isNotEmpty) {
-      final booked = await FirebaseFirestore.instance.collection('booking_slots')
-          .where('stadiumId', isEqualTo: block['stadiumId']).get();
-      final range = fixedRange(block);
-      final clash = takenBack.where((dk) => booked.docs.any((b) => b.data()['date'] == dk
-          && range != null && labelOverlaps(b.data()['time'] as String?, range))).toList();
-      if (clash.isNotEmpty) {
-        keep.addAll(clash);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(tr('ב-${clash.join(', ')} מישהו כבר הזמין את השעה, אז היא נשארת פנויה', 'Someone already booked ${clash.join(', ')}, so it stays free')),
-            backgroundColor: colorWarning,
-          ));
-        }
-        return saveSkips(context, blockId, keep, quiet: true);
-      }
-    }
-    await saveSkips(context, blockId, keep);
-  } catch (e) {
-    if (context.mounted) showAppError(context, e);
-  }
-}
-
-/// On My bookings: the player's own weekly fixed slots, with "not coming"
-/// to free a date for others.
-class MyFixedSlotsCard extends StatelessWidget {
-  const MyFixedSlotsCard({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return const SizedBox.shrink();
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('recurring_blocks').where('userId', isEqualTo: uid).snapshots(),
-      builder: (ctx, snap) {
-        final mine = (snap.data?.docs ?? const []).where((d) =>
-            (d.data()['active'] ?? true) == true && nextFixedDates(d.data(), count: 1).isNotEmpty).toList();
-        if (mine.isEmpty) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Column(children: [
-            for (final d in mine) _slot(context, d.id, d.data()),
-          ]),
-        );
-      },
-    );
-  }
-
-  Widget _slot(BuildContext context, String id, Map<String, dynamic> b) {
-    final next = nextFixedDates(b, count: 1).first;
-    final freed = fixedSkipDates(b).toSet();
-    final upcomingFreed = nextFixedDates(b, count: 26).map(fixedDateKey).where(freed.contains).toList();
-    final nextFree = freed.contains(fixedDateKey(next));
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.purple.withValues(alpha: 0.4))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Icon(Icons.event_repeat, color: Colors.purple, size: 18),
-          const SizedBox(width: 6),
-          Text(tr('השעה הקבועה שלך', 'YOUR FIXED SLOT'), style: const TextStyle(color: Colors.purple, fontSize: 11, fontWeight: FontWeight.w900)),
-        ]),
-        const SizedBox(height: 6),
-        Text((b['stadiumName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 16)),
-        const SizedBox(height: 2),
-        Text('${fixedDaysLabel(b)} · \u200E${fixedTimeLabel(b)}',
-          style: TextStyle(color: textSecondary, fontSize: 13)),
-        const SizedBox(height: 4),
-        Text(nextFree
-              ? tr('ב-${fixedDateKey(next)} פינית את השעה לאחרים', 'On ${fixedDateKey(next)} you freed it for others')
-              : tr('הבא: ${hebrewWeekday(next.weekday, isHebrew)} ${fixedDateKey(next)}', 'Next: ${hebrewWeekday(next.weekday, isHebrew)} ${fixedDateKey(next)}'),
-          style: TextStyle(color: nextFree ? colorWarning : accentGreen, fontSize: 13, fontWeight: FontWeight.w800)),
-        if (upcomingFreed.isNotEmpty && !(upcomingFreed.length == 1 && nextFree))
-          Text(tr('פנוי לאחרים: ${upcomingFreed.join(', ')}', 'Free for others: ${upcomingFreed.join(', ')}'),
-            style: TextStyle(color: textSecondary, fontSize: 12)),
-        const SizedBox(height: 8),
-        Semantics(identifier: 'my_fixed_skip_$id', container: true, button: true, child: OutlinedButton.icon(
-          onPressed: () => showFixedSkipDialog(context, id, b),
-          icon: Icon(Icons.event_busy_outlined, size: 18, color: accentGreen),
-          label: Text(tr('לא מגיעים? לפנות תאריך', 'Not coming? Free a date'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-          style: OutlinedButton.styleFrom(side: BorderSide(color: accentGreen.withValues(alpha: 0.5)),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-        )),
-      ]),
-    );
-  }
-}
-
-Widget privacyLink(BuildContext context) => Semantics(
-  identifier: 'privacy_link',
-  button: true,
-  container: true,
-  child: TextButton(
-    onPressed: () => openExternalLink(context, Uri.parse(privacyUrl())),
-    child: Text(tr('מדיניות פרטיות', 'Privacy policy'),
-      style: TextStyle(color: textSecondary, fontSize: 12, decoration: TextDecoration.underline)),
-  ),
-);
-
-/// Shown to guests on tabs that need an account (My bookings, Profile).
-class GuestGate extends StatelessWidget {
-  final String title;
-  final String message;
-  const GuestGate({super.key, required this.title, required this.message});
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: bgColor,
-    appBar: PlayerAppBar(title: title),
-    body: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(spaceLg),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Icon(Icons.lock_outline_rounded, color: textSecondary, size: 56),
-            const SizedBox(height: spaceMd),
-            Text(message, textAlign: TextAlign.center,
-              style: TextStyle(color: textSecondary, fontSize: 15, height: 1.4)),
-            const SizedBox(height: spaceLg),
-            appPrimaryButton(
-              label: tr('כניסה', 'Sign in'),
-              icon: Icons.login,
-              onPressed: () => navigateTo(context, const LoginScreen()),
-              identifier: 'guest_tab_sign_in',
-            ),
-            const SizedBox(height: spaceSm),
-            TextButton(
-              onPressed: () => navigateTo(context, const RegisterScreen()),
-              child: Text(tr('אין לך חשבון? הירשם', 'No account? Register'),
-                style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-            ),
-          ]),
-        ),
-      ),
-    ),
-  );
-}
-
-Widget appPrimaryButton({
-  required String label,
-  required VoidCallback? onPressed,
-  IconData? icon,
-  String? identifier,
-}) {
-  final button = SizedBox(
-    width: double.infinity,
-    height: 52,
-    child: ElevatedButton.icon(
-      onPressed: onPressed,
-      icon: icon != null ? Icon(icon, size: 20) : const SizedBox.shrink(),
-      label: Text(
-        label,
-        style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, letterSpacing: isHebrew ? 0 : 1),
-      ),
-      style: ElevatedButton.styleFrom(
-        backgroundColor: accentGreen,
-        foregroundColor: bgColor, iconColor: bgColor,
-        disabledBackgroundColor: borderColor,
-        disabledForegroundColor: textTertiary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLg)),
-        elevation: 0,
-      ),
-    ),
-  );
-  return identifier == null ? button : Semantics(identifier: identifier, child: button);
-}
-
-Widget appToolButton({
-  required IconData icon,
-  required String label,
-  VoidCallback? onTap,
-}) {
-  final enabled = onTap != null;
-  return InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(radiusLg),
-    child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(radiusLg),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: enabled ? accentGreen : textTertiary, size: 22),
-          const SizedBox(height: spaceXs),
-          Text(
-            label,
-            style: TextStyle(
-              color: enabled ? textPrimary : textTertiary,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-Widget appStatCell(String value, String label, {Color? valueColor}) {
-  return Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Text(
-        value,
-        style: TextStyle(
-          color: valueColor ?? accentGreen,
-          fontSize: 28,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-      const SizedBox(height: spaceMicro),
-      Text(
-        label,
-        style: TextStyle(
-          color: textSecondary,
-          fontSize: 10,
-          letterSpacing: isHebrew ? 0 : 2,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    ],
-  );
-}
-
-Widget appCard({required Widget child, EdgeInsets? padding}) {
-  return Container(
-    padding: padding ?? const EdgeInsets.all(spaceMd),
-    decoration: BoxDecoration(
-      color: cardColor,
-      borderRadius: BorderRadius.circular(radiusXl),
-      border: Border.all(color: borderColor),
-    ),
-    child: child,
-  );
-}
-
-Widget appBadge(String text, Color color) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(radiusXs),
-      border: Border.all(color: color.withValues(alpha: 0.3)),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: color,
-        fontSize: 10,
-        fontWeight: FontWeight.w800,
-        letterSpacing: isHebrew ? 0 : 1,
-      ),
-    ),
-  );
-}
-
-// ====================================================
-// SECONDARY BUTTON (outlined green)
-// ====================================================
-Widget appSecondaryButton({
-  required String label,
-  required VoidCallback? onPressed,
-  IconData? icon,
-}) {
-  return SizedBox(
-    width: double.infinity,
-    height: 48,
-    child: OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: icon != null ? Icon(icon, size: 18, color: accentGreen) : const SizedBox.shrink(),
-      label: Text(
-        label,
-        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: isHebrew ? 0 : 0.5, color: accentGreen),
-      ),
-      style: OutlinedButton.styleFrom(
-        side: BorderSide(color: accentGreen, width: 1.5),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLg)),
-        backgroundColor: cardColor,
-      ),
-    ),
-  );
-}
-
-// ====================================================
-// TERTIARY BUTTON (subtle, gray border)
-// ====================================================
-Widget appTertiaryButton({
-  required String label,
-  required VoidCallback? onPressed,
-  IconData? icon,
-}) {
-  return SizedBox(
-    width: double.infinity,
-    height: 44,
-    child: OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: icon != null ? Icon(icon, size: 16, color: textSecondary) : const SizedBox.shrink(),
-      label: Text(
-        label,
-        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: textPrimary),
-      ),
-      style: OutlinedButton.styleFrom(
-        side: BorderSide(color: borderColor),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-        backgroundColor: bgSecondary,
-      ),
-    ),
-  );
-}
-
-// ====================================================
-// INPUT FIELD (text input with icon)
-// ====================================================
-Widget appTextField({
-  required TextEditingController controller,
-  required String label,
-  String? hint,
-  IconData? icon,
-  bool obscure = false,
-  TextInputType keyboardType = TextInputType.text,
-  String? Function(String?)? validator,
-  VoidCallback? onTap,
-  bool readOnly = false,
-  String? identifier,
-  TextInputAction? textInputAction,
-  ValueChanged<String>? onSubmitted,
-}) {
-  final field = TextFormField(
-    controller: controller,
-    obscureText: obscure,
-    textInputAction: textInputAction,
-    onFieldSubmitted: onSubmitted,
-    keyboardType: keyboardType,
-    textDirection: obscure || keyboardType == TextInputType.emailAddress || keyboardType == TextInputType.phone
-        ? TextDirection.ltr
-        : null,
-    validator: validator,
-    onTap: onTap,
-    readOnly: readOnly,
-    style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w500),
-    decoration: InputDecoration(
-      labelText: label,
-      hintText: hint,
-      prefixIcon: icon != null ? Icon(icon, color: textSecondary, size: 20) : null,
-      labelStyle: TextStyle(color: textSecondary, fontSize: 13),
-      hintStyle: TextStyle(color: textTertiary, fontSize: 13),
-      filled: true,
-      fillColor: cardColor,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: BorderSide(color: borderColor),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: BorderSide(color: accentGreen, width: 2),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(radiusMd),
-        borderSide: BorderSide(color: colorError),
-      ),
-    ),
-  );
-  return identifier == null
-      ? field
-      : Semantics(identifier: identifier, container: true, child: field);
-}
-
-/// City input that suggests Israeli cities from the first letter typed
-/// (Hebrew or English). Only listed cities pass validation.
-/// [onPicked] gets the (Hebrew, English) pair when a suggestion is chosen.
-class CityField extends StatefulWidget {
-  final TextEditingController controller;
-  final String label;
-  final String? Function(String?)? validator;
-  final bool english;
-  final void Function((String, String) city)? onPicked;
-  final String? identifier;
-  const CityField({
-    super.key,
-    required this.controller,
-    required this.label,
-    this.validator,
-    this.english = false,
-    this.onPicked,
-    this.identifier,
-  });
-
-  @override
-  State<CityField> createState() => _CityFieldState();
-}
-
-class _CityFieldState extends State<CityField> {
-  final _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  String _name((String, String) c) => widget.english ? c.$2 : c.$1;
-
-  @override
-  Widget build(BuildContext context) {
-    return RawAutocomplete<(String, String)>(
-      textEditingController: widget.controller,
-      focusNode: _focus,
-      optionsBuilder: (value) => matchCities(value.text),
-      displayStringForOption: _name,
-      onSelected: (c) => widget.onPicked?.call(c),
-      fieldViewBuilder: (context, controller, focusNode, onSubmit) {
-        final field = TextFormField(
-          controller: controller,
-          focusNode: focusNode,
-          // Only cities from the list: free text like "kika nazareth" can't
-          // be matched to courts later.
-          validator: (v) {
-            final base = widget.validator?.call(v);
-            if (base != null) return base;
-            if ((v ?? '').trim().isEmpty) return null;
-            return exactCity(v!) == null
-                ? tr('בחר עיר מהרשימה שנפתחת', 'Pick a city from the list')
-                : null;
-          },
-          onEditingComplete: () {
-            // "נצרת " or "nazareth" becomes the list's exact spelling.
-            final c = exactCity(controller.text);
-            if (c != null) {
-              controller.text = widget.english ? c.$2 : c.$1;
-              widget.onPicked?.call(c);
-            }
-            focusNode.unfocus();
-          },
-          textDirection: widget.english ? TextDirection.ltr : null,
-          style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w500),
-          decoration: InputDecoration(
-            labelText: widget.label,
-            hintText: tr('הקלד את תחילת השם ובחר מהרשימה', 'Type the start and pick from the list'),
-            prefixIcon: Icon(Icons.location_city_outlined, color: textSecondary, size: 20),
-            labelStyle: TextStyle(color: textSecondary, fontSize: 13),
-            hintStyle: TextStyle(color: textTertiary, fontSize: 13),
-            filled: true,
-            fillColor: cardColor,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: accentGreen, width: 2)),
-            errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: colorError)),
-          ),
-          onFieldSubmitted: (_) => onSubmit(),
-        );
-        return widget.identifier == null
-            ? field
-            : Semantics(identifier: widget.identifier, container: true, child: field);
-      },
-      optionsViewBuilder: (context, onSelected, options) => Align(
-        alignment: AlignmentDirectional.topStart,
-        child: Material(
-          color: cardColor,
-          elevation: 6,
-          borderRadius: BorderRadius.circular(radiusMd),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 260, maxWidth: 420),
-            child: ListView(
-              padding: EdgeInsets.zero,
-              shrinkWrap: true,
-              children: [
-                for (final c in options)
-                  ListTile(
-                    dense: true,
-                    leading: Icon(Icons.place_outlined, color: accentGreen, size: 18),
-                    title: Text(_name(c), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w600)),
-                    subtitle: Text(widget.english ? c.$1 : c.$2, style: TextStyle(color: textTertiary, fontSize: 11)),
-                    onTap: () => onSelected(c),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ====================================================
-// SCREEN HEADER (page title with back button)
-// ====================================================
-Widget appScreenHeader(BuildContext context, String title, {String? subtitle, List<Widget>? actions}) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceMd),
-    decoration: BoxDecoration(
-      color: bgColor,
-      border: Border(bottom: BorderSide(color: borderColor)),
-    ),
-    child: Row(children: [
-      IconButton(
-        onPressed: () => Navigator.pop(context),
-        icon: Icon(Icons.arrow_back, color: textPrimary, size: 22),
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(),
-      ),
-      const SizedBox(width: spaceSm),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w800)),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
-              Text(subtitle, style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
-            ],
-          ],
-        ),
-      ),
-      if (actions != null) ...actions,
-    ]),
-  );
-}
-
-// ====================================================
-// SECTION TITLE (section header with optional action)
-// ====================================================
-Widget appSectionTitle(String title, {String? action, VoidCallback? onActionTap, String? identifier}) {
-  final widget = Padding(
-    padding: const EdgeInsets.symmetric(horizontal: spaceXs, vertical: spaceSm),
-    child: Row(children: [
-      Expanded(
-        child: Text(title, style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: isHebrew ? 0 : 1.5)),
-      ),
-      if (action != null)
-        TextButton(
-          onPressed: onActionTap,
-          style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(50, 24)),
-          child: Text(action, style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w700)),
-        ),
-    ]),
-  );
-  return identifier == null
-      ? widget
-      : Semantics(identifier: identifier, container: true, child: widget);
-}
-
-// ====================================================
-// EMPTY STATE (when nothing to show)
-// ====================================================
-Widget appEmptyState({required IconData icon, required String title, String? subtitle, Widget? action}) {
-  return Center(
-    child: Padding(
-      padding: const EdgeInsets.all(spaceXl),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 72, height: 72,
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(36),
-              border: Border.all(color: borderColor),
-            ),
-            child: Icon(icon, color: textSecondary, size: 32),
-          ),
-          const SizedBox(height: spaceMd),
-          Text(title, style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
-          if (subtitle != null) ...[
-            const SizedBox(height: spaceXs),
-            Text(subtitle, style: TextStyle(color: textSecondary, fontSize: 13), textAlign: TextAlign.center),
-          ],
-          if (action != null) ...[
-            const SizedBox(height: spaceLg),
-            action,
-          ],
-        ],
-      ),
-    ),
-  );
-}
-
-// ====================================================
-// LIST TILE (list item, professional style)
-// ====================================================
-Widget appListTile({
-  required IconData icon,
-  required String title,
-  String? subtitle,
-  Widget? trailing,
-  VoidCallback? onTap,
-  Color? iconColor,
-}) {
-  return InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(radiusLg),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceSm + 2),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(radiusLg),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(children: [
-        Container(
-          width: 40, height: 40,
-          decoration: BoxDecoration(
-            color: (iconColor ?? accentGreen).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, color: iconColor ?? accentGreen, size: 20),
-        ),
-        const SizedBox(width: spaceSm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
-              if (subtitle != null) ...[
-                const SizedBox(height: 2),
-                Text(subtitle, style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w500)),
-              ],
-            ],
-          ),
-        ),
-        if (trailing != null) trailing,
-      ]),
-    ),
-  );
-}
-
-// ====================================================
-// CHIP (small filter/tag chip)
-// ====================================================
-Widget appChip(String label, {bool active = false, VoidCallback? onTap, IconData? icon}) {
-  return InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(radiusXs),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-      decoration: BoxDecoration(
-        color: active ? accentGreen : cardColor,
-        borderRadius: BorderRadius.circular(radiusXs),
-        border: Border.all(color: active ? accentGreen : borderColor),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icon != null) ...[
-          Icon(icon, size: 14, color: active ? bgColor : textSecondary),
-          const SizedBox(width: 5),
-        ],
-        Text(
-          label,
-          style: TextStyle(
-            color: active ? bgColor : textPrimary,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ]),
-    ),
-  );
-}
-
-// ====================================================
-// LOADING STATE
-// ====================================================
-Widget appLoading({String? message}) {
-  return Center(
-    child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        CircularProgressIndicator(color: accentGreen, strokeWidth: 2.5),
-        if (message != null) ...[
-          const SizedBox(height: spaceMd),
-          Text(message, style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
-        ],
-      ],
-    ),
-  );
-}
-
-// ==================== BOOKING DETAILS DIALOG ====================
-void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdmin = false, String? docId}) async {
-  // Prefer the phone embedded on the booking doc itself (manual bookings
-  // and bookings created by _book() store it). Fall back to the user's
-  // profile only when the booking doesn't carry one.
-  String phone = (b['phone'] as String?)?.trim() ?? '';
-  if (phone.isEmpty) {
-    phone = await fetchPhone(b['userId'] as String?);
-  }
-  final players = (b['players'] as List?)??[];
-  if (!context.mounted) return;
-
-  showDialog(context: context, builder: (_) => AlertDialog(
-    backgroundColor: cardColor,
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-    title: Row(children: [
-      Icon(Icons.sports_soccer, color: accentGreen, size: 20), const SizedBox(width: 8),
-      Text(tr('פרטי הזמנה','Booking Details'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold, fontSize: 16)),
-    ]),
-    content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _detailRow(Icons.sports_soccer_outlined, courtWord(b['sport'] as String? ?? kSportFootball, 'מגרש', 'Stadium'), b['stadiumName']??''),
-      if ((b['bookingType'] as String?)?.isNotEmpty == true)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Row(children: [
-            Icon(iconForType(b['bookingTypeIcon'] as String?), color: colorForType(b['bookingTypeColor'] as String?), size: 16),
-            const SizedBox(width: 8),
-            Text('${tr('סוג','Type')}: ', style: TextStyle(color: textSecondary, fontSize: 13)),
-            Expanded(child: Text(isHebrew ? (b['bookingType'] ?? '') : (b['bookingTypeEn'] ?? b['bookingType'] ?? ''), style: TextStyle(color: colorForType(b['bookingTypeColor'] as String?), fontSize: 13, fontWeight: FontWeight.bold))),
-          ]),
-        ),
-      _detailRow(Icons.calendar_today_outlined, tr('תאריך','Date'), '${b['day']??''} ${b['date']??''}'),
-      _detailRow(Icons.access_time_outlined, tr('שעה','Time'), b['time']??''),
-      _detailRow(Icons.attach_money, tr('מחיר','Price'), b['price']??''),
-      _detailRow(Icons.person_outline, tr('מארגן','Organizer'), b['userName']??''),
-      if (phone.isNotEmpty)
-        GestureDetector(
-          onTap: () async {
-            await Clipboard.setData(ClipboardData(text: phone));
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(tr('הטלפון הועתק', 'Phone copied')),
-                backgroundColor: accentGreen,
-                duration: const Duration(seconds: 2),
-              ));
-            }
-          },
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.phone_outlined, color: accentGreen, size: 16),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text('${tr('טלפון','Phone')}: ',
-                  style: TextStyle(color: textSecondary, fontSize: 13),
-                  overflow: TextOverflow.ellipsis),
-              ),
-              Expanded(
-                child: Text(phone,
-                  style: TextStyle(color: accentGreen, fontSize: 13, fontWeight: FontWeight.bold, decoration: TextDecoration.underline),
-                  overflow: TextOverflow.ellipsis, maxLines: 1),
-              ),
-              Icon(Icons.copy_outlined, color: accentGreen, size: 14),
-            ]),
-          ),
-        ),
-      _detailRow(Icons.tag, tr('קוד','Code'), b['bookingCode']??''),
-      const SizedBox(height: 12),
-      Divider(color: borderColor), const SizedBox(height: 8),
-      playersFill(have: players.length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b)),
-      const SizedBox(height: 10),
-      Wrap(spacing: 6, runSpacing: 6, children: players.map((p) =>
-        Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20), border: Border.all(color: accentGreen.withValues(alpha: 0.3))),
-          child: Text(p.toString(), style: TextStyle(color: accentGreen, fontSize: 12)))).toList()),
-    ])),
-    actions: [
-      if (isAdmin && docId != null && () {
-        try {
-          final parts = (b['date'] as String).split('/');
-          final h = int.parse((b['time'] as String).split(':')[0]);
-          return DateTime(DateTime.now().year, int.parse(parts[1]), int.parse(parts[0]), h).isAfter(DateTime.now());
-        } catch(_) { return false; }
-      }())
-        TextButton(
-          onPressed: () async {
-            Navigator.pop(context);
-            final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-              backgroundColor: cardColor,
-              title: Text(tr('ביטול הזמנה?','Cancel Booking?'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-              content: Text(tr('האם לבטל את ההזמנה הזו?','Cancel this booking?'), style: TextStyle(color: textSecondary)),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('לא','No'), style: TextStyle(color: textSecondary))),
-                TextButton(onPressed: () => Navigator.pop(context, true), child: Text(tr('בטל','Cancel'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold))),
-              ],
-            ));
-            if (ok == true) await FirebaseFirestore.instance.collection('bookings').doc(docId).delete();
-          },
-          child: Text(tr('בטל הזמנה','Cancel Booking'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
-        ),
-      TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('סגור','Close'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold))),
-    ],
-  ));
-}
-
-Widget _detailRow(IconData icon, String label, String value) => Padding(
-  padding: const EdgeInsets.only(bottom: 10),
-  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    Icon(icon, color: accentGreen, size: 16), const SizedBox(width: 8),
-    Flexible(
-      child: Text('$label: ', style: TextStyle(color: textSecondary, fontSize: 13), overflow: TextOverflow.ellipsis),
-    ),
-    Expanded(
-      child: Text(value, style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.bold), overflow: TextOverflow.ellipsis, maxLines: 2),
-    ),
-  ]),
-);
-
-// ==================== MANUAL BOOKING DIALOG ====================
-Future<void> showManualBookingDialog(BuildContext context, String stadiumName, String stadiumId, int price) async {
-  final nameCtrl = TextEditingController();
-  final phoneCtrl = TextEditingController();
-  final now = DateTime.now();
-  final names = isHebrew ? ['אח','ב','ג','ד','ה','ו','ש'] : ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  final days = List.generate(14, (i) {
-    final d = now.add(Duration(days: i));
-    return {'name': names[d.weekday%7], 'date': '${d.day}/${d.month}'};
-  });
-  String selectedDate = days[0]['date']!;
-  final court = stadiumById(stadiumId);
-  final courtSlots = defaultSlotsForStadium(court);
-  String selectedTime = slotRangeLabel(courtSlots.first);
-  bool saving = false;
-  String error = '';
-
-  // The window opens straight away with the usual booking types. Nothing is
-  // awaited before showDialog, so a slow or failed lookup can never leave the
-  // button doing nothing. The court's own types replace them if they exist.
-  List<Map<String, dynamic>> bookingTypes = defaultBookingTypes.map((t) => {...t, 'price': price}).toList();
-  Map<String, dynamic>? selectedType = bookingTypes.isNotEmpty ? bookingTypes.first : null;
-  void Function(void Function())? refreshDialog;
-  FirebaseFirestore.instance.collection('booking_types').where('stadiumId', isEqualTo: stadiumId).get().then((tSnap) {
-    if (tSnap.docs.isEmpty) return;
-    final own = tSnap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
-    void apply() { bookingTypes = own; selectedType = own.first; }
-    try {
-      refreshDialog != null ? refreshDialog!(apply) : apply();
-    } catch (_) {/* window already closed */}
-  }).catchError((_) {/* keep the usual types */});
-
-  await showDialog(context: context, builder: (_) => StatefulBuilder(
-    builder: (ctx, setS) { refreshDialog = setS; return Dialog(
-      backgroundColor: cardColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(Icons.add_circle_outline, color: accentGreen, size: 20), const SizedBox(width: 8),
-            Text(tr('הזמנה ידנית','Manual Booking'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold, fontSize: 16)),
-          ]),
-          const SizedBox(height: 4),
-          Text(stadiumName, style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold, fontSize: 13)),
-          const SizedBox(height: 16),
-          _dialogTf(nameCtrl, tr('שם לקוח','Customer Name'), Icons.person_outline),
-          const SizedBox(height: 12),
-          _dialogTf(phoneCtrl, tr('מספר טלפון','Phone Number'), Icons.phone_outlined, type: TextInputType.phone),
-          const SizedBox(height: 12),
-          Text(tr('תאריך','Date'), style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: 6),
-          // Wrap instead of ListView to avoid layout crash
-          Wrap(spacing: 6, runSpacing: 6, children: days.map((d) {
-            final isSel = selectedDate == d['date'];
-            return GestureDetector(
-              onTap: () => setS(() => selectedDate = d['date']!),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                decoration: BoxDecoration(color: isSel ? accentGreen : bgColor, borderRadius: BorderRadius.circular(8), border: Border.all(color: isSel ? accentGreen : borderColor)),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(d['name']!, style: TextStyle(color: isSel ? bgColor : textSecondary, fontSize: 10, fontWeight: FontWeight.bold)),
-                  Text(d['date']!, style: TextStyle(color: isSel ? bgColor : textSecondary, fontSize: 10)),
-                ]),
-              ),
-            );
-          }).toList()),
-          const SizedBox(height: 12),
-          Text(tr('שעה','Time'), style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: 6),
-          DropdownButton<String>(
-            value: selectedTime, isExpanded: true, dropdownColor: cardColor,
-            items: courtSlots.map((s) {
-              final label = '${s['start']} - ${s['end']}';
-              return DropdownMenuItem(value: label, child: Text(label, style: TextStyle(color: textPrimary)));
-            }).toList(),
-            onChanged: (v) => setS(() => selectedTime = v!),
-          ),
-          const SizedBox(height: 12),
-          Text(tr('סוג הזמנה','Booking Type'), style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: bookingTypes.map((t) {
-            final isSel = selectedType == t || (selectedType?['name'] == t['name'] && selectedType?['icon'] == t['icon']);
-            final col = colorForType(t['color'] as String?);
-            return GestureDetector(
-              onTap: () => setS(() => selectedType = t),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(color: isSel ? col.withValues(alpha: 0.15) : bgColor, borderRadius: BorderRadius.circular(20), border: Border.all(color: isSel ? col : borderColor)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(iconForType(t['icon'] as String?), color: col, size: 14),
-                  const SizedBox(width: 5),
-                  Text(isHebrew ? (t['name'] ?? '') : (t['nameEn'] ?? t['name'] ?? ''), style: TextStyle(color: isSel ? col : textSecondary, fontSize: 12, fontWeight: isSel ? FontWeight.bold : FontWeight.normal)),
-                ]),
-              ),
-            );
-          }).toList()),
-          const SizedBox(height: 10),
-          Container(width: double.infinity, padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(8)),
-            child: Text(
-              courtHasOwnHours(court)
-                  ? priceLabel((selectedType?['price'] ?? price) as int,
-                      slotLengthMinutes(selectedTime.split(' - ')[0], selectedTime.split(' - ')[1]))
-                  : '₪${selectedType?['price'] ?? price}/2hr',
-              textAlign: TextAlign.center, style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold))),
-          if (error.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Semantics(identifier: 'manual_booking_error', container: true, child: Text(error,
-              style: TextStyle(color: colorError, fontWeight: FontWeight.w700, fontSize: 13))),
-          ],
-          const SizedBox(height: 20),
-          Row(children: [
-            Expanded(child: TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('ביטול','Cancel'), style: TextStyle(color: textSecondary)),
-            )),
-            const SizedBox(width: 8),
-            Expanded(child: ElevatedButton(
-              onPressed: saving ? null : () async {
-                if (nameCtrl.text.trim().isEmpty) {
-                  setS(() => error = tr('כתוב את שם הלקוח', "Enter the customer's name"));
-                  return;
-                }
-                setS(() { saving = true; error = ''; });
-                try {
-                // The same court, day and time can't be booked twice.
-                final taken = await FirebaseFirestore.instance.collection('bookings')
-                    .where('stadiumId', isEqualTo: stadiumId)
-                    .where('date', isEqualTo: selectedDate)
-                    .get();
-                if (!courtOpenBooking(court) && taken.docs.any((d) => d.data()['time'] == selectedTime)) {
-                  setS(() { saving = false; error = tr('השעה הזו כבר תפוסה ביום הזה. בחר שעה אחרת.', 'That time is already booked on this day. Pick another.'); });
-                  return;
-                }
-                final code = (1000 + DateTime.now().millisecondsSinceEpoch % 9000).toString();
-                final dayName = days.firstWhere((d) => d['date'] == selectedDate)['name'] ?? '';
-                final typePrice = selectedType?['price'] ?? price;
-                final slotParts = selectedTime.split(' - ');
-                final slotMins = slotLengthMinutes(slotParts[0], slotParts[1]);
-                final courtSport = sportOf(court);
-                await FirebaseFirestore.instance.collection('bookings').add({
-                  'userId': 'manual', 'userName': nameCtrl.text.trim(),
-                  'phone': phoneCtrl.text.trim(),
-                  'stadiumName': stadiumName, 'stadiumId': stadiumId,
-                  'day': dayName, 'date': selectedDate, 'time': selectedTime,
-                  'price': courtHasOwnHours(court) ? priceLabel(typePrice as int, slotMins) : '₪$typePrice/2hr', 'bookingCode': code,
-                  if (courtHasOwnHours(court)) 'durationMinutes': slotMins,
-                  'maxPlayers': courtMaxPlayers(court),
-                  'payMethod': 'cash', 'paymentStatus': 'unpaid',
-                  if (isRacketSport(courtSport)) 'sport': courtSport,
-                  if (court?['isDemo'] == true) 'isDemo': true,
-                  'players': [nameCtrl.text.trim()],
-                  'createdAt': DateTime.now().toIso8601String(), 'isManual': true,
-                  if (selectedType != null) ...{
-                    'bookingType':      selectedType!['name']   ?? '',
-                    'bookingTypeEn':    selectedType!['nameEn'] ?? '',
-                    'bookingTypeIcon':  selectedType!['icon']   ?? '',
-                    'bookingTypeColor': selectedType!['color']  ?? '',
-                  },
-                });
-                setS(() => saving = false);
-                if (ctx.mounted) {
-                  Navigator.pop(ctx);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(tr('ההזמנה נוספה! קוד: $code', 'Booking added! Code: $code')),
-                      backgroundColor: accentGreen, duration: const Duration(seconds: 4),
-                    ));
-                  }
-                }
-                } catch (e) {
-                  // Shown in the window, so a failed save never looks like "nothing happened".
-                  debugPrint('Manual booking failed: $e');
-                  setS(() { saving = false; error = '${tr('לא נשמר', 'Not saved')}: $e'; });
-                }
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor),
-              child: saving
-                ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: bgColor, strokeWidth: 2))
-                : Text(tr('הוסף','ADD'), style: const TextStyle(fontWeight: FontWeight.w900)),
-            )),
-          ]),
-        ]),
-      ),
-    ); },
-  ));
-}
-
-Widget _dialogTf(TextEditingController c, String hint, IconData icon, {TextInputType? type}) => TextField(
-  controller: c, keyboardType: type, style: TextStyle(color: textPrimary),
-  decoration: InputDecoration(hintText: hint, hintStyle: TextStyle(color: textSecondary), prefixIcon: Icon(icon, color: textSecondary, size: 18), filled: true, fillColor: bgColor,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: borderColor)),
-    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: borderColor)),
-    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10), borderSide: BorderSide(color: accentGreen, width: 1.5))));
-
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Forces the semantics (accessibility) DOM tree to render on web at
@@ -1429,195 +271,6 @@ class _StadiumAppState extends State<StadiumApp> {
     ),
     home: const SplashScreen(),
   );
-}
-
-Widget _langButton(BuildContext context) => TextButton(
-  onPressed: () => toggleAppLanguage(context),
-  child: Text(isHebrew ? 'EN' : 'עב', style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900, fontSize: 13)),
-);
-
-// ==================== SPLASH ====================
-/// The app's logo (same picture as the launcher icon).
-class AppLogo extends StatelessWidget {
-  final double size;
-  final double radius;
-  final bool glow;
-  const AppLogo({super.key, required this.size, required this.radius, this.glow = false});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size, height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        boxShadow: glow
-            ? [BoxShadow(color: accentGreen.withValues(alpha: 0.25), blurRadius: 24, offset: const Offset(0, 8))]
-            : null,
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(radius),
-        child: Image.asset('assets/icon/logo.png', width: size, height: size, fit: BoxFit.cover,
-            filterQuality: FilterQuality.medium),
-      ),
-    );
-  }
-}
-
-/// Cards one under the other on a phone; two (or three) per row on a
-/// computer, so admin pages use the screen instead of a phone-width strip.
-class AdaptiveGrid extends StatelessWidget {
-  final List<Widget> children;
-  final double minItemWidth;
-  final double gap;
-  const AdaptiveGrid({super.key, required this.children, this.minItemWidth = 460, this.gap = 12});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, box) {
-      final cols = (box.maxWidth / minItemWidth).floor().clamp(1, 3);
-      if (cols == 1 || children.length < 2) {
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
-      }
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (var i = 0; i < children.length; i += cols)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (var j = 0; j < cols; j++) ...[
-              if (j > 0) SizedBox(width: gap),
-              Expanded(child: i + j < children.length ? children[i + j] : const SizedBox()),
-            ],
-          ]),
-      ]);
-    });
-  }
-}
-
-/// After this many "didn't show up" marks a player books through the court
-/// (phone) instead of the app. Counted by the server on users/{uid}.noShows.
-const int kNoShowLimit = 3;
-
-/// Court admin: mark that the person who booked didn't come (or undo it).
-/// Shown once the game has started, and only for bookings made in the app.
-class NoShowButton extends StatelessWidget {
-  final String docId;
-  final Map<String, dynamic> booking;
-  const NoShowButton({super.key, required this.docId, required this.booking});
-
-  @override
-  Widget build(BuildContext context) {
-    final uid = (booking['userId'] as String?) ?? '';
-    final start = bookingStart(booking);
-    if (uid.isEmpty || uid == 'manual' || start == null || start.isAfter(DateTime.now())) {
-      return const SizedBox.shrink();
-    }
-    final marked = booking['noShow'] == true;
-    final name = ((booking['userName'] as String?) ?? '').trim();
-    return Semantics(
-      identifier: 'admin_noshow_$docId',
-      button: true,
-      container: true,
-      child: Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: TextButton.icon(
-          onPressed: () async {
-            if (!marked) {
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  backgroundColor: cardColor,
-                  title: Text(tr('${name.isEmpty ? 'השחקן' : name} לא הגיע?', "${name.isEmpty ? 'The player' : name} didn't show up?"),
-                    style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-                  content: Text(tr('אחרי $kNoShowLimit פעמים שלא הגיע, הוא יוכל להזמין רק דרכך (בטלפון). אפשר לבטל את הסימון.',
-                      "After $kNoShowLimit times they can only book through you (by phone). You can undo this."),
-                    style: TextStyle(color: textSecondary)),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
-                    TextButton(onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(tr('סמן שלא הגיע', 'Mark no-show'), style: TextStyle(color: colorError, fontWeight: FontWeight.w900))),
-                  ],
-                ),
-              );
-              if (ok != true) return;
-            }
-            try {
-              await FirebaseFirestore.instance.collection('bookings').doc(docId).update({'noShow': !marked});
-            } catch (e) {
-              if (context.mounted) showAppError(context, e);
-            }
-          },
-          icon: Icon(marked ? Icons.person_off : Icons.person_off_outlined, size: 16, color: marked ? colorError : textSecondary),
-          label: Text(
-            marked ? tr('סומן: לא הגיע · ביטול הסימון', 'Marked no-show · undo') : tr('לא הגיע?', "Didn't show up?"),
-            style: TextStyle(color: marked ? colorError : textSecondary, fontSize: 12, fontWeight: FontWeight.w700),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Home: "turn on notifications" card, until they're on or it's closed.
-class PushPromptBanner extends StatefulWidget {
-  const PushPromptBanner({super.key});
-  @override
-  State<PushPromptBanner> createState() => _PushPromptBannerState();
-}
-
-class _PushPromptBannerState extends State<PushPromptBanner> {
-  static const _kClosed = 'pushBannerClosed';
-  bool _show = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _check();
-  }
-
-  Future<void> _check() async {
-    var closed = false;
-    try { closed = (await SharedPreferences.getInstance()).getBool(_kClosed) ?? false; } catch (_) {}
-    final state = await pushState();
-    if (mounted) setState(() => _show = !closed && (state == PushState.off || state == PushState.iosHomeScreen));
-  }
-
-  Future<void> _close() async {
-    setState(() => _show = false);
-    try { (await SharedPreferences.getInstance()).setBool(_kClosed, true); } catch (_) {}
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_show) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: spaceMd),
-      child: Semantics(identifier: 'push_banner', container: true, child: Container(
-        padding: const EdgeInsets.all(spaceSm),
-        decoration: BoxDecoration(
-          color: accentAmber.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(radiusLg),
-          border: Border.all(color: accentAmber.withValues(alpha: 0.35)),
-        ),
-        child: Row(children: [
-          Icon(Icons.notifications_active_outlined, color: accentAmber, size: 22),
-          const SizedBox(width: spaceSm),
-          Expanded(child: Text(
-            tr('קבל תזכורת לפני משחק והודעה כשמישהו מצטרף או כששעה מתפנה',
-               'Get a reminder before games and a note when someone joins or a time frees up'),
-            style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w700))),
-          TextButton(
-            onPressed: () async {
-              await openPushSettings(context);
-              await _check();
-            },
-            style: TextButton.styleFrom(backgroundColor: accentAmber, foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
-            child: Text(tr('הפעל', 'Turn on'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-          ),
-          IconButton(onPressed: _close, visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.close_rounded, color: textSecondary, size: 18)),
-        ]),
-      )),
-    );
-  }
 }
 
 class SplashScreen extends StatefulWidget {
@@ -3472,7 +2125,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
 
         return ListView(padding: const EdgeInsets.all(14), children: [
           // ── header ──
-          _secTitle(tr('ייצוא מהיר', 'QUICK EXPORT')), const SizedBox(height: 10),
+          secTitle(tr('ייצוא מהיר', 'QUICK EXPORT')), const SizedBox(height: 10),
 
           _periodRow(icon: Icons.today, color: accentGreen, title: tr('יומי', 'Daily'),
             subtitle: '${now.day}/${now.month}/${now.year}', docs: dayDocs,
@@ -3539,7 +2192,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
         ])),
       )),
           const SizedBox(height: 12),
-          _secTitle(tr('היסטוריה חודשית', 'MONTHLY HISTORY')), const SizedBox(height: 10),
+          secTitle(tr('היסטוריה חודשית', 'MONTHLY HISTORY')), const SizedBox(height: 10),
 
           if (sortedMonths.isEmpty)
             Center(child: Padding(padding: const EdgeInsets.symmetric(vertical: 20),
@@ -3724,7 +2377,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
             ),
             const SizedBox(height: spaceMd),
             if (simple) ...[
-              _adminHint(tr('בחר יום למעלה. ירוק = פנוי, כתום = מוזמן. אפשר לסגור שעה (למשל לתיקון המגרש) וללחוץ על הזמנה כדי לראות פרטים או לבטל.',
+              adminHint(tr('בחר יום למעלה. ירוק = פנוי, כתום = מוזמן. אפשר לסגור שעה (למשל לתיקון המגרש) וללחוץ על הזמנה כדי לראות פרטים או לבטל.',
                   'Pick a day above. Green = free, orange = booked. You can close a time (e.g. for repairs) and tap a booking to see it or cancel.')),
               const SizedBox(height: spaceMd),
             ],
@@ -3780,7 +2433,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
             ),
             const SizedBox(height: 10),
             Row(children: [
-              _secTitle(simple ? '${tr('השעות של', 'TIMES ON')} ${_days[_selDay]['name']} ${_days[_selDay]['date']}' : '${tr('לוח זמנים', 'SCHEDULE')} — ${_days[_selDay]['date']}'), const Spacer(),
+              secTitle(simple ? '${tr('השעות של', 'TIMES ON')} ${_days[_selDay]['name']} ${_days[_selDay]['date']}' : '${tr('לוח זמנים', 'SCHEDULE')} — ${_days[_selDay]['date']}'), const Spacer(),
               PopupMenuButton<int>(
                 tooltip: tr('אורך משבצת', 'Slot length'),
                 icon: simple ? null : Icon(Icons.schedule, color: textSecondary, size: 18),
@@ -3954,100 +2607,6 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
   Widget _dot(Color c, String l) => Row(children: [Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)), const SizedBox(width: 3), Text(l, style: TextStyle(color: textSecondary, fontSize: 10))]);
   Widget _badge(String t, Color c) => Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: c.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6), border: Border.all(color: c.withValues(alpha: 0.4))), child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c, fontSize: 10, fontWeight: FontWeight.w900)));
 }
-
-Widget choiceLabel(String text) => Padding(
-  padding: const EdgeInsets.only(bottom: 6),
-  child: Text(text, style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w800)),
-);
-
-/// Big tap targets in one row; the chosen one is filled green.
-Widget choiceRow<T>(List<(T, String)> options, T selected, ValueChanged<T> onPick) {
-  return Row(children: [
-    for (var i = 0; i < options.length; i++) ...[
-      if (i > 0) const SizedBox(width: spaceSm),
-      Expanded(child: Semantics(
-        identifier: 'choice_${options[i].$1}',
-        button: true,
-        selected: options[i].$1 == selected,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radiusMd),
-          onTap: () => onPick(options[i].$1),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            height: 50,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: options[i].$1 == selected ? accentGreen.withValues(alpha: 0.18) : cardColor,
-              borderRadius: BorderRadius.circular(radiusMd),
-              border: Border.all(
-                color: options[i].$1 == selected ? accentGreen : borderColor,
-                width: options[i].$1 == selected ? 2 : 1,
-              ),
-            ),
-            child: Text(options[i].$2,
-              style: TextStyle(
-                color: options[i].$1 == selected ? accentGreen : textPrimary,
-                fontSize: 14, fontWeight: FontWeight.w800)),
-          ),
-        ),
-      )),
-    ],
-  ]);
-}
-
-
-Widget _adminActionButton(String id, IconData icon, String label, Color color, VoidCallback onTap) => Semantics(
-      identifier: id,
-      button: true,
-      container: true,
-      child: OutlinedButton.icon(
-        onPressed: onTap,
-        icon: Icon(icon, size: 18, color: color),
-        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w800)),
-        style: OutlinedButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-          side: BorderSide(color: color.withValues(alpha: 0.45)),
-          backgroundColor: color.withValues(alpha: 0.06),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-        ),
-      ),
-    );
-
-Widget _adminStatTile(String value, String label, IconData icon, Color color) => Container(
-      padding: const EdgeInsets.all(spaceMd),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(radiusLg),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
-      ),
-      child: Row(children: [
-        Icon(icon, color: color, size: 28),
-        const SizedBox(width: spaceSm),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(value, style: TextStyle(color: textPrimary, fontSize: 22, fontWeight: FontWeight.w900)),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
-          ]),
-        ),
-      ]),
-    );
-
-/// A short line under a tab's title that says, in plain words, what it is for.
-Widget _adminHint(String text) => Container(
-      padding: const EdgeInsets.all(spaceSm),
-      decoration: BoxDecoration(
-        color: colorInfo.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(radiusMd),
-        border: Border.all(color: colorInfo.withValues(alpha: 0.25)),
-      ),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(Icons.lightbulb_outline, color: colorInfo, size: 18),
-        const SizedBox(width: spaceXs),
-        Expanded(child: Text(text, style: TextStyle(color: textPrimary, fontSize: 13, height: 1.4))),
-      ]),
-    );
 
 // ==================== COURT ADMIN (one or more courts) ====================
 /// The court admin's app, made for people who are not technical: a bottom
@@ -4310,63 +2869,6 @@ class _CourtLinkBar extends StatelessWidget {
       ),
     );
   }
-}
-
-/// "Navigate with Waze / Google Maps", shown when the court has a location.
-Widget navigateButtons(BuildContext context, Map<String, dynamic> court) {
-  if (!courtHasLocation(court)) return const SizedBox.shrink();
-  Widget btn(String id, String label, Color color, Uri uri) => Expanded(child: Semantics(
-    identifier: id,
-    button: true,
-    container: true,
-    child: OutlinedButton.icon(
-      onPressed: () => openExternalLink(context, uri),
-      icon: Icon(Icons.navigation_rounded, size: 18, color: color),
-      label: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w800)),
-      style: OutlinedButton.styleFrom(
-        side: BorderSide(color: color.withValues(alpha: 0.5)),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-      ),
-    ),
-  ));
-  return Row(children: [
-    btn('navigate_waze', tr('נווט ב-Waze', 'Waze'), const Color(0xFF1F9BD7), wazeUri(court)),
-    const SizedBox(width: spaceSm),
-    btn('navigate_maps', tr('Google Maps', 'Google Maps'), const Color(0xFF34A853), googleMapsUri(court)),
-  ]);
-}
-
-/// Amenity chips ("Free parking", "Showers", ...).
-Widget amenityChips(List<String> keys) => Wrap(spacing: 6, runSpacing: 6, children: [
-  for (final k in keys)
-    Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: accentGreen.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accentGreen.withValues(alpha: 0.55)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(kAmenities[k]!.$3, size: 14, color: accentGreen),
-        const SizedBox(width: 4),
-        Text(tr(kAmenities[k]!.$1, kAmenities[k]!.$2),
-          style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w700)),
-      ]),
-    ),
-]);
-
-/// Shows a court photo: a Storage URL, or (older) base64 JPEG.
-Widget courtPhoto(String src, {BoxFit fit = BoxFit.cover}) {
-  if (src.startsWith('http')) {
-    return Image.network(src, fit: fit, gaplessPlayback: true, filterQuality: FilterQuality.medium,
-      // On the web, fall back to a plain <img> if the browser blocks reading it.
-      webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
-      errorBuilder: (_, __, ___) => Container(color: cardColor));
-  }
-  final bytes = photoBytes(src);
-  if (bytes == null || bytes.isEmpty) return Container(color: cardColor);
-  return Image.memory(bytes, fit: fit, gaplessPlayback: true, filterQuality: FilterQuality.medium);
 }
 
 /// Court settings: add / remove photos (saved right away).
@@ -4832,7 +3334,7 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
             identifier: 'court_settings_save',
           ),
           const SizedBox(height: spaceSm),
-          _adminHint(tr('שינוי אורך ההזמנה או השעות לא משנה הזמנות שכבר נקבעו.', "Changing the length or hours doesn't change existing bookings.")),
+          adminHint(tr('שינוי אורך ההזמנה או השעות לא משנה הזמנות שכבר נקבעו.', "Changing the length or hours doesn't change existing bookings.")),
           const SizedBox(height: spaceXl),
           choiceLabel(tr('תמונות המגרש', 'Court photos')),
           CourtPhotosEditor(courtId: widget.court['id'] as String),
@@ -5171,17 +3673,17 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
             const SizedBox(height: spaceSm),
             Row(children: [
               if (phone.isNotEmpty) ...[
-                Expanded(child: _adminActionButton('admin_call_${d.id}', Icons.call, tr('התקשר', 'Call'), accentGreen,
+                Expanded(child: adminActionButton('admin_call_${d.id}', Icons.call, tr('התקשר', 'Call'), accentGreen,
                   () => openExternalLink(context, Uri(scheme: 'tel', path: phone)))),
                 const SizedBox(width: spaceXs),
-                Expanded(child: _adminActionButton('admin_whatsapp_${d.id}', Icons.chat, 'WhatsApp', const Color(0xFF25D366),
+                Expanded(child: adminActionButton('admin_whatsapp_${d.id}', Icons.chat, 'WhatsApp', const Color(0xFF25D366),
                   () => sendWhatsApp(context,
                     tr('שלום $userName, לגבי ההזמנה שלך ב-${b['date']} בשעה ${b['time']} ב-${b['stadiumName']}',
                        'Hi $userName, about your booking on ${b['date']} at ${b['time']} at ${b['stadiumName']}'),
                     phone: phone))),
                 const SizedBox(width: spaceXs),
               ],
-              Expanded(child: _adminActionButton('admin_details_${d.id}', Icons.info_outline, tr('פרטים', 'Details'), textSecondary,
+              Expanded(child: adminActionButton('admin_details_${d.id}', Icons.info_outline, tr('פרטים', 'Details'), textSecondary,
                 () => showBookingDetails(context, b, isAdmin: true, docId: d.id))),
             ]),
             NoShowButton(docId: d.id, booking: b),
@@ -5382,9 +3884,9 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
 
         return ListView(padding: const EdgeInsets.all(spaceMd), children: [
           Row(children: [
-            Expanded(child: _adminStatTile('${todayList.length}', tr('הזמנות היום', 'Bookings today'), Icons.event_available, accentGreen)),
+            Expanded(child: adminStatTile('${todayList.length}', tr('הזמנות היום', 'Bookings today'), Icons.event_available, accentGreen)),
             const SizedBox(width: spaceSm),
-            Expanded(child: _adminStatTile('₪$todayIncome', tr('הכנסה היום', 'Income today'), Icons.payments_outlined, colorInfo)),
+            Expanded(child: adminStatTile('₪$todayIncome', tr('הכנסה היום', 'Income today'), Icons.payments_outlined, colorInfo)),
           ]),
           const SizedBox(height: spaceSm),
           Center(child: Text(
@@ -5613,7 +4115,7 @@ class FixedRequestsAdminView extends StatelessWidget {
       return f.isEmpty ? '' : '\n${tr('פנוי חד-פעמי', 'Free once')}: ${f.join(', ')}';
     }
     return ListView(padding: const EdgeInsets.all(spaceMd), children: [
-      _adminHint(tr('שחקנים יכולים לבקש את אותה שעה כל שבוע. כשאתה מאשר, השעה נשמרת להם קבוע ואף אחד אחר לא יכול להזמין אותה.',
+      adminHint(tr('שחקנים יכולים לבקש את אותה שעה כל שבוע. כשאתה מאשר, השעה נשמרת להם קבוע ואף אחד אחר לא יכול להזמין אותה.',
           'Players can ask for the same time every week. When you approve, that time is kept for them and nobody else can book it.')),
       const SizedBox(height: spaceMd),
       appSectionTitle(tr('בקשות חדשות', 'NEW REQUESTS')),
@@ -5655,14 +4157,14 @@ class FixedRequestsAdminView extends StatelessWidget {
                       ),
                     const SizedBox(height: spaceSm),
                     Row(children: [
-                      Expanded(child: _adminActionButton('fixed_approve_${d.id}', Icons.check_circle_outline, tr('אשר', 'Approve'), accentGreen,
+                      Expanded(child: adminActionButton('fixed_approve_${d.id}', Icons.check_circle_outline, tr('אשר', 'Approve'), accentGreen,
                         () => _decide(context, d, true))),
                       const SizedBox(width: spaceXs),
-                      Expanded(child: _adminActionButton('fixed_decline_${d.id}', Icons.cancel_outlined, tr('דחה', 'Decline'), colorError,
+                      Expanded(child: adminActionButton('fixed_decline_${d.id}', Icons.cancel_outlined, tr('דחה', 'Decline'), colorError,
                         () => _decide(context, d, false))),
                       if (((d.data()['phone'] as String?) ?? '').isNotEmpty) ...[
                         const SizedBox(width: spaceXs),
-                        Expanded(child: _adminActionButton('fixed_call_${d.id}', Icons.call, tr('התקשר', 'Call'), textSecondary,
+                        Expanded(child: adminActionButton('fixed_call_${d.id}', Icons.call, tr('התקשר', 'Call'), textSecondary,
                           () => openExternalLink(context, Uri(scheme: 'tel', path: d.data()['phone'] as String)))),
                       ],
                     ]),
@@ -5821,14 +4323,14 @@ class SchoolAdminView extends StatelessWidget {
           ),
           const SizedBox(height: spaceXs),
           Row(children: [
-            Expanded(child: _adminActionButton('school_link_copy', Icons.link, tr('העתק קישור', 'Copy link'), colorInfo, () async {
+            Expanded(child: adminActionButton('school_link_copy', Icons.link, tr('העתק קישור', 'Copy link'), colorInfo, () async {
               await Clipboard.setData(ClipboardData(text: link));
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied')), backgroundColor: accentGreen));
               }
             })),
             const SizedBox(width: spaceXs),
-            Expanded(child: _adminActionButton('school_link_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
+            Expanded(child: adminActionButton('school_link_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
               try {
                 await SharePlus.instance.share(ShareParams(text: message, subject: venueName));
               } catch (_) {
@@ -6282,7 +4784,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
             const SizedBox(height: spaceSm),
           ],
           if (hiddenCourts.isNotEmpty) ...[
-            _secTitle(tr('מגרשים שהוסרו', 'REMOVED COURTS')),
+            secTitle(tr('מגרשים שהוסרו', 'REMOVED COURTS')),
             const SizedBox(height: spaceXs),
             for (final c in hiddenCourts)
               Semantics(
@@ -6543,7 +5045,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
           ),
           if (_error.isNotEmpty) ...[
             const SizedBox(height: spaceSm),
-            Semantics(identifier: 'add_court_error', container: true, child: _errBox(_error)),
+            Semantics(identifier: 'add_court_error', container: true, child: errBox(_error)),
           ],
           const SizedBox(height: spaceMd),
           appPrimaryButton(
@@ -7331,141 +5833,6 @@ class SchoolsScreen extends StatelessWidget {
   }
 }
 
-/// Home reminder: the player's next game, today or tomorrow.
-/// "Starts in 2:14:05", ticking every second; days when it's further off,
-/// "Playing now" during the game.
-class GameCountdown extends StatefulWidget {
-  final DateTime start;
-  final int durationMinutes;
-  final bool big;
-  const GameCountdown({super.key, required this.start, this.durationMinutes = 60, this.big = false});
-  @override State<GameCountdown> createState() => _GameCountdownState();
-}
-
-class _GameCountdownState extends State<GameCountdown> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() {}); });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final left = widget.start.difference(now);
-    final end = widget.start.add(Duration(minutes: widget.durationMinutes));
-    String two(int n) => n.toString().padLeft(2, '0');
-    final String text;
-    final Color color;
-    if (left.isNegative) {
-      if (now.isBefore(end)) {
-        text = tr('המשחק התחיל', 'Playing now');
-        color = accentGreen;
-      } else {
-        return const SizedBox.shrink();
-      }
-    } else if (left.inHours >= 24) {
-      // Calendar days: a game on Thursday seen on Monday is "in 3 days".
-      final days = DateTime(widget.start.year, widget.start.month, widget.start.day)
-          .difference(DateTime(now.year, now.month, now.day)).inDays;
-      text = days == 1 ? tr('בעוד יום', 'In 1 day') : tr('בעוד $days ימים', 'In $days days');
-      color = textSecondary;
-    } else {
-      // A left-to-right mark keeps "2:14:05" in order inside Hebrew text.
-      final clock = '‎${left.inHours}:${two(left.inMinutes % 60)}:${two(left.inSeconds % 60)}';
-      text = tr('מתחיל בעוד $clock', 'Starts in $clock');
-      color = left.inMinutes < 60 ? colorWarning : accentGreen;
-    }
-    return Semantics(
-      identifier: 'game_countdown',
-      container: true,
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: widget.big ? 12 : 8, vertical: widget.big ? 6 : 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.timer_outlined, size: widget.big ? 18 : 14, color: color),
-          const SizedBox(width: 4),
-          Text(text, style: TextStyle(color: color, fontSize: widget.big ? 16 : 12, fontWeight: FontWeight.w900,
-            fontFeatures: const [FontFeature.tabularFigures()])),
-        ]),
-      ),
-    );
-  }
-}
-
-class NextGameCard extends StatelessWidget {
-  const NextGameCard({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.isAnonymous) return const SizedBox.shrink();
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('bookings').where('userId', isEqualTo: user.uid).snapshots(),
-      builder: (ctx, snap) {
-        final now = DateTime.now();
-        final until = DateTime(now.year, now.month, now.day + 2);
-        Map<String, dynamic>? next;
-        DateTime? nextStart;
-        String? nextId;
-        for (final d in snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
-          final s = bookingStart(d.data());
-          if (s == null || s.isBefore(now) || !s.isBefore(until)) continue;
-          if (nextStart == null || s.isBefore(nextStart)) {
-            next = d.data();
-            nextId = d.id;
-            nextStart = s;
-          }
-        }
-        if (next == null || nextStart == null) return const SizedBox.shrink();
-        final isToday = nextStart.day == now.day && nextStart.month == now.month;
-        final hhmm = '${nextStart.hour.toString().padLeft(2, '0')}:${nextStart.minute.toString().padLeft(2, '0')}';
-        return Padding(
-          padding: const EdgeInsets.only(top: spaceMd),
-          child: Semantics(
-            identifier: 'next_game_card',
-            button: true,
-            container: true,
-            child: Material(
-              color: accentGreen.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(radiusLg),
-              child: InkWell(
-                onTap: () => navigateTo(context, MatchRoomScreen(bookingId: nextId!)),
-                borderRadius: BorderRadius.circular(radiusLg),
-                child: Padding(
-                  padding: const EdgeInsets.all(spaceSm),
-                  child: Row(children: [
-                    Icon(Icons.alarm, color: accentGreen, size: 28),
-                    const SizedBox(width: spaceSm),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(isToday ? tr('יש לך משחק היום ב-$hhmm', 'You have a game today at $hhmm')
-                                   : tr('יש לך משחק מחר ב-$hhmm', 'You have a game tomorrow at $hhmm'),
-                        style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 2),
-                      Text((next['stadiumName'] as String?) ?? '', style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      GameCountdown(start: nextStart, durationMinutes: (next['durationMinutes'] as int?) ?? 60, big: true),
-                    ])),
-                    Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: accentGreen),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 /// School-tab card that opens a venue's kids' school groups for sign-up.
 /// Semantics identifier `school_signup_{venueId}` for E2E.
 class _SchoolSignupCard extends StatelessWidget {
@@ -7730,73 +6097,6 @@ class _VenueCard extends StatelessWidget {
     );
     return identifier == null ? card : Semantics(identifier: identifier, container: true, child: card);
   }
-}
-
-// ==================== STADIUM CARD ====================
-class StadiumCard extends StatelessWidget {
-  final Map<String, dynamic> stadium;
-  const StadiumCard({super.key, required this.stadium});
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: () => navigateTo(context, BookingScreen(stadium: stadium)),
-    child: Container(margin: const EdgeInsets.only(bottom: 16), decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(16), border: Border.all(color: borderColor)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-          stream: FirebaseFirestore.instance.collection('stadium_config').doc(stadium['id'] as String).snapshots(),
-          builder: (ctx, snap) {
-            final bgImage = snap.hasData && snap.data!.exists ? (snap.data!.data()?['backgroundImage'] as String?) : null;
-            final hasImage = bgImage != null && bgImage.isNotEmpty;
-            Widget defaultBg = Container(
-              height: 130,
-              decoration: BoxDecoration(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [accentGreen.withValues(alpha: 0.25), gradientEnd]),
-              ),
-              child: Center(child: Icon(stadium['type'] == 'Tennis' ? Icons.sports_tennis : Icons.sports_soccer, color: accentGreen.withValues(alpha: 0.6), size: 64)),
-            );
-            Widget imageWidget = hasImage
-              ? ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                  child: Image.network(bgImage,
-                    height: 130, width: double.infinity, fit: BoxFit.cover,
-                    // Decode at the rendered size so we don't keep huge bitmaps
-                    // in memory when the source URL points at a 4K photo.
-                    cacheHeight: 260, cacheWidth: 1080,
-                    loadingBuilder: (_, child, progress) => progress == null ? child
-                      : SizedBox(height: 130, child: Container(decoration: BoxDecoration(borderRadius: BorderRadius.vertical(top: Radius.circular(16)), color: cardColor), child: Center(child: CircularProgressIndicator(color: accentGreen, strokeWidth: 2)))),
-                    errorBuilder: (_, __, ___) => defaultBg,
-                  ),
-                )
-              : defaultBg;
-            return SizedBox(
-              height: 130,
-              child: Stack(children: [
-                imageWidget,
-                if (hasImage)
-                  Positioned.fill(child: Container(
-                    decoration: BoxDecoration(
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                      color: Colors.black.withValues(alpha: 0.3),
-                    ),
-                  )),
-                Positioned(top: 12, left: 12, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: bgColor.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(8), border: Border.all(color: accentGreen.withValues(alpha: 0.5))), child: Text(stadium['type'], style: TextStyle(color: accentGreen, fontSize: 11, fontWeight: FontWeight.bold)))),
-                Positioned(top: 12, right: 12, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5), decoration: BoxDecoration(color: accentGreen, borderRadius: BorderRadius.circular(8)), child: Text(stadium['pricePerHour'] != null ? '₪${stadium['pricePerHour']}/${tr('שעה', 'hr')}' : '₪${stadium['price']}/2hr', style: TextStyle(color: bgColor, fontSize: 11, fontWeight: FontWeight.w900)))),
-              ]),
-            );
-          },
-        ),
-        Padding(padding: const EdgeInsets.all(14), child: Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(stadium['name'], style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 17, letterSpacing: 1)),
-            const SizedBox(height: 4),
-            Row(children: [Icon(Icons.location_on_outlined, color: textSecondary, size: 14), const SizedBox(width: 2), Text(stadium['location'], style: TextStyle(color: textSecondary, fontSize: 13))]),
-          ])),
-          ElevatedButton(onPressed: () => navigateTo(context, BookingScreen(stadium: stadium)),
-            style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
-            child: Text(tr('הזמן','BOOK'), style: const TextStyle(fontWeight: FontWeight.w900))),
-        ])),
-      ])),
-  );
 }
 
 // ==================== BOOKING SCREEN ====================
@@ -8258,10 +6558,10 @@ class _BookingScreenState extends State<BookingScreen> {
           if (phone.isNotEmpty) ...[
             const SizedBox(height: spaceMd),
             Row(children: [
-              Expanded(child: _adminActionButton('daily_limit_call', Icons.call, tr('התקשר', 'Call'), accentGreen,
+              Expanded(child: adminActionButton('daily_limit_call', Icons.call, tr('התקשר', 'Call'), accentGreen,
                 () => openExternalLink(ctx, Uri(scheme: 'tel', path: phone)))),
               const SizedBox(width: spaceXs),
-              Expanded(child: _adminActionButton('daily_limit_whatsapp', Icons.chat, 'WhatsApp', const Color(0xFF25D366),
+              Expanded(child: adminActionButton('daily_limit_whatsapp', Icons.chat, 'WhatsApp', const Color(0xFF25D366),
                 () => sendWhatsApp(ctx,
                   tr('שלום, יש לי הזמנה ב-${b['date']} בשעה ${b['time']} ב$placeName ואני רוצה להזמין עוד שעה באותו יום: ${slotRangeLabel(_visibleSlots[_selSlot!])}',
                      'Hi, I have a booking on ${b['date']} at ${b['time']} at $placeName and would like another time that day: ${slotRangeLabel(_visibleSlots[_selSlot!])}'),
@@ -9502,7 +7802,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: borderColor)),
           focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: accentGreen, width: 1.5)))),
       const SizedBox(height: 16),
-      if (_error.isNotEmpty) _errBox(_error),
+      if (_error.isNotEmpty) errBox(_error),
       if (_success.isNotEmpty) Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)), child: Text(_success, style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold))),
       if (_booking==null&&_success.isEmpty) ...[
         const SizedBox(height: 16),
@@ -9672,7 +7972,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
 
                 const SizedBox(height: 20),
-                _secTitle(tr('פרטים אישיים', 'PERSONAL DETAILS')),
+                secTitle(tr('פרטים אישיים', 'PERSONAL DETAILS')),
                 const SizedBox(height: 12),
                 _infoRow(Icons.email_outlined, tr('אימייל', 'Email'), email),
                 if (phone.isNotEmpty) ...[
@@ -9693,7 +7993,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
 
                 const SizedBox(height: 20),
-                _secTitle(tr('סטטיסטיקות', 'STATS')),
+                secTitle(tr('סטטיסטיקות', 'STATS')),
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -9710,7 +8010,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
 
                 const SizedBox(height: 24),
-                _secTitle(tr('חשבון', 'ACCOUNT')),
+                secTitle(tr('חשבון', 'ACCOUNT')),
                 const SizedBox(height: 12),
                 _menuItem(Icons.edit_outlined, tr('ערוך פרטים', 'Edit Details'), accentGreen, () async {
                   final changed = await Navigator.push<bool>(
@@ -10390,11 +8690,11 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
           Text(docId == null ? tr('הוסף סוג', 'Add Type') : tr('ערוך סוג', 'Edit Type'),
             style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold, fontSize: 16)),
           const SizedBox(height: 16),
-          _dialogTf(nameCtrl,   tr('שם (עברית)',  'Name (Hebrew)'),  Icons.label_outline),
+          dialogTf(nameCtrl,   tr('שם (עברית)',  'Name (Hebrew)'),  Icons.label_outline),
           const SizedBox(height: 10),
-          _dialogTf(nameEnCtrl, tr('שם (אנגלית)', 'Name (English)'), Icons.label_outline),
+          dialogTf(nameEnCtrl, tr('שם (אנגלית)', 'Name (English)'), Icons.label_outline),
           const SizedBox(height: 10),
-          _dialogTf(priceCtrl,  tr('מחיר', 'Price'), Icons.attach_money, type: TextInputType.number),
+          dialogTf(priceCtrl,  tr('מחיר', 'Price'), Icons.attach_money, type: TextInputType.number),
           const SizedBox(height: 14),
           Text(tr('אייקון', 'Icon'), style: TextStyle(color: textSecondary, fontSize: 12)),
           const SizedBox(height: 8),
@@ -10462,7 +8762,7 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
         Text(tr('סוגי הזמנות', 'Booking Types'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 16)),
         Text(widget.stadiumName, style: TextStyle(color: accentGreen, fontSize: 11)),
       ]),
-      actions: [IconButton(icon: Icon(Icons.add_circle_outline, color: accentGreen), onPressed: () => _showTypeDialog()), _langButton(context)],
+      actions: [IconButton(icon: Icon(Icons.add_circle_outline, color: accentGreen), onPressed: () => _showTypeDialog()), langButton(context)],
     ),
     body: StreamBuilder(
       stream: _col.where('stadiumId', isEqualTo: widget.stadiumId).snapshots(),
@@ -10483,7 +8783,7 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
           ]));
         }
         return ListView(padding: const EdgeInsets.all(16), children: [
-          _secTitle(tr('סוגי הזמנות', 'BOOKING TYPES')), const SizedBox(height: 12),
+          secTitle(tr('סוגי הזמנות', 'BOOKING TYPES')), const SizedBox(height: 12),
           ...docs.map((doc) {
             final t = doc.data();
             final col = colorForType(t['color'] as String?);
@@ -10592,11 +8892,11 @@ class _StadiumImageScreenState extends State<StadiumImageScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: bgColor,
-    appBar: _appBar('${tr('תמונת רקע', 'IMAGE')} — ${widget.stadiumName}', context),
+    appBar: playerAppBarFor('${tr('תמונת רקע', 'IMAGE')} — ${widget.stadiumName}', context),
     body: _loading
       ? Center(child: CircularProgressIndicator(color: accentGreen))
       : ListView(padding: const EdgeInsets.all(16), children: [
-          _secTitle(tr('תצוגה מקדימה', 'PREVIEW')), const SizedBox(height: 10),
+          secTitle(tr('תצוגה מקדימה', 'PREVIEW')), const SizedBox(height: 10),
           ClipRRect(borderRadius: BorderRadius.circular(16),
             child: Container(
               height: 200, width: double.infinity,
@@ -10833,7 +9133,7 @@ class _VenueImageScreenState extends State<VenueImageScreen> {
     body: _loading
       ? Center(child: CircularProgressIndicator(color: accentGreen))
       : ListView(padding: const EdgeInsets.all(16), children: [
-          _secTitle(tr('תצוגה מקדימה', 'PREVIEW')), const SizedBox(height: 10),
+          secTitle(tr('תצוגה מקדימה', 'PREVIEW')), const SizedBox(height: 10),
           ClipRRect(borderRadius: BorderRadius.circular(radiusXl),
             child: Container(
               height: 200, width: double.infinity,
@@ -11174,341 +9474,6 @@ class _AppContactConfigScreenState extends State<AppContactConfigScreen> {
   }
 }
 
-// ==================== HELPERS ====================
-AppBar _appBar(String t, BuildContext context) => AppBar(
-  backgroundColor: bgColor, elevation: 0, iconTheme: IconThemeData(color: textSecondary),
-  title: Text(t, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 2, fontSize: 16)),
-  actions: [_langButton(context)],
-);
-
-// ==================== PLAYER APP BAR ====================
-class PlayerAppBar extends StatefulWidget implements PreferredSizeWidget {
-  final String? title;
-  final PreferredSizeWidget? bottom;
-
-  const PlayerAppBar({super.key, this.title, this.bottom});
-
-  @override
-  Size get preferredSize => Size.fromHeight(
-    kToolbarHeight + (bottom?.preferredSize.height ?? 0),
-  );
-
-  @override
-  State<PlayerAppBar> createState() => _PlayerAppBarState();
-}
-
-class _PlayerAppBarState extends State<PlayerAppBar> {
-  @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    return AppBar(
-      backgroundColor: bgColor,
-      elevation: 0,
-      iconTheme: IconThemeData(color: textSecondary),
-      title: widget.title != null
-          ? Text(
-              widget.title!,
-              style: TextStyle(
-                color: textPrimary,
-                fontWeight: FontWeight.w900,
-                letterSpacing: isHebrew ? 0 : 2,
-                fontSize: 16,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            )
-          : null,
-      bottom: widget.bottom,
-      actions: [
-        // Notifications bell with unread badge
-        StreamBuilder<QuerySnapshot>(
-          stream: user != null
-              ? FirebaseFirestore.instance
-                  .collection('notifications')
-                  .where('userId', isEqualTo: user.uid)
-                  .where('read', isEqualTo: false)
-                  .snapshots()
-              : null,
-          builder: (ctx, snap) {
-            final count = snap.data?.docs.length ?? 0;
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                IconButton(
-                  icon: Icon(Icons.notifications_outlined, color: textSecondary),
-                  tooltip: tr('התראות', 'Notifications'),
-                  onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const NotificationsScreen()),
-                  ),
-                ),
-                if (count > 0)
-                  Positioned(
-                    right: 6, top: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                      decoration: BoxDecoration(color: accentGreen, shape: BoxShape.circle),
-                      child: Center(
-                        child: Text(
-                          '$count',
-                          style: TextStyle(color: bgColor, fontSize: 9, fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-        // Hamburger menu (matches VenueSelectionScreen header)
-        PopupMenuButton<String>(
-          tooltip: tr('תפריט', 'Menu'),
-          icon: Icon(Icons.menu, color: textSecondary, size: 22),
-          color: cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radiusLg),
-            side: BorderSide(color: borderColor),
-          ),
-          offset: const Offset(0, 48),
-          itemBuilder: (ctx) => [
-            PopupMenuItem<String>(
-              value: 'contact',
-              child: _menuRow(Icons.contact_support_outlined, tr('צור קשר', 'Contact'), accentAmber),
-            ),
-            PopupMenuItem<String>(
-              value: 'theme',
-              child: _menuRow(isLightMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined, isLightMode ? tr('מצב כהה', 'Dark mode') : tr('מצב בהיר', 'Light mode'), textPrimary),
-            ),
-            PopupMenuItem<String>(
-              value: 'language',
-              child: _menuRow(Icons.language, isHebrew ? 'English' : 'עברית', textPrimary),
-            ),
-            const PopupMenuDivider(),
-            PopupMenuItem<String>(
-              value: 'logout',
-              child: _menuRow(Icons.logout, tr('יציאה', 'Sign Out'), Colors.red),
-            ),
-          ],
-          onSelected: (value) async {
-            switch (value) {
-              case 'contact':
-                navigateTo(context, const ContactScreen());
-                break;
-              case 'theme':
-                toggleAppTheme();
-                break;
-              case 'language':
-                toggleAppLanguage(context);
-                break;
-              case 'logout':
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    backgroundColor: cardColor,
-                    title: Text(
-                      tr('יציאה?', 'Sign Out?'),
-                      style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
-                    ),
-                    content: Text(
-                      tr('האם אתה בטוח שברצונך לצאת?', 'Are you sure you want to sign out?'),
-                      style: TextStyle(color: textSecondary),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary)),
-                      ),
-                      ElevatedButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.red,
-                          foregroundColor: Colors.white, iconColor: Colors.white,
-                        ),
-                        child: Text(tr('יציאה', 'Sign Out'), style: const TextStyle(fontWeight: FontWeight.w900)),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok == true && context.mounted) await signOutUser(context);
-                break;
-            }
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _menuRow(IconData icon, String label, Color iconColor) {
-    return Row(
-      children: [
-        Icon(icon, color: iconColor, size: 18),
-        const SizedBox(width: spaceSm),
-        Text(
-          label,
-          style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ],
-    );
-  }
-}
-
-// ==================== ADMIN APP BAR ====================
-/// Admin-flavored AppBar — same hamburger menu style as `PlayerAppBar` but
-/// without the notifications bell. Items: My Profile, Language, Sign Out.
-class AdminAppBar extends StatefulWidget implements PreferredSizeWidget {
-  final Widget? title;
-  final PreferredSizeWidget? bottom;
-
-  const AdminAppBar({super.key, this.title, this.bottom});
-
-  @override
-  Size get preferredSize => Size.fromHeight(
-    kToolbarHeight + (bottom?.preferredSize.height ?? 0),
-  );
-
-  @override
-  State<AdminAppBar> createState() => _AdminAppBarState();
-}
-
-class _AdminAppBarState extends State<AdminAppBar> {
-  @override
-  Widget build(BuildContext context) {
-    return AppBar(
-      backgroundColor: bgColor,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      shape: Border(bottom: BorderSide(color: borderColor)),
-      iconTheme: IconThemeData(color: textSecondary),
-      titleSpacing: 12,
-      title: Row(mainAxisSize: MainAxisSize.min, children: [
-        const AppLogo(size: 34, radius: 9),
-        if (widget.title != null) ...[
-          const SizedBox(width: 10),
-          Flexible(child: widget.title!),
-        ],
-      ]),
-      bottom: widget.bottom,
-      actions: [
-        PopupMenuButton<String>(
-          tooltip: tr('תפריט', 'Menu'),
-          icon: Icon(Icons.menu, color: textSecondary, size: 22),
-          color: cardColor,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(radiusLg),
-            side: BorderSide(color: borderColor),
-          ),
-          offset: const Offset(0, 48),
-          itemBuilder: (ctx) {
-            final isSuperAdmin = isOwnerEmail(FirebaseAuth.instance.currentUser?.email);
-            return [
-              PopupMenuItem<String>(
-                value: 'profile',
-                child: _adminMenuRow(Icons.person_outline, tr('הפרופיל שלי', 'My Profile'), accentGreen),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem<String>(
-                value: 'contact',
-                child: _adminMenuRow(Icons.contact_support_outlined, tr('צור קשר', 'Contact'), accentAmber),
-              ),
-              if (isSuperAdmin)
-                PopupMenuItem<String>(
-                  value: 'edit_contact',
-                  child: _adminMenuRow(Icons.edit_note_outlined, tr('ערוך פרטי קשר', 'Edit Contact Info'), Colors.purple),
-                ),
-              PopupMenuItem<String>(
-                value: 'push',
-                child: _adminMenuRow(Icons.notifications_active_outlined, tr('התראות על הזמנות', 'Booking notifications'), accentAmber),
-              ),
-              PopupMenuItem<String>(
-                value: 'theme',
-                child: _adminMenuRow(isLightMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined, isLightMode ? tr('מצב כהה', 'Dark mode') : tr('מצב בהיר', 'Light mode'), textPrimary),
-              ),
-              PopupMenuItem<String>(
-                value: 'language',
-                child: _adminMenuRow(Icons.language, isHebrew ? 'English' : 'עברית', textPrimary),
-              ),
-              const PopupMenuDivider(),
-              PopupMenuItem<String>(
-                value: 'logout',
-                child: _adminMenuRow(Icons.logout, tr('יציאה', 'Sign Out'), Colors.red),
-              ),
-            ];
-          },
-          onSelected: (value) async {
-            switch (value) {
-              case 'profile':
-                navigateTo(context, const ProfileScreen());
-                break;
-              case 'contact':
-                navigateTo(context, const ContactScreen());
-                break;
-              case 'edit_contact':
-                navigateTo(context, const AppContactConfigScreen());
-                break;
-              case 'push':
-                await openPushSettings(context);
-                break;
-              case 'theme':
-                toggleAppTheme();
-                break;
-              case 'language':
-                toggleAppLanguage(context);
-                break;
-              case 'logout':
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (_) => AlertDialog(
-                    backgroundColor: cardColor,
-                    title: Text(
-                      tr('יציאה?', 'Sign Out?'),
-                      style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
-                    ),
-                    content: Text(
-                      tr('האם אתה בטוח שברצונך לצאת?', 'Are you sure you want to sign out?'),
-                      style: TextStyle(color: textSecondary),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary)),
-                      ),
-                      ElevatedButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.red,
-                          foregroundColor: Colors.white, iconColor: Colors.white,
-                        ),
-                        child: Text(tr('יציאה', 'Sign Out'), style: const TextStyle(fontWeight: FontWeight.w900)),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok == true && context.mounted) await signOutUser(context);
-                break;
-            }
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _adminMenuRow(IconData icon, String label, Color iconColor) {
-    return Row(
-      children: [
-        Icon(icon, color: iconColor, size: 18),
-        const SizedBox(width: spaceSm),
-        Text(
-          label,
-          style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-      ],
-    );
-  }
-}
-
-Widget _secTitle(String t) => Text(t, style: TextStyle(color: textSecondary, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 3));
-
 Widget _statCard(String label, String value, IconData icon, Color color) => Container(
   padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: color.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(12), border: Border.all(color: color.withValues(alpha: 0.2))),
   child: Row(children: [
@@ -11538,6 +9503,3 @@ Widget _bookCard(Map<String,dynamic> b, {BuildContext? context}) {
       ])),
   );
 }
-
-Widget _errBox(String msg) => Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.red.withValues(alpha: 0.3))),
-  child: Row(children: [const Icon(Icons.error_outline, color: Colors.red, size: 16), const SizedBox(width: 8), Expanded(child: Text(msg, style: const TextStyle(color: Colors.red, fontSize: 13)))]));

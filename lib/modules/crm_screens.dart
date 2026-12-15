@@ -350,12 +350,12 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
               ],
               const SizedBox(height: spaceMd),
               AdaptiveGrid(children: [
-                _adminStatTile('${(c['bookings'] as num?) ?? 0}', tr('הזמנות', 'Bookings'), Icons.event_available_rounded, accentGreen),
-                _adminStatTile('${(c['joined'] as num?) ?? 0}', tr('הצטרף למשחקים', 'Games joined'), Icons.group_add_rounded, colorInfo),
-                _adminStatTile('${(c['cancellations'] as num?) ?? 0}', tr('ביטולים', 'Cancellations'), Icons.event_busy_rounded, colorWarning),
-                _adminStatTile('₪${((c['totalPaid'] as num?) ?? 0).round()}', tr('שילם בסך הכול', 'Paid in all'), Icons.payments_rounded, accentTeal),
-                _adminStatTile('₪${((c['debt'] as num?) ?? 0).round()}', tr('חוב פתוח', 'Open debt'), Icons.money_off_rounded, colorError),
-                _adminStatTile('₪${((c['storeSpent'] as num?) ?? 0).round()}', tr('קנה בחנות', 'Store purchases'), Icons.storefront_rounded, accentAmber),
+                adminStatTile('${(c['bookings'] as num?) ?? 0}', tr('הזמנות', 'Bookings'), Icons.event_available_rounded, accentGreen),
+                adminStatTile('${(c['joined'] as num?) ?? 0}', tr('הצטרף למשחקים', 'Games joined'), Icons.group_add_rounded, colorInfo),
+                adminStatTile('${(c['cancellations'] as num?) ?? 0}', tr('ביטולים', 'Cancellations'), Icons.event_busy_rounded, colorWarning),
+                adminStatTile('₪${((c['totalPaid'] as num?) ?? 0).round()}', tr('שילם בסך הכול', 'Paid in all'), Icons.payments_rounded, accentTeal),
+                adminStatTile('₪${((c['debt'] as num?) ?? 0).round()}', tr('חוב פתוח', 'Open debt'), Icons.money_off_rounded, colorError),
+                adminStatTile('₪${((c['storeSpent'] as num?) ?? 0).round()}', tr('קנה בחנות', 'Store purchases'), Icons.storefront_rounded, accentAmber),
               ]),
               const SizedBox(height: spaceMd),
               info(Icons.flag_outlined, tr('ביקור ראשון', 'First visit'), (c['firstVisit'] as String?) ?? ''),
@@ -468,7 +468,7 @@ class _CrmBulkMessageScreenState extends State<CrmBulkMessageScreen> {
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: ListView(
         padding: const EdgeInsets.all(spaceMd),
         children: [
-          _adminHint(tr('{name} יוחלף בשם הפרטי של כל לקוח. וואטסאפ נפתח לכל אחד בתורו, ואתה לוחץ "שלח". בלי עלות.',
+          adminHint(tr('{name} יוחלף בשם הפרטי של כל לקוח. וואטסאפ נפתח לכל אחד בתורו, ואתה לוחץ "שלח". בלי עלות.',
               "{name} becomes each customer's first name. WhatsApp opens for each one in turn and you tap Send. No cost.")),
           const SizedBox(height: spaceMd),
           _schoolMultiline(_text, tr('ההודעה', 'Message'), 'crm_bulk_text'),

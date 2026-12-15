@@ -200,7 +200,7 @@ class _SchoolOffViewState extends State<SchoolOffView> {
           },
         ),
         const SizedBox(height: spaceSm),
-        _adminHint(tr('ההורים יראו את בית הספר רק אחרי שתוסיף לפחות קבוצה אחת.',
+        adminHint(tr('ההורים יראו את בית הספר רק אחרי שתוסיף לפחות קבוצה אחת.',
             'Parents only see the school once you add at least one group.')),
       ],
     )));
@@ -607,7 +607,7 @@ class SchoolPlansScreen extends StatelessWidget {
           return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
             padding: const EdgeInsets.fromLTRB(spaceMd, spaceMd, spaceMd, 96),
             children: [
-              _adminHint(tr('מנוי = איך ההורה משלם. אפשר כמה מנויים, וההורה בוחר אחד בהרשמה. תמיד אפשר לשנות מחיר — זה לא משנה הרשמות שכבר נעשו.',
+              adminHint(tr('מנוי = איך ההורה משלם. אפשר כמה מנויים, וההורה בוחר אחד בהרשמה. תמיד אפשר לשנות מחיר — זה לא משנה הרשמות שכבר נעשו.',
                   'A plan is how a parent pays. You can have several; the parent picks one when signing up. You can change a price any time; existing sign-ups keep theirs.')),
               const SizedBox(height: spaceMd),
               if (docs.isEmpty)

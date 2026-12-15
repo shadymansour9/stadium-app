@@ -55,14 +55,14 @@ class _OwnerLicensesViewState extends State<OwnerLicensesView> {
           final byId = {for (final v in venuesList) v['id'] as String: v};
           return ListView(padding: const EdgeInsets.all(spaceMd), children: [
             AdaptiveGrid(children: [
-              _adminStatTile('₪${sum.monthlyRevenue.round()}', tr('הכנסה צפויה לחודש (פעילים)', 'Expected monthly revenue (active)'), Icons.payments_rounded, accentGreen),
-              _adminStatTile('${venuesList.where((v) => licenseOf(v)['status'] == kLicActive).length}', tr('מקומות משלמים', 'Paying venues'), Icons.verified_rounded, accentTeal),
-              _adminStatTile('${venuesList.where((v) => licenseOf(v)['status'] == kLicTrial).length}', tr('בתקופת ניסיון', 'On a trial'), Icons.hourglass_top_rounded, colorInfo),
-              _adminStatTile('${sum.trialsEnding.length}', tr('ניסיון נגמר בשבוע הקרוב', 'Trials ending this week'), Icons.alarm_rounded, colorWarning),
+              adminStatTile('₪${sum.monthlyRevenue.round()}', tr('הכנסה צפויה לחודש (פעילים)', 'Expected monthly revenue (active)'), Icons.payments_rounded, accentGreen),
+              adminStatTile('${venuesList.where((v) => licenseOf(v)['status'] == kLicActive).length}', tr('מקומות משלמים', 'Paying venues'), Icons.verified_rounded, accentTeal),
+              adminStatTile('${venuesList.where((v) => licenseOf(v)['status'] == kLicTrial).length}', tr('בתקופת ניסיון', 'On a trial'), Icons.hourglass_top_rounded, colorInfo),
+              adminStatTile('${sum.trialsEnding.length}', tr('ניסיון נגמר בשבוע הקרוב', 'Trials ending this week'), Icons.alarm_rounded, colorWarning),
             ]),
             if (sum.trialsEnding.isNotEmpty) ...[
               const SizedBox(height: spaceSm),
-              _adminHint(tr('כדאי להתקשר: ${sum.trialsEnding.map((id) => byId[id]?['name'] ?? id).join(', ')}',
+              adminHint(tr('כדאי להתקשר: ${sum.trialsEnding.map((id) => byId[id]?['name'] ?? id).join(', ')}',
                   'Worth a call: ${sum.trialsEnding.map((id) => byId[id]?['name'] ?? id).join(', ')}')),
             ],
             const SizedBox(height: spaceSm),

@@ -244,7 +244,7 @@ class _GameBodyState extends State<_GameBody> {
     final cash = g['payCash'] == true;
     final organizer = (g['organizerName'] as String?) ?? '';
     Widget method(String id, IconData icon, String label, Color color, VoidCallback onTap) =>
-        Expanded(child: _adminActionButton('game_pay_$id', icon, label, color, onTap));
+        Expanded(child: adminActionButton('game_pay_$id', icon, label, color, onTap));
     return Container(
       margin: const EdgeInsets.only(top: spaceSm),
       padding: const EdgeInsets.all(spaceSm),
@@ -605,7 +605,7 @@ class _GameBodyState extends State<_GameBody> {
               Text(tr('מארגן: ${g['organizerName'] ?? ''}', 'Organizer: ${g['organizerName'] ?? ''}'), style: TextStyle(color: textSecondary)),
               if (((g['notes'] as String?) ?? '').isNotEmpty) ...[
                 const SizedBox(height: spaceXs),
-                _adminHint(g['notes'] as String),
+                adminHint(g['notes'] as String),
               ],
               const SizedBox(height: spaceSm),
               FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -614,14 +614,14 @@ class _GameBodyState extends State<_GameBody> {
               ),
               const SizedBox(height: spaceMd),
               AdaptiveGrid(children: [
-                _adminStatTile('$confirmed/$max', tr('בפנים', 'In'), Icons.groups_rounded, accentGreen),
-                _adminStatTile('$waiting/$waitMax', tr('ברשימת המתנה', 'Waiting'), Icons.hourglass_top_rounded, colorInfo),
-                if (each > 0) _adminStatTile('₪$each', tr('לשחקן', 'Each'), Icons.payments_outlined, accentAmber),
+                adminStatTile('$confirmed/$max', tr('בפנים', 'In'), Icons.groups_rounded, accentGreen),
+                adminStatTile('$waiting/$waitMax', tr('ברשימת המתנה', 'Waiting'), Icons.hourglass_top_rounded, colorInfo),
+                if (each > 0) adminStatTile('₪$each', tr('לשחקן', 'Each'), Icons.payments_outlined, accentAmber),
               ]),
               const SizedBox(height: spaceMd),
               // What I can do now.
               if (state == GameState.cancelled)
-                _adminHint(tr('המשחק בוטל.', 'This game was cancelled.'))
+                adminHint(tr('המשחק בוטל.', 'This game was cancelled.'))
               else if (myStatus == kGpConfirmed || myStatus == kGpWaitlisted) ...[
                 Container(
                   padding: const EdgeInsets.all(spaceSm),
@@ -642,12 +642,12 @@ class _GameBodyState extends State<_GameBody> {
                     child: Text(tr('ביטול השתתפות', 'Cancel my spot'), style: TextStyle(color: colorError, fontWeight: FontWeight.w800)),
                   )),
               ] else if (state == GameState.notOpenYet)
-                _adminHint(tr('ההרשמה נפתחת ב${gameWhenLabel(opens!)}. שמור את הקישור וחזור אז.',
+                adminHint(tr('ההרשמה נפתחת ב${gameWhenLabel(opens!)}. שמור את הקישור וחזור אז.',
                     'Registration opens ${gameWhenLabel(opens)}. Keep the link and come back then.'))
               else if (state == GameState.started)
-                _adminHint(tr('המשחק כבר התחיל.', 'The game has started.'))
+                adminHint(tr('המשחק כבר התחיל.', 'The game has started.'))
               else if (state == GameState.full)
-                _adminHint(tr('המשחק מלא, וגם רשימת ההמתנה.', 'The game is full, and so is the waitlist.'))
+                adminHint(tr('המשחק מלא, וגם רשימת ההמתנה.', 'The game is full, and so is the waitlist.'))
               else if (widget.code.isEmpty && isGuestUser)
                 appPrimaryButton(label: tr('התחבר כדי להירשם', 'Sign in to join'), icon: Icons.login_rounded,
                   identifier: 'game_join_login', onPressed: () => requireAccount(context))
@@ -685,15 +685,15 @@ class _GameBodyState extends State<_GameBody> {
                   const SizedBox(height: spaceSm),
                 ],
                 Row(children: [
-                  Expanded(child: _adminActionButton('game_org_share', Icons.share_rounded, tr('שתף שוב', 'Share again'), colorInfo,
+                  Expanded(child: adminActionButton('game_org_share', Icons.share_rounded, tr('שתף שוב', 'Share again'), colorInfo,
                     () => navigateTo(context, GameShareScreen(code: widget.code)))),
                   const SizedBox(width: spaceXs),
                   if (state != GameState.cancelled && state != GameState.started)
-                    Expanded(child: _adminActionButton('game_org_cancel', Icons.cancel_outlined, tr('בטל משחק', 'Cancel game'), colorError, _cancelGame)),
+                    Expanded(child: adminActionButton('game_org_cancel', Icons.cancel_outlined, tr('בטל משחק', 'Cancel game'), colorError, _cancelGame)),
                 ]),
                 if (g['weekly'] != null && g['weeklyPending'] == true) ...[
                   const SizedBox(height: spaceXs),
-                  _adminHint(tr('משחק קבוע: אחרי המשחק ייווצר לבד המשחק של השבוע הבא, עם קישור חדש, ותקבל התראה לשלוח אותו.',
+                  adminHint(tr('משחק קבוע: אחרי המשחק ייווצר לבד המשחק של השבוע הבא, עם קישור חדש, ותקבל התראה לשלוח אותו.',
                       "Weekly: after the game, next week's game is made with a new link and you'll get a reminder to send it.")),
                   Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
                     onPressed: () async {

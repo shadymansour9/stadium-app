@@ -212,11 +212,11 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
               Expanded(child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
                 if (_tab == kRegWaitlisted)
                   for (final e in freed)
-                    Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: _adminHint(tr(
+                    Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: adminHint(tr(
                       'ב${groupTitle(e.value)} יש מקום פנוי ו-${perGroup[e.key]} ממתינים. אשר את הראשון ברשימה כדי לתת לו את המקום.',
                       '${groupTitle(e.value)} has a free place and ${perGroup[e.key]} waiting. Approve the first in line to give them the place.'))),
                 if (_tab == 'unpaid' && shown.isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: _adminHint(tr(
+                  Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: adminHint(tr(
                     '${shown.length} לא שילמו עדיין, סה"כ ₪${unpaidTotal.round()}. במנוי חודשי נבדק החודש הנוכחי.',
                     "${shown.length} haven't paid yet, ₪${unpaidTotal.round()} in all. Monthly plans: this month."))),
                 if (shown.isEmpty)
@@ -384,7 +384,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
     final open = status == kRegPending || status == kRegWaitlisted;
 
     Widget action(String id, IconData icon, String label, Color color, VoidCallback onTap) =>
-        Expanded(child: _adminActionButton('${id}_${widget.id}', icon, label, color, _busy ? () {} : onTap));
+        Expanded(child: adminActionButton('${id}_${widget.id}', icon, label, color, _busy ? () {} : onTap));
 
     return Semantics(
       identifier: 'school_reg_${widget.id}',

@@ -738,7 +738,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
                         onPressed: () => requireAccount(context),
                       ),
                     ] else if (plans.isEmpty) ...[
-                      _adminHint(tr('ההרשמה לקבוצה הזו עוד לא נפתחה. נסה שוב בקרוב או התקשר לבית הספר.',
+                      adminHint(tr('ההרשמה לקבוצה הזו עוד לא נפתחה. נסה שוב בקרוב או התקשר לבית הספר.',
                           "Sign-up for this group isn't open yet. Try again soon or call the school.")),
                     ] else ...[
                       choiceLabel(tr('מי נרשם?', 'Who is signing up?')),
