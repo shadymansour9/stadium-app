@@ -45,6 +45,9 @@ String joinDecision({required int confirmed, required int max, required int wait
 
 /// What each confirmed player pays, in whole shekels. A total price is split
 /// evenly and rounded up (the organizer may end up a few shekels ahead).
+/// One player's share of a booking ("₪400 for 14 = ₪29"), rounded up.
+int splitPrice(num total, int players) => total <= 0 || players <= 0 ? 0 : (total / players).ceil();
+
 int pricePerPlayer({required String mode, required num amount, required int players}) {
   if (amount <= 0) return 0;
   if (mode == kPricePerPlayer) return amount.ceil();

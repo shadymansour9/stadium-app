@@ -4,6 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stadium_app/games/games_logic.dart';
 
 void main() {
+  test('price per player: rounded up, nothing for no players', () {
+    expect(splitPrice(400, 14), 29);
+    expect(splitPrice(450, 15), 30);
+    expect(splitPrice(400, 0), 0);
+    expect(splitPrice(0, 10), 0);
+  });
+
   test('join: a seat, then the waitlist, then full (14 + 4)', () {
     expect(joinDecision(confirmed: 13, max: 14, waiting: 0, waitMax: 4), kGpConfirmed);
     expect(joinDecision(confirmed: 14, max: 14, waiting: 3, waitMax: 4), kGpWaitlisted);
