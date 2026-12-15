@@ -1,4 +1,25 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:image/image.dart' as img;
+import '../school/school_logic.dart';
+import 'crm_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/contact_share.dart';
+import '../services/court_photos.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/court_info.dart';
+import '../widgets/design_widgets.dart';
+import '../school/school_admin.dart';
+import '../school/school_payments.dart';
 
 // ==================== STORE: venue admin ====================
 // Orders (new / ready / picked up / cancelled, payment), products (photo,
@@ -57,12 +78,12 @@ Future<String?> pickStorePhoto(String venueId) async {
   return ref.getDownloadURL();
 }
 
-DateTime? _orderTime(Map<String, dynamic> o) {
+DateTime? orderTime(Map<String, dynamic> o) {
   final t = o['placedAt'] ?? o['createdAt'];
   return t is Timestamp ? t.toDate() : null;
 }
 
-bool _orderCounts(Map<String, dynamic> o) => [kOrderNew, kOrderReady, kOrderPicked].contains(o['status']);
+bool orderCounts(Map<String, dynamic> o) => [kOrderNew, kOrderReady, kOrderPicked].contains(o['status']);
 
 class StoreAdminHome extends StatefulWidget {
   final String venueId;
@@ -78,8 +99,8 @@ class _StoreAdminHomeState extends State<StoreAdminHome> {
   @override
   void initState() {
     super.initState();
-    _orders = _db.collection('store_orders').where('venueId', isEqualTo: widget.venueId).snapshots();
-    _products = _db.collection('store_products').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _orders = schoolDb.collection('store_orders').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _products = schoolDb.collection('store_products').where('venueId', isEqualTo: widget.venueId).snapshots();
   }
 
   Widget _tabChip(String id, IconData icon, String label) => Padding(
@@ -151,12 +172,12 @@ class _OrdersListState extends State<_OrdersList> {
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
         final all = snap.data!.docs.where((d) => d.data()['status'] != kOrderPlacing && d.data()['status'] != kOrderRejected).toList()
-          ..sort((a, b) => (_orderTime(b.data()) ?? now).compareTo(_orderTime(a.data()) ?? now));
-        bool isToday(Map<String, dynamic> o) => !(_orderTime(o) ?? DateTime(2000)).isBefore(today);
+          ..sort((a, b) => (orderTime(b.data()) ?? now).compareTo(orderTime(a.data()) ?? now));
+        bool isToday(Map<String, dynamic> o) => !(orderTime(o) ?? DateTime(2000)).isBefore(today);
         final filters = <(String, String, bool Function(Map<String, dynamic>))>[
           ('open', tr('פתוחות', 'Open'), (o) => o['status'] == kOrderNew || o['status'] == kOrderReady),
           ('today', tr('היום', 'Today'), isToday),
-          ('unpaid', tr('לא שולמו', 'Unpaid'), (o) => _orderCounts(o) && o['paymentStatus'] != kPayPaid),
+          ('unpaid', tr('לא שולמו', 'Unpaid'), (o) => orderCounts(o) && o['paymentStatus'] != kPayPaid),
           ('all', tr('הכל', 'All'), (o) => true),
         ];
         final f = filters.firstWhere((x) => x.$1 == _filter);
@@ -201,10 +222,10 @@ class _OrderCard extends StatefulWidget {
 class _OrderCardState extends State<_OrderCard> {
   bool _busy = false;
 
-  DocumentReference<Map<String, dynamic>> get _ref => _db.collection('store_orders').doc(widget.id);
+  DocumentReference<Map<String, dynamic>> get _ref => schoolDb.collection('store_orders').doc(widget.id);
 
   Future<void> _set(String status) async {
-    if (status == kOrderCancelled && !await _schoolConfirm(context, tr('לבטל את ההזמנה?', 'Cancel this order?'),
+    if (status == kOrderCancelled && !await schoolConfirm(context, tr('לבטל את ההזמנה?', 'Cancel this order?'),
         tr('המוצרים יחזרו למלאי.', 'The items go back into stock.'), tr('בטל הזמנה', 'Cancel order'))) {
       return;
     }
@@ -228,7 +249,7 @@ class _OrderCardState extends State<_OrderCard> {
     final status = o['status'] as String? ?? '';
     final st = orderStatusLabel(status);
     final pay = paymentStateLabel(o);
-    final t = _orderTime(o);
+    final t = orderTime(o);
     final phone = (o['phone'] as String?) ?? '';
     final open = status == kOrderNew || status == kOrderReady;
     Widget action(String id, IconData icon, String label, Color color, VoidCallback onTap) =>
@@ -243,7 +264,7 @@ class _OrderCardState extends State<_OrderCard> {
           Row(children: [
             Expanded(child: Text((o['userName'] as String?) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-            _tag(st.$1, st.$2),
+            schoolTag(st.$1, st.$2),
           ]),
           Text([
             if (t != null) '${t.day}/${t.month} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
@@ -257,7 +278,7 @@ class _OrderCardState extends State<_OrderCard> {
           Row(children: [
             Text('₪${((o['total'] as num?) ?? 0).round()}', style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w900)),
             const SizedBox(width: spaceXs),
-            if (status != kOrderCancelled) _tag(pay.$1, pay.$2),
+            if (status != kOrderCancelled) schoolTag(pay.$1, pay.$2),
             const Spacer(),
             if (phone.isNotEmpty) ...[
               IconButton(visualDensity: VisualDensity.compact, tooltip: tr('התקשר', 'Call'),
@@ -302,9 +323,9 @@ class _StoreRevenue extends StatelessWidget {
         if (!snap.hasData) return appLoading();
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
-        final orders = snap.data!.docs.map((d) => d.data()).where(_orderCounts).toList();
+        final orders = snap.data!.docs.map((d) => d.data()).where(orderCounts).toList();
         num sumWhere(bool Function(DateTime) inRange, {bool paidOnly = false}) => orders.fold<num>(0, (total, o) {
-          final t = _orderTime(o);
+          final t = orderTime(o);
           if (t == null || !inRange(t)) return total;
           return total + (paidOnly ? ((o['amountPaid'] as num?) ?? 0) : ((o['total'] as num?) ?? 0));
         });
@@ -329,7 +350,7 @@ class _StoreRevenue extends StatelessWidget {
                 final next = d.add(const Duration(days: 1));
                 final total = sumWhere((t) => !t.isBefore(d) && t.isBefore(next));
                 final count = orders.where((o) {
-                  final t = _orderTime(o);
+                  final t = orderTime(o);
                   return t != null && !t.isBefore(d) && t.isBefore(next);
                 }).length;
                 return Padding(
@@ -412,7 +433,7 @@ class _ProductsList extends StatelessWidget {
                               style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800, fontSize: 13)),
                             Text(stockLabel(d.data()), maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: d.data()['trackStock'] == true && totalStock(d.data()) == 0 ? colorError : textSecondary, fontSize: 12)),
-                            if (d.data()['active'] == false) _tag(tr('לא פעיל', 'Inactive'), textSecondary),
+                            if (d.data()['active'] == false) schoolTag(tr('לא פעיל', 'Inactive'), textSecondary),
                           ])),
                         ]),
                       ),
@@ -505,12 +526,12 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
     };
     try {
       if (_isNew) {
-        await _db.collection('store_products').add({...data, 'createdAt': FieldValue.serverTimestamp()}).timeout(const Duration(seconds: 15));
+        await schoolDb.collection('store_products').add({...data, 'createdAt': FieldValue.serverTimestamp()}).timeout(const Duration(seconds: 15));
       } else {
-        await _db.collection('store_products').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
+        await schoolDb.collection('store_products').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
       }
       if (!mounted) return;
-      _schoolSaved(context);
+      schoolSaved(context);
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -520,13 +541,13 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
   }
 
   Future<void> _delete() async {
-    if (!await _schoolConfirm(context, tr('למחוק את המוצר?', 'Delete this product?'),
+    if (!await schoolConfirm(context, tr('למחוק את המוצר?', 'Delete this product?'),
         tr('הזמנות קודמות נשארות. אם רק נגמר במלאי, עדיף לסמן "לא פעיל".', 'Past orders stay. If it just sold out, better mark it inactive.'), tr('מחק', 'Delete'))) {
       return;
     }
     setState(() => _busy = true);
     try {
-      await _db.collection('store_products').doc(widget.id).delete().timeout(const Duration(seconds: 15));
+      await schoolDb.collection('store_products').doc(widget.id).delete().timeout(const Duration(seconds: 15));
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -540,7 +561,7 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
     final stockKeys = _sizes.isEmpty ? ['_'] : _sizes;
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(_isNew ? tr('מוצר חדש', 'New product') : tr('עריכת מוצר', 'Edit product'), 'store_product_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('מוצר חדש', 'New product') : tr('עריכת מוצר', 'Edit product'), 'store_product_edit_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Form(
         key: _formKey,
         child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
@@ -577,7 +598,7 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
               return n == null || n < 0 ? tr('כתוב מחיר במספרים', 'Enter a number') : null;
             }),
           const SizedBox(height: spaceSm),
-          _schoolMultiline(_desc, tr('תיאור (לא חובה): בד, צבע...', 'Description (optional): fabric, colour...'), 'store_product_desc'),
+          schoolMultiline(_desc, tr('תיאור (לא חובה): בד, צבע...', 'Description (optional): fabric, colour...'), 'store_product_desc'),
           const SizedBox(height: spaceLg),
           choiceLabel(tr('סוג', 'Category')),
           Wrap(spacing: 8, runSpacing: 8, children: [

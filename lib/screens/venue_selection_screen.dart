@@ -17,11 +17,12 @@ import '../widgets/app_logo.dart';
 import '../widgets/court_info.dart';
 import '../widgets/design_widgets.dart';
 import '../widgets/next_game_card.dart';
-import '../main.dart';
 import 'contact_screen.dart';
 import 'login_screen.dart';
 import 'notifications_screen.dart';
 import 'player_shell.dart';
+import '../games/game_create.dart';
+import '../home/home_hero.dart';
 
 // ==================== VENUE SELECTION ====================
 class VenueSelectionScreen extends StatefulWidget {

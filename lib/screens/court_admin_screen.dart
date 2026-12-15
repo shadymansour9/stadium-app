@@ -13,11 +13,12 @@ import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/app_bars.dart';
 import '../widgets/design_widgets.dart';
-import '../main.dart';
 import 'admin_stadium_tab.dart';
 import 'court_bookings_view.dart';
 import 'court_settings_screen.dart';
 import 'fixed_requests_admin_view.dart';
+import '../modules/crm_screens.dart';
+import '../modules/venue_modules.dart';
 
 /// Top of the court admin screen: a red "players can't see your court yet"
 /// banner until a price is set, otherwise a small "court settings" row.

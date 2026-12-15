@@ -1,4 +1,23 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'school_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/catalog.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/app_bars.dart';
+import '../widgets/design_widgets.dart';
+import '../screens/player_shell.dart';
+import 'school_admin.dart';
+import 'school_attendance.dart';
+import 'school_registrations.dart';
+import 'school_parent.dart';
 
 // ==================== KIDS SCHOOL: COACH ====================
 // A coach signs in with the email the venue admin put on their coach card
@@ -7,7 +26,7 @@ part of '../main.dart';
 
 /// The coach's own cards (active), by the signed-in email.
 Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> myCoachCards(String email) async {
-  final snap = await _db.collection('school_coaches')
+  final snap = await schoolDb.collection('school_coaches')
       .where('email', isEqualTo: email.trim().toLowerCase())
       .where('active', isEqualTo: true)
       .limit(10)
@@ -33,7 +52,7 @@ class _CoachHomeScreenState extends State<CoachHomeScreen> {
   void initState() {
     super.initState();
     final email = (FirebaseAuth.instance.currentUser?.email ?? '').toLowerCase();
-    _cards = _db.collection('school_coaches').where('email', isEqualTo: email).where('active', isEqualTo: true).snapshots();
+    _cards = schoolDb.collection('school_coaches').where('email', isEqualTo: email).where('active', isEqualTo: true).snapshots();
     loadCatalog().then((_) { if (mounted) setState(() {}); });
   }
 
@@ -41,7 +60,7 @@ class _CoachHomeScreenState extends State<CoachHomeScreen> {
     final key = coachIds.join(',');
     if (key != _groupsKey || _groups == null) {
       _groupsKey = key;
-      _groups = _db.collection('school_groups').where('coachId', whereIn: coachIds.take(10).toList()).snapshots();
+      _groups = schoolDb.collection('school_groups').where('coachId', whereIn: coachIds.take(10).toList()).snapshots();
     }
     return _groups!;
   }
@@ -50,9 +69,9 @@ class _CoachHomeScreenState extends State<CoachHomeScreen> {
     final key = '$venueId|${groupIds.join(',')}';
     if (key != _pendingKey || _pending == null) {
       _pendingKey = key;
-      _pending = _mergeQueries([
+      _pending = mergeQueries([
         for (final g in groupIds)
-          _db.collection('school_registrations').where('venueId', isEqualTo: venueId).where('groupId', isEqualTo: g).where('status', isEqualTo: kRegPending),
+          schoolDb.collection('school_registrations').where('venueId', isEqualTo: venueId).where('groupId', isEqualTo: g).where('status', isEqualTo: kRegPending),
       ]);
     }
     return _pending!;
@@ -228,10 +247,10 @@ class _SchoolMessageScreenState extends State<SchoolMessageScreen> {
   @override
   void initState() {
     super.initState();
-    _groups = _db.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _groups = schoolDb.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots();
     _sent = widget.groupIds == null
-        ? _db.collection('school_messages').where('venueId', isEqualTo: widget.venueId).snapshots()
-        : _db.collection('school_messages').where('authorUid', isEqualTo: _uid).snapshots();
+        ? schoolDb.collection('school_messages').where('venueId', isEqualTo: widget.venueId).snapshots()
+        : schoolDb.collection('school_messages').where('authorUid', isEqualTo: currentUid).snapshots();
   }
 
   @override
@@ -258,10 +277,10 @@ class _SchoolMessageScreenState extends State<SchoolMessageScreen> {
     setState(() => _busy = true);
     try {
       final user = FirebaseAuth.instance.currentUser!;
-      final profile = (await _db.collection('users').doc(user.uid).get()).data() ?? const {};
-      final batch = _db.batch();
+      final profile = (await schoolDb.collection('users').doc(user.uid).get()).data() ?? const {};
+      final batch = schoolDb.batch();
       for (final g in _to) {
-        batch.set(_db.collection('school_messages').doc(), {
+        batch.set(schoolDb.collection('school_messages').doc(), {
           'venueId': widget.venueId,
           'groupId': g,
           'authorUid': user.uid,
@@ -292,7 +311,7 @@ class _SchoolMessageScreenState extends State<SchoolMessageScreen> {
     ];
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('עדכון להורים', 'Update the parents'), 'school_message_screen'),
+      appBar: schoolAppBar(tr('עדכון להורים', 'Update the parents'), 'school_message_screen'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _groups,
         builder: (context, gSnap) {
@@ -334,7 +353,7 @@ class _SchoolMessageScreenState extends State<SchoolMessageScreen> {
                   ),
               ]),
               const SizedBox(height: spaceSm),
-              _schoolMultiline(_text, tr('מה לכתוב להורים?', 'What should the parents know?'), 'school_message_text'),
+              schoolMultiline(_text, tr('מה לכתוב להורים?', 'What should the parents know?'), 'school_message_text'),
               const SizedBox(height: 4),
               Text(tr('ההורים של הילדים הרשומים לקבוצה יקבלו את זה במייל, בהתראה ובאפליקציה.',
                   "Parents of the group's children get it by email, notification and in the app."),

@@ -1,17 +1,35 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'school_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/auth_service.dart';
+import '../services/catalog.dart';
+import '../services/contact_share.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/app_bars.dart';
+import '../widgets/design_widgets.dart';
+import 'school_admin.dart';
+import 'school_payments.dart';
 
 // ==================== KIDS SCHOOL: PARENTS ====================
 // A parent adds their children, browses a venue's coaches and the groups that
 // fit a child's birth year, and signs up with a plan: a seat while there is
 // room (pending until the school approves), else the waitlist.
 
-String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+String? get currentUid => FirebaseAuth.instance.currentUser?.uid;
 
 Stream<QuerySnapshot<Map<String, dynamic>>> _myChildren() =>
-    _db.collection('children').where('parentUserId', isEqualTo: _uid).snapshots();
+    schoolDb.collection('children').where('parentUserId', isEqualTo: currentUid).snapshots();
 
 Stream<QuerySnapshot<Map<String, dynamic>>> _myRegistrations() =>
-    _db.collection('school_registrations').where('parentUserId', isEqualTo: _uid).snapshots();
+    schoolDb.collection('school_registrations').where('parentUserId', isEqualTo: currentUid).snapshots();
 
 bool _regActive(Map<String, dynamic> r) {
   final s = r['status'] as String? ?? '';
@@ -49,9 +67,9 @@ Future<String> registerChild({
   required Map<String, dynamic> plan,
 }) async {
   final user = FirebaseAuth.instance.currentUser!;
-  final profile = (await _db.collection('users').doc(user.uid).get()).data() ?? {};
-  final regRef = _db.collection('school_registrations').doc();
-  final gRef = _db.collection('school_groups').doc(groupId);
+  final profile = (await schoolDb.collection('users').doc(user.uid).get()).data() ?? {};
+  final regRef = schoolDb.collection('school_registrations').doc();
+  final gRef = schoolDb.collection('school_groups').doc(groupId);
   final type = plan['type'] as String? ?? kPlanMonthly;
   final base = <String, dynamic>{
     'venueId': venueId,
@@ -75,7 +93,7 @@ Future<String> registerChild({
   };
   for (var i = 0; ; i++) {
     try {
-      final status = await _db.runTransaction<String>((tx) async {
+      final status = await schoolDb.runTransaction<String>((tx) async {
         final g = (await tx.get(gRef)).data() ?? const {};
         final r = registerInto(
           seatCount: (g['seatCount'] as num?)?.toInt() ?? 0,
@@ -107,14 +125,14 @@ Future<String> registerChild({
 /// The parent cancels: the registration is marked cancelled and its seat (if
 /// it held one) goes back to the group.
 Future<void> cancelRegistration(String regId) async {
-  final regRef = _db.collection('school_registrations').doc(regId);
+  final regRef = schoolDb.collection('school_registrations').doc(regId);
   for (var i = 0; ; i++) {
     try {
-      await _db.runTransaction((tx) async {
+      await schoolDb.runTransaction((tx) async {
         final r = (await tx.get(regRef)).data() ?? const {};
         final update = {'status': kRegCancelled, 'holdsSeat': false, 'cancelledAt': FieldValue.serverTimestamp()};
         if (r['holdsSeat'] == true) {
-          final gRef = _db.collection('school_groups').doc(r['groupId'] as String);
+          final gRef = schoolDb.collection('school_groups').doc(r['groupId'] as String);
           final g = (await tx.get(gRef)).data() ?? const {};
           final seats = (g['seatCount'] as num?)?.toInt() ?? 0;
           tx.update(regRef, update);
@@ -188,7 +206,7 @@ class _ChildEditScreenState extends State<ChildEditScreen> {
     setState(() => _busy = true);
     final notes = _notes.text.trim();
     final data = <String, dynamic>{
-      'parentUserId': _uid,
+      'parentUserId': currentUid,
       'name': _name.text.trim(),
       'birthDate': ymd(_birth!),
       'medicalNotes': notes,
@@ -196,20 +214,20 @@ class _ChildEditScreenState extends State<ChildEditScreen> {
     };
     try {
       if (_isNew) {
-        await _db.collection('children').add({...data, 'createdAt': FieldValue.serverTimestamp()}).timeout(const Duration(seconds: 15));
+        await schoolDb.collection('children').add({...data, 'createdAt': FieldValue.serverTimestamp()}).timeout(const Duration(seconds: 15));
       } else {
-        await _db.collection('children').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
+        await schoolDb.collection('children').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
         // The school and the coach read the notes from each sign-up.
         if (notes != ((widget.data?['medicalNotes'] as String?) ?? '').trim()) {
-          final regs = await _db.collection('school_registrations')
-              .where('parentUserId', isEqualTo: _uid).where('childId', isEqualTo: widget.id).get();
+          final regs = await schoolDb.collection('school_registrations')
+              .where('parentUserId', isEqualTo: currentUid).where('childId', isEqualTo: widget.id).get();
           for (final r in regs.docs.where((r) => _regActive(r.data()))) {
             await r.reference.collection('private').doc('medical').set({'notes': notes}).catchError((_) {});
           }
         }
       }
       if (!mounted) return;
-      _schoolSaved(context);
+      schoolSaved(context);
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
@@ -221,8 +239,8 @@ class _ChildEditScreenState extends State<ChildEditScreen> {
   Future<void> _delete() async {
     setState(() => _busy = true);
     try {
-      final regs = await _db.collection('school_registrations')
-          .where('parentUserId', isEqualTo: _uid).where('childId', isEqualTo: widget.id).get();
+      final regs = await schoolDb.collection('school_registrations')
+          .where('parentUserId', isEqualTo: currentUid).where('childId', isEqualTo: widget.id).get();
       if (!mounted) return;
       setState(() => _busy = false);
       if (regs.docs.any((r) => _regActive(r.data()))) {
@@ -235,12 +253,12 @@ class _ChildEditScreenState extends State<ChildEditScreen> {
         ));
         return;
       }
-      if (!await _schoolConfirm(context, tr('למחוק את הילד?', 'Remove this child?'),
+      if (!await schoolConfirm(context, tr('למחוק את הילד?', 'Remove this child?'),
           tr('${_name.text.trim()} יימחק מהרשימה שלך.', '${_name.text.trim()} will be removed from your list.'), tr('מחק', 'Delete'))) {
         return;
       }
       setState(() => _busy = true);
-      await _db.collection('children').doc(widget.id).delete().timeout(const Duration(seconds: 15));
+      await schoolDb.collection('children').doc(widget.id).delete().timeout(const Duration(seconds: 15));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
@@ -253,7 +271,7 @@ class _ChildEditScreenState extends State<ChildEditScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(_isNew ? tr('הוספת ילד', 'Add a child') : tr('פרטי הילד', "Child's details"), 'child_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('הוספת ילד', 'Add a child') : tr('פרטי הילד', "Child's details"), 'child_edit_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Form(
         key: _formKey,
         child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
@@ -274,7 +292,7 @@ class _ChildEditScreenState extends State<ChildEditScreen> {
               child: Row(children: [
                 Icon(Icons.cake_outlined, size: 20, color: textSecondary),
                 const SizedBox(width: spaceSm),
-                Expanded(child: Text(_birth == null ? tr('תאריך לידה', 'Date of birth') : _dmy(_birth!),
+                Expanded(child: Text(_birth == null ? tr('תאריך לידה', 'Date of birth') : schoolDmy(_birth!),
                   style: TextStyle(color: _birth == null ? textSecondary : textPrimary, fontSize: 14, fontWeight: FontWeight.w600))),
                 if (_birth != null) Text(tr('שנתון ${_birth!.year}', 'Born ${_birth!.year}'),
                   style: TextStyle(color: accentGreen, fontSize: 13, fontWeight: FontWeight.w800)),
@@ -283,7 +301,7 @@ class _ChildEditScreenState extends State<ChildEditScreen> {
           )),
           const SizedBox(height: spaceLg),
           choiceLabel(tr('משהו שהמאמן צריך לדעת? (לא חובה)', 'Anything the coach should know? (optional)')),
-          _schoolMultiline(_notes, tr('למשל: אסתמה, אלרגיה, תרופות', 'e.g. asthma, allergies, medication'), 'child_medical'),
+          schoolMultiline(_notes, tr('למשל: אסתמה, אלרגיה, תרופות', 'e.g. asthma, allergies, medication'), 'child_medical'),
           const SizedBox(height: 4),
           Row(children: [
             Icon(Icons.lock_outline, size: 14, color: textSecondary),
@@ -375,9 +393,9 @@ class _SchoolVenueScreenState extends State<SchoolVenueScreen> {
         builder: (context, kidsSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: member ? _myRegistrations() : const Stream.empty(),
           builder: (context, regSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: _venueCoaches(widget.venueId),
+            stream: venueCoaches(widget.venueId),
             builder: (context, coachSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-              stream: _db.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots(),
+              stream: schoolDb.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots(),
               builder: (context, groupSnap) {
                 if (groupSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
                 if (!groupSnap.hasData) return appLoading();
@@ -518,7 +536,7 @@ class _ParentGroupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final years = birthYearsLabel(data['birthYearFrom'] as int?, data['birthYearTo'] as int?);
     final places = placesLabel(data);
-    final court = _courtName(data['stadiumId'] as String?);
+    final court = courtName(data['stadiumId'] as String?);
     return Semantics(
       identifier: 'school_parent_group_$id',
       button: true,
@@ -536,8 +554,8 @@ class _ParentGroupCard extends StatelessWidget {
               Row(children: [
                 Expanded(child: Text(groupTitle(data), maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-                if (myStatus != null) _tag(regStatusLabel(myStatus!).$1, regStatusLabel(myStatus!).$2)
-                else _tag(places.$1, places.$2),
+                if (myStatus != null) schoolTag(regStatusLabel(myStatus!).$1, regStatusLabel(myStatus!).$2)
+                else schoolTag(places.$1, places.$2),
               ]),
               const SizedBox(height: 6),
               if (((data['name'] as String?) ?? '').trim().isNotEmpty && years.isNotEmpty)
@@ -631,11 +649,11 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
     final member = !isGuestUser;
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('הרשמה לקבוצה', 'Sign up'), 'school_group_signup_screen'),
+      appBar: schoolAppBar(tr('הרשמה לקבוצה', 'Sign up'), 'school_group_signup_screen'),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: _db.collection('school_groups').doc(widget.groupId).snapshots(),
+        stream: schoolDb.collection('school_groups').doc(widget.groupId).snapshots(),
         builder: (context, gSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _db.collection('school_plans').where('venueId', isEqualTo: widget.venueId).snapshots(),
+          stream: schoolDb.collection('school_plans').where('venueId', isEqualTo: widget.venueId).snapshots(),
           builder: (context, pSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: member ? _myChildren() : const Stream.empty(),
             builder: (context, kSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -678,7 +696,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
                   seasonEnd: parseYmd(g['seasonEnd'] as String?),
                 );
                 final season = seasonLabel(g);
-                final court = _courtName(g['stadiumId'] as String?);
+                final court = courtName(g['stadiumId'] as String?);
                 final coachId = (g['coachId'] as String?) ?? '';
 
                 Widget info(IconData icon, String text) => Padding(
@@ -695,7 +713,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
                   children: [
                     Row(children: [
                       Expanded(child: Text(groupTitle(g), style: TextStyle(color: textPrimary, fontSize: 22, fontWeight: FontWeight.w900))),
-                      _tag(places.$1, places.$2),
+                      schoolTag(places.$1, places.$2),
                     ]),
                     const SizedBox(height: spaceSm),
                     info(Icons.cake_outlined, tr('שנתון ${birthYearsLabel(g['birthYearFrom'] as int?, g['birthYearTo'] as int?)}',
@@ -707,7 +725,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
                       info(Icons.event_rounded, tr('האימונים הבאים: ', 'Next sessions: ') + sessions.map((d) => '${dayShort(d.weekday)} ${d.day}/${d.month}').join(' · ')),
                     if (coachId.isNotEmpty)
                       StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-                        stream: _db.collection('school_coaches').doc(coachId).snapshots(),
+                        stream: schoolDb.collection('school_coaches').doc(coachId).snapshots(),
                         builder: (context, cs) {
                           final c = cs.data?.data();
                           if (c == null || c['active'] == false) return const SizedBox.shrink();
@@ -925,7 +943,7 @@ class _MyRegistrationCardState extends State<_MyRegistrationCard> {
 
   Future<void> _cancel(String title) async {
     final waiting = widget.data['status'] == kRegWaitlisted;
-    if (!await _schoolConfirm(context,
+    if (!await schoolConfirm(context,
         waiting ? tr('לצאת מרשימת ההמתנה?', 'Leave the waitlist?') : tr('לבטל את ההרשמה?', 'Cancel the sign-up?'),
         waiting ? tr('${widget.data['childName'] ?? ''} ייצא מרשימת ההמתנה של $title.', '${widget.data['childName'] ?? ''} leaves the $title waitlist.')
             : tr('המקום של ${widget.data['childName'] ?? ''} ב$title יתפנה לילד אחר. אם כבר שילמת, דבר עם בית הספר.',
@@ -952,7 +970,7 @@ class _MyRegistrationCardState extends State<_MyRegistrationCard> {
     final venue = venueById(r['venueId'] as String? ?? '');
     final venueName = isHebrew ? (venue?['name'] as String? ?? '') : (venue?['nameEn'] as String? ?? venue?['name'] as String? ?? '');
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: _db.collection('school_groups').doc(r['groupId'] as String? ?? '_').snapshots(),
+      stream: schoolDb.collection('school_groups').doc(r['groupId'] as String? ?? '_').snapshots(),
       builder: (context, gSnap) {
         final g = gSnap.data?.data();
         final title = g == null ? tr('קבוצה', 'Group') : groupTitle(g);
@@ -974,7 +992,7 @@ class _MyRegistrationCardState extends State<_MyRegistrationCard> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Expanded(child: Text(title, style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-                  _tag(st.$1, st.$2),
+                  schoolTag(st.$1, st.$2),
                 ]),
                 if (venueName.isNotEmpty) Text(venueName, style: TextStyle(color: textSecondary, fontSize: 13)),
                 if (g != null) Text(groupWhenLabel(g), style: TextStyle(color: textSecondary, fontSize: 13)),
@@ -982,9 +1000,9 @@ class _MyRegistrationCardState extends State<_MyRegistrationCard> {
                 Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text('${r['planName'] ?? ''} · ₪${(r['price'] as num?)?.round() ?? 0}',
                     style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
-                  if (active && status != kRegWaitlisted) _tag(pay.$1, pay.$2),
+                  if (active && status != kRegWaitlisted) schoolTag(pay.$1, pay.$2),
                   if (r['planType'] == kPlanPunch && status != kRegWaitlisted)
-                    _tag(tr('נשארו ${(r['sessionsLeft'] as num?)?.toInt() ?? 0} אימונים', '${(r['sessionsLeft'] as num?)?.toInt() ?? 0} sessions left'), colorInfo),
+                    schoolTag(tr('נשארו ${(r['sessionsLeft'] as num?)?.toInt() ?? 0} אימונים', '${(r['sessionsLeft'] as num?)?.toInt() ?? 0} sessions left'), colorInfo),
                 ]),
                 if (active && status != kRegWaitlisted && owesMoney(r, DateTime.now())) ...[
                   const SizedBox(height: 6),
@@ -1043,7 +1061,7 @@ class _MyRegistrationCardState extends State<_MyRegistrationCard> {
 /// medical notes deleted, names and contact details cleared from every
 /// sign-up, and the children removed.
 Future<void> forgetSchoolData(String uid) async {
-  final regs = await _db.collection('school_registrations').where('parentUserId', isEqualTo: uid).get();
+  final regs = await schoolDb.collection('school_registrations').where('parentUserId', isEqualTo: uid).get();
   for (final r in regs.docs) {
     try {
       if (_regActive(r.data())) await cancelRegistration(r.id);
@@ -1051,7 +1069,7 @@ Future<void> forgetSchoolData(String uid) async {
       await r.reference.update({'parentName': '', 'parentPhone': '', 'parentEmail': '', 'childName': '', 'childBirthDate': ''});
     } catch (_) {/* keep going with the rest */}
   }
-  for (final c in (await _db.collection('children').where('parentUserId', isEqualTo: uid).get()).docs) {
+  for (final c in (await schoolDb.collection('children').where('parentUserId', isEqualTo: uid).get()).docs) {
     await c.reference.delete();
   }
 }

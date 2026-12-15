@@ -8,7 +8,8 @@ import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/app_bars.dart';
 import '../widgets/design_widgets.dart';
-import '../main.dart';
+import '../modules/venue_modules.dart';
+import '../school/school_parent.dart';
 
 /// The School tab: every venue's kids' school with a sign-up button, plus
 /// the player's own registrations.

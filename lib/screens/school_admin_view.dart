@@ -9,7 +9,11 @@ import '../services/contact_share.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/admin_widgets.dart';
-import '../main.dart';
+import '../school/school_admin.dart';
+import '../school/school_attendance.dart';
+import '../school/school_coach.dart';
+import '../school/school_registrations.dart';
+import '../school/school_summary.dart';
 
 /// "School": the parents' sign-up link to send, and the training groups.
 class SchoolAdminView extends StatelessWidget {

@@ -1,4 +1,14 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'school_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/lang.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/design_widgets.dart';
+import 'school_admin.dart';
 
 // ==================== KIDS SCHOOL: SUMMARY (venue admin) ====================
 // The school at a glance: how many signed up, waiting, who owes money, the
@@ -16,16 +26,16 @@ class _SchoolSummaryScreenState extends State<SchoolSummaryScreen> {
   @override
   void initState() {
     super.initState();
-    _regs = _db.collection('school_registrations').where('venueId', isEqualTo: widget.venueId).snapshots();
-    _groups = _db.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots();
-    _sessions = _db.collection('school_sessions').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _regs = schoolDb.collection('school_registrations').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _groups = schoolDb.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _sessions = schoolDb.collection('school_sessions').where('venueId', isEqualTo: widget.venueId).snapshots();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('סיכום בית הספר', 'School summary'), 'school_summary_screen'),
+      appBar: schoolAppBar(tr('סיכום בית הספר', 'School summary'), 'school_summary_screen'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _groups,
         builder: (context, gSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(

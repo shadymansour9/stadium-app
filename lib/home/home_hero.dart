@@ -1,4 +1,8 @@
-part of '../main.dart';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/lang.dart';
 
 // ==================== HOME HERO ====================
 // The top of the player's home: a pitch drawn in code where a ball moves

@@ -5,8 +5,9 @@ import '../theme/dimens.dart';
 import '../services/booking_logic.dart';
 import '../services/lang.dart';
 import '../widgets/app_bars.dart';
-import '../main.dart';
 import 'courts_admin_tab.dart';
+import '../games/community_courts.dart';
+import '../modules/owner_licenses.dart';
 
 // ==================== SUPER ADMIN ====================
 class SuperAdminScreen extends StatefulWidget {

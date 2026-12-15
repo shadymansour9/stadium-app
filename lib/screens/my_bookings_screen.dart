@@ -15,7 +15,9 @@ import '../widgets/booking_details_dialog.dart';
 import '../widgets/booking_share_panel.dart';
 import '../widgets/my_fixed_slots_card.dart';
 import '../widgets/next_game_card.dart';
-import '../main.dart';
+import '../games/game_page.dart';
+import '../home/match_room.dart';
+import '../home/price_split.dart';
 
 // ==================== MY BOOKINGS ====================
 class MyBookingsScreen extends StatefulWidget {

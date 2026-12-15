@@ -1,4 +1,18 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'license.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/catalog.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/design_widgets.dart';
+import '../school/school_admin.dart';
+import 'crm_screens.dart';
 
 // ==================== OWNER: PLANS & PAID MODULES ====================
 // The app owner sells CRM / Store / Kids school per venue: switches, plan
@@ -35,8 +49,8 @@ class OwnerLicensesView extends StatefulWidget {
 }
 
 class _OwnerLicensesViewState extends State<OwnerLicensesView> {
-  final _venues = _db.collection('venues').snapshots();
-  final _licenses = _db.collection('venue_licenses').snapshots();
+  final _venues = schoolDb.collection('venues').snapshots();
+  final _licenses = schoolDb.collection('venue_licenses').snapshots();
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +82,7 @@ class _OwnerLicensesViewState extends State<OwnerLicensesView> {
             const SizedBox(height: spaceSm),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final e in sum.perPlan.entries)
-                _tag('${e.key.isEmpty ? tr('ללא חבילה', 'No plan') : e.key}: ${e.value}', textSecondary),
+                schoolTag('${e.key.isEmpty ? tr('ללא חבילה', 'No plan') : e.key}: ${e.value}', textSecondary),
             ]),
             const SizedBox(height: spaceLg),
             choiceLabel(tr('המקומות', 'Venues')),
@@ -112,7 +126,7 @@ class _VenueLicenseCard extends StatelessWidget {
               Row(children: [
                 Expanded(child: Text((venue['name'] as String?) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-                _tag(st.$1, st.$2),
+                schoolTag(st.$1, st.$2),
               ]),
               const SizedBox(height: 4),
               Text([
@@ -124,13 +138,13 @@ class _VenueLicenseCard extends StatelessWidget {
               Row(children: [
                 Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: [
                   for (final m in kPaidModules)
-                    _tag('${mods[m] == true ? '✓' : '✗'} ${moduleLabel(m)}', mods[m] == true ? accentGreen : textTertiary),
+                    schoolTag('${mods[m] == true ? '✓' : '✗'} ${moduleLabel(m)}', mods[m] == true ? accentGreen : textTertiary),
                 ])),
                 // The owner sees any venue's customer cards.
                 Semantics(identifier: 'owner_crm_${venue['id']}', button: true, container: true, child: TextButton.icon(
                   onPressed: () => navigateTo(context, Scaffold(
                     backgroundColor: bgColor,
-                    appBar: _schoolAppBar(tr('לקוחות · ${venue['name'] ?? ''}', 'Customers · ${venue['name'] ?? ''}'), 'owner_crm_screen'),
+                    appBar: schoolAppBar(tr('לקוחות · ${venue['name'] ?? ''}', 'Customers · ${venue['name'] ?? ''}'), 'owner_crm_screen'),
                     body: CrmHome(venueId: venue['id'] as String),
                   )),
                   icon: Icon(Icons.people_alt_rounded, size: 18, color: colorInfo),
@@ -199,15 +213,15 @@ class _OwnerLicenseEditScreenState extends State<OwnerLicenseEditScreen> {
     setState(() => _busy = true);
     final id = widget.venue['id'] as String;
     try {
-      final batch = _db.batch();
-      batch.update(_db.collection('venues').doc(id), {
+      final batch = schoolDb.batch();
+      batch.update(schoolDb.collection('venues').doc(id), {
         'license': {
           'modules': _mods,
           'status': _status,
           'trialEnds': _status == kLicTrial && _trialEnds != null ? Timestamp.fromDate(_trialEnds!) : null,
         },
       });
-      batch.set(_db.collection('venue_licenses').doc(id), {
+      batch.set(schoolDb.collection('venue_licenses').doc(id), {
         'plan': _plan.text.trim(),
         'monthlyPrice': price,
         'notes': _notes.text.trim(),
@@ -216,7 +230,7 @@ class _OwnerLicenseEditScreenState extends State<OwnerLicenseEditScreen> {
       await batch.commit().timeout(const Duration(seconds: 15));
       await loadCatalog();
       if (!mounted) return;
-      _schoolSaved(context);
+      schoolSaved(context);
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -232,7 +246,7 @@ class _OwnerLicenseEditScreenState extends State<OwnerLicenseEditScreen> {
     final live = licenseLive(previewLic, now);
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar((widget.venue['name'] as String?) ?? '', 'owner_license_edit_screen'),
+      appBar: schoolAppBar((widget.venue['name'] as String?) ?? '', 'owner_license_edit_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: ListView(
         padding: const EdgeInsets.all(spaceMd),
         children: [
@@ -280,7 +294,7 @@ class _OwnerLicenseEditScreenState extends State<OwnerLicenseEditScreen> {
           appTextField(controller: _price, label: tr('מחיר לחודש (₪)', 'Monthly price (₪)'), icon: Icons.payments_outlined,
             keyboardType: TextInputType.number, identifier: 'owner_license_price'),
           const SizedBox(height: spaceSm),
-          _schoolMultiline(_notes, tr('הערות פנימיות', 'Internal notes'), 'owner_license_notes'),
+          schoolMultiline(_notes, tr('הערות פנימיות', 'Internal notes'), 'owner_license_notes'),
           const SizedBox(height: spaceLg),
           appPrimaryButton(
             label: _busy ? tr('שומר...', 'Saving...') : tr('שמור', 'Save'),

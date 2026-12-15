@@ -11,7 +11,8 @@ import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/admin_widgets.dart';
 import '../widgets/app_bars.dart';
-import '../main.dart';
+import '../games/game_page.dart';
+import '../home/match_room.dart';
 
 // ==================== JOIN BY CODE ====================
 class JoinByCodeScreen extends StatefulWidget {

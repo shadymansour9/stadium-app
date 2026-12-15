@@ -1,4 +1,26 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
+import '../school/school_logic.dart';
+import 'games_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/auth_service.dart';
+import '../services/booking_logic.dart';
+import '../services/catalog.dart';
+import '../services/contact_share.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/design_widgets.dart';
+import '../school/school_admin.dart';
+import 'community_courts.dart';
 
 // ==================== PLAYER GAMES: ORGANIZE A GAME ====================
 // A player who took a court (with the court itself, not in the app) sets up
@@ -13,8 +35,8 @@ String gameLink(String code) {
   return '$origin/?${Uri(queryParameters: {'game': code}).query}';
 }
 
-String _two(int n) => n.toString().padLeft(2, '0');
-String gameWhenLabel(DateTime d) => '${dayShort(d.weekday)} ${d.day}/${d.month} · ${_two(d.hour)}:${_two(d.minute)}';
+String twoDigits(int n) => n.toString().padLeft(2, '0');
+String gameWhenLabel(DateTime d) => '${dayShort(d.weekday)} ${d.day}/${d.month} · ${twoDigits(d.hour)}:${twoDigits(d.minute)}';
 
 /// "Organize a game" card on Home.
 Widget organizeGameCard(BuildContext context) => Padding(
@@ -193,8 +215,8 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
           backgroundColor: cardColor,
           title: Text(tr('שים לב', 'Heads up'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
           content: Text(tr(
-              'כבר יש משחק במגרש הזה ב${gameWhenLabel(at)}–${_two(end.hour)}:${_two(end.minute)} (מארגן: ${c['organizerName'] ?? ''}). בטוח שתפסת את המגרש?',
-              'There is already a game at this court on ${gameWhenLabel(at)}–${_two(end.hour)}:${_two(end.minute)} (organizer: ${c['organizerName'] ?? ''}). Sure you took the court?'),
+              'כבר יש משחק במגרש הזה ב${gameWhenLabel(at)}–${twoDigits(end.hour)}:${twoDigits(end.minute)} (מארגן: ${c['organizerName'] ?? ''}). בטוח שתפסת את המגרש?',
+              'There is already a game at this court on ${gameWhenLabel(at)}–${twoDigits(end.hour)}:${twoDigits(end.minute)} (organizer: ${c['organizerName'] ?? ''}). Sure you took the court?'),
             style: TextStyle(color: textSecondary, height: 1.5)),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('חזור', 'Back'))),
@@ -287,7 +309,7 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
     final opens = _opensAt;
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('ארגן משחק', 'Organize a game'), 'organize_game_screen'),
+      appBar: schoolAppBar(tr('ארגן משחק', 'Organize a game'), 'organize_game_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: ListView(
         padding: const EdgeInsets.all(spaceMd),
         children: [
@@ -412,7 +434,7 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
                 const SizedBox(height: spaceSm),
                 schoolSwitch('organize_cash', _cash, (v) => setState(() => _cash = v), tr('מזומן במגרש', 'Cash at the court'), ''),
                 const SizedBox(height: spaceLg),
-                _schoolMultiline(_notes, tr('הערה לשחקנים (לא חובה): להביא כדור, צבע חולצה...', 'A note (optional): bring a ball, shirt colour...'), 'organize_notes'),
+                schoolMultiline(_notes, tr('הערה לשחקנים (לא חובה): להביא כדור, צבע חולצה...', 'A note (optional): bring a ball, shirt colour...'), 'organize_notes'),
                 ],
               ),
             ),
@@ -444,7 +466,7 @@ class GameShareScreen extends StatelessWidget {
     final link = gameLink(code);
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('המשחק מוכן', 'Your game is ready'), 'game_share_screen'),
+      appBar: schoolAppBar(tr('המשחק מוכן', 'Your game is ready'), 'game_share_screen'),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('game_codes').doc(code).snapshots(),
         builder: (context, cSnap) {

@@ -7,13 +7,13 @@ import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../services/push_service.dart';
 import '../widgets/guest_gate.dart';
-import '../main.dart';
 import 'booking_screen.dart';
 import 'join_by_code_screen.dart';
 import 'my_bookings_screen.dart';
 import 'profile_screen.dart';
 import 'schools_screen.dart';
 import 'venue_selection_screen.dart';
+import '../modules/venue_modules.dart';
 
 /// The player's main screen: Home, My Bookings, School, Join a game, Profile tabs.
 class PlayerShell extends StatefulWidget {

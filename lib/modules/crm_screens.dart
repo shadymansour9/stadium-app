@@ -1,4 +1,20 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../school/school_logic.dart';
+import 'crm_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/catalog.dart';
+import '../services/contact_share.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/design_widgets.dart';
+import '../school/school_admin.dart';
 
 // ==================== CRM: "My customers" (venue admin) ====================
 // A card per customer (venue_customers, built by the server from bookings):
@@ -51,13 +67,13 @@ class _CrmHomeState extends State<CrmHome> {
   final _search = TextEditingController();
   String _q = '';
   String? _segment;
-  String? _tag;
+  String? schoolTag;
   String? _sport;
 
   @override
   void initState() {
     super.initState();
-    _cards = _db.collection('venue_customers').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _cards = schoolDb.collection('venue_customers').where('venueId', isEqualTo: widget.venueId).snapshots();
     _search.addListener(() {
       if (_search.text != _q) setState(() => _q = _search.text);
     });
@@ -106,7 +122,7 @@ class _CrmHomeState extends State<CrmHome> {
         final shown = all.where((c) =>
             customerMatches(c, _q)
             && (_segment == null || segs[c['id']]!.contains(_segment))
-            && (_tag == null || ((c['tags'] as List?) ?? const []).contains(_tag))
+            && (schoolTag == null || ((c['tags'] as List?) ?? const []).contains(schoolTag))
             && (_sport == null || ((c['sports'] as List?) ?? const []).contains(_sport))).toList()
           ..sort((a, b) => ((b['lastVisit'] as String?) ?? '').compareTo((a['lastVisit'] as String?) ?? ''));
         final withPhone = shown.where((c) => ((c['phone'] as String?) ?? '').isNotEmpty).toList();
@@ -130,7 +146,7 @@ class _CrmHomeState extends State<CrmHome> {
             if (tags.isNotEmpty || sports.length > 1) ...[
               const SizedBox(height: spaceXs),
               SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-                for (final t in tags) _chip('crm_tag_$t', '#$t', _tag == t, () => setState(() => _tag = _tag == t ? null : t), color: accentTeal),
+                for (final t in tags) _chip('crm_tag_$t', '#$t', schoolTag == t, () => setState(() => schoolTag = schoolTag == t ? null : t), color: accentTeal),
                 if (sports.length > 1)
                   for (final s in sports) _chip('crm_sport_$s', sportLabel(s), _sport == s, () => setState(() => _sport = _sport == s ? null : s), color: colorInfo),
               ])),
@@ -215,8 +231,8 @@ class _CustomerCard extends StatelessWidget {
                 const SizedBox(height: spaceXs),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   for (final s in kSegments.where(segments.contains))
-                    _tag(s == kSegDebtor ? tr('חייב ₪${debt.round()}', 'Owes ₪${debt.round()}') : segmentLabel(s), segmentColor(s)),
-                  for (final t in tags) _tag('#$t', accentTeal),
+                    schoolTag(s == kSegDebtor ? tr('חייב ₪${debt.round()}', 'Owes ₪${debt.round()}') : segmentLabel(s), segmentColor(s)),
+                  for (final t in tags) schoolTag('#$t', accentTeal),
                 ]),
               ],
             ]),
@@ -239,7 +255,7 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
   bool _loaded = false;
   bool _saving = false;
 
-  DocumentReference<Map<String, dynamic>> get _ref => _db.collection('venue_customers').doc(widget.cardId);
+  DocumentReference<Map<String, dynamic>> get _ref => schoolDb.collection('venue_customers').doc(widget.cardId);
 
   @override
   void dispose() {
@@ -251,7 +267,7 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
     setState(() => _saving = true);
     try {
       await _ref.update({'notes': _notes.text.trim(), 'notesUpdatedAt': FieldValue.serverTimestamp()}).timeout(const Duration(seconds: 15));
-      if (mounted) _schoolSaved(context);
+      if (mounted) schoolSaved(context);
     } catch (e) {
       if (mounted) showAppError(context, e);
     }
@@ -296,7 +312,7 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('כרטיס לקוח', 'Customer'), 'crm_customer_screen'),
+      appBar: schoolAppBar(tr('כרטיס לקוח', 'Customer'), 'crm_customer_screen'),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: _ref.snapshots(),
         builder: (context, snap) {
@@ -346,7 +362,7 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
               ]),
               if (segs.isNotEmpty) ...[
                 const SizedBox(height: spaceXs),
-                Wrap(spacing: 6, children: [for (final s in kSegments.where(segs.contains)) _tag(segmentLabel(s), segmentColor(s))]),
+                Wrap(spacing: 6, children: [for (final s in kSegments.where(segs.contains)) schoolTag(segmentLabel(s), segmentColor(s))]),
               ],
               const SizedBox(height: spaceMd),
               AdaptiveGrid(children: [
@@ -386,7 +402,7 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
               ]),
               const SizedBox(height: spaceLg),
               choiceLabel(tr('הערות (רק מנהלי המקום רואים)', 'Notes (only your venue admins see these)')),
-              _schoolMultiline(_notes, tr('למשל: תמיד מאחר, לבקש מקדמה', 'e.g. always late, ask for a deposit'), 'crm_notes'),
+              schoolMultiline(_notes, tr('למשל: תמיד מאחר, לבקש מקדמה', 'e.g. always late, ask for a deposit'), 'crm_notes'),
               if (!widget.readOnly) ...[
                 const SizedBox(height: spaceXs),
                 Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
@@ -404,7 +420,7 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
                     Builder(builder: (_) {
                       final d = parseYmd(v);
                       final ahead = d != null && d.isAfter(DateTime(now.year, now.month, now.day));
-                      return _tag(d == null ? v : '${dayShort(d.weekday)} ${d.day}/${d.month}${d.year != now.year ? '/${d.year % 100}' : ''}',
+                      return schoolTag(d == null ? v : '${dayShort(d.weekday)} ${d.day}/${d.month}${d.year != now.year ? '/${d.year % 100}' : ''}',
                         ahead ? colorInfo : textSecondary);
                     }),
                 ]),
@@ -464,14 +480,14 @@ class _CrmBulkMessageScreenState extends State<CrmBulkMessageScreen> {
     final current = done ? null : widget.customers[_next];
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('הודעה ל${widget.title}', 'Message: ${widget.title}'), 'crm_bulk_screen'),
+      appBar: schoolAppBar(tr('הודעה ל${widget.title}', 'Message: ${widget.title}'), 'crm_bulk_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: ListView(
         padding: const EdgeInsets.all(spaceMd),
         children: [
           adminHint(tr('{name} יוחלף בשם הפרטי של כל לקוח. וואטסאפ נפתח לכל אחד בתורו, ואתה לוחץ "שלח". בלי עלות.',
               "{name} becomes each customer's first name. WhatsApp opens for each one in turn and you tap Send. No cost.")),
           const SizedBox(height: spaceMd),
-          _schoolMultiline(_text, tr('ההודעה', 'Message'), 'crm_bulk_text'),
+          schoolMultiline(_text, tr('ההודעה', 'Message'), 'crm_bulk_text'),
           const SizedBox(height: spaceMd),
           LinearProgressIndicator(value: total == 0 ? 0 : _next / total, minHeight: 8, backgroundColor: borderColor, color: const Color(0xFF25D366)),
           const SizedBox(height: 6),

@@ -20,7 +20,8 @@ import '../widgets/court_info.dart';
 import '../widgets/design_widgets.dart';
 import '../widgets/no_show_button.dart';
 import '../widgets/push_prompt_banner.dart';
-import '../main.dart';
+import '../home/price_split.dart';
+import '../modules/store_shop.dart';
 
 // ==================== BOOKING SCREEN ====================
 class BookingScreen extends StatefulWidget {

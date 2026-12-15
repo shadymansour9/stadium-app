@@ -1,4 +1,15 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'school_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/design_widgets.dart';
+import 'school_admin.dart';
+import 'school_parent.dart';
 
 // ==================== KIDS SCHOOL: PAYMENTS ====================
 // Payments (school sign-ups and store orders) go through a PaymentProvider.
@@ -66,18 +77,18 @@ class ManualPaymentProvider implements PaymentProvider {
 
   @override
   Future<void> record({required DocumentReference<Map<String, dynamic>> target, required num amount, required String method, String? month, String note = ''}) =>
-      _db.runTransaction((tx) async {
+      schoolDb.runTransaction((tx) async {
         final rRef = target;
         final r = (await tx.get(rRef)).data() ?? const {};
         tx.set(rRef.collection('payments').doc(), {
           'amount': amount, 'method': method, 'provider': id, 'month': month ?? '', 'note': note,
-          'recordedBy': _uid, 'at': FieldValue.serverTimestamp(),
+          'recordedBy': currentUid, 'at': FieldValue.serverTimestamp(),
         });
         await _apply(tx, rRef, r, delta: amount, month: month);
       });
 
   @override
-  Future<void> remove({required DocumentReference<Map<String, dynamic>> target, required String paymentId}) => _db.runTransaction((tx) async {
+  Future<void> remove({required DocumentReference<Map<String, dynamic>> target, required String paymentId}) => schoolDb.runTransaction((tx) async {
         final rRef = target;
         final pRef = rRef.collection('payments').doc(paymentId);
         final r = (await tx.get(rRef)).data() ?? const {};
@@ -123,7 +134,7 @@ String monthLabel(String key) {
 
 /// Venue admin: a registration's payments and "record a payment".
 Future<void> openPaymentSheet(BuildContext context, String regId, Map<String, dynamic> reg) =>
-    openPaymentSheetFor(context, _db.collection('school_registrations').doc(regId));
+    openPaymentSheetFor(context, schoolDb.collection('school_registrations').doc(regId));
 
 /// The payment sheet for any payable doc (school sign-up, store order).
 Future<void> openPaymentSheetFor(BuildContext context, DocumentReference<Map<String, dynamic>> target) {
@@ -191,7 +202,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
   }
 
   Future<void> _remove(String payId, num amount) async {
-    if (!await _schoolConfirm(context, tr('למחוק את התשלום?', 'Delete this payment?'),
+    if (!await schoolConfirm(context, tr('למחוק את התשלום?', 'Delete this payment?'),
         tr('₪${amount.round()} יורדו מהסכום ששולם.', '₪${amount.round()} comes off what was paid.'), tr('מחק', 'Delete'))) {
       return;
     }
@@ -225,7 +236,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
               Row(children: [
                 Expanded(child: Text(tr('תשלום · ${r['childName'] ?? r['userName'] ?? ''}', 'Payment · ${r['childName'] ?? r['userName'] ?? ''}'),
                   style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w900))),
-                _tag(label.$1, label.$2),
+                schoolTag(label.$1, label.$2),
               ]),
               const SizedBox(height: 4),
               Text('${r['planName'] ?? tr('הזמנה מהחנות', 'Store order')} · ₪${(r['price'] as num?)?.round() ?? 0}${monthly ? tr(' לחודש', ' a month') : ''}'

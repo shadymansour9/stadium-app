@@ -1,4 +1,27 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'games_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/auth_service.dart';
+import '../services/catalog.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../services/roles.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/app_bars.dart';
+import '../widgets/city_field.dart';
+import '../widgets/court_info.dart';
+import '../widgets/design_widgets.dart';
+import '../screens/contact_screen.dart';
+import '../screens/player_shell.dart';
+import 'game_create.dart';
+import 'game_page.dart';
+import '../school/school_admin.dart';
 
 // ==================== PLAYER GAMES: COURTS WITHOUT AN OWNER ====================
 // community_venues: real courts that aren't registered in the app. The owner
@@ -27,7 +50,7 @@ String courtSubtitle(Map<String, dynamic> c) =>
     [(c['city'] as String?) ?? '', (c['address'] as String?) ?? ''].where((s) => s.trim().isNotEmpty).join(' · ');
 
 /// "Not registered in the app" tag every player-court page carries.
-Widget notRegisteredTag() => _tag(tr('מגרש לא רשום באפליקציה', 'Not registered in the app'), textSecondary);
+Widget notRegisteredTag() => schoolTag(tr('מגרש לא רשום באפליקציה', 'Not registered in the app'), textSecondary);
 
 Widget _courtTile(BuildContext context, Map<String, dynamic> c, {required VoidCallback onTap, Widget? trailing}) => Semantics(
   identifier: 'community_court_${c['id']}',
@@ -95,7 +118,7 @@ class _CommunityCourtPickerScreenState extends State<CommunityCourtPickerScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('באיזה מגרש?', 'Which court?'), 'community_court_picker'),
+      appBar: schoolAppBar(tr('באיזה מגרש?', 'Which court?'), 'community_court_picker'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _courts,
         builder: (context, snap) {
@@ -112,7 +135,7 @@ class _CommunityCourtPickerScreenState extends State<CommunityCourtPickerScreen>
               for (final c in shown)
                 Padding(padding: const EdgeInsets.only(bottom: spaceXs), child: _courtTile(context, c,
                   onTap: () => Navigator.pop(context, c),
-                  trailing: ((c['linkedVenueId'] as String?) ?? '').isNotEmpty ? _tag(tr('רשום באפליקציה', 'In the app'), accentGreen) : null)),
+                  trailing: ((c['linkedVenueId'] as String?) ?? '').isNotEmpty ? schoolTag(tr('רשום באפליקציה', 'In the app'), accentGreen) : null)),
               if (shown.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: spaceLg),
@@ -248,7 +271,7 @@ class _CommunityCourtEditScreenState extends State<CommunityCourtEditScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(_isNew ? tr('מגרש חדש', 'New court') : tr('עריכת מגרש', 'Edit court'), 'community_court_edit'),
+      appBar: schoolAppBar(_isNew ? tr('מגרש חדש', 'New court') : tr('עריכת מגרש', 'Edit court'), 'community_court_edit'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Form(
         key: _formKey,
         child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
@@ -326,7 +349,7 @@ Future<void> _ownerCourtActions(BuildContext context, Map<String, dynamic> c, Li
         final others = all.where((o) => o['id'] != c['id']).toList();
         final target = await _pickCourt(context, others, tr('לאחד את "${c['name']}" לתוך...', 'Merge "${c['name']}" into...'));
         if (target == null || !context.mounted) return;
-        if (!await _schoolConfirm(context, tr('לאחד?', 'Merge?'),
+        if (!await schoolConfirm(context, tr('לאחד?', 'Merge?'),
             tr('"${c['name']}" יאוחד לתוך "${target['name']}": המשחקים, המספרים והשחקנים יעברו אליו. אי אפשר לבטל.',
                '"${c['name']}" merges into "${target['name']}": games, counts and players move there. This cannot be undone.'),
             tr('אחד', 'Merge'))) {
@@ -444,7 +467,7 @@ class _OwnerCommunityCourtsViewState extends State<OwnerCommunityCourtsView> {
                 trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text('${(c['gamesCount'] as num?) ?? 0} ${tr('משחקים', 'games')}', style: TextStyle(color: textSecondary, fontSize: 12)),
                   if (((c['linkedVenueId'] as String?) ?? '').isNotEmpty)
-                    _tag(tr('מקושר ל${c['linkedVenueName'] ?? ''}', 'Linked: ${c['linkedVenueName'] ?? ''}'), accentAmber),
+                    schoolTag(tr('מקושר ל${c['linkedVenueName'] ?? ''}', 'Linked: ${c['linkedVenueName'] ?? ''}'), accentAmber),
                 ])),
           ]),
           const SizedBox(height: spaceXl),
@@ -479,9 +502,9 @@ class CommunityVenueScreen extends StatelessWidget {
             if (vSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
             if (v == null) return appLoading();
             final games = [for (final d in gSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {...d.data(), 'id': d.id}];
-            final thisMonth = games.where((g) => g['status'] != kGameCancelled && (_ts(g['startAt']) ?? now).isBefore(now)).length;
-            final open = games.where((g) => g['status'] == kGameOpen && (_ts(g['startAt']) ?? now).isAfter(now)).toList()
-              ..sort((a, b) => (_ts(a['startAt']) ?? now).compareTo(_ts(b['startAt']) ?? now));
+            final thisMonth = games.where((g) => g['status'] != kGameCancelled && (ts(g['startAt']) ?? now).isBefore(now)).length;
+            final open = games.where((g) => g['status'] == kGameOpen && (ts(g['startAt']) ?? now).isAfter(now)).toList()
+              ..sort((a, b) => (ts(a['startAt']) ?? now).compareTo(ts(b['startAt']) ?? now));
             return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: ListView(
               padding: const EdgeInsets.all(spaceMd),
               children: [
@@ -521,13 +544,13 @@ class CommunityVenueScreen extends StatelessWidget {
                         child: ListTile(
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusLg), side: BorderSide(color: borderColor)),
                           leading: Icon(Icons.sports_soccer_rounded, color: accentGreen),
-                          title: Text(gameWhenLabel(_ts(g['startAt']) ?? now), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
+                          title: Text(gameWhenLabel(ts(g['startAt']) ?? now), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
                           subtitle: Text(tr('${g['confirmedCount'] ?? 0}/${g['maxPlayers'] ?? 0} בפנים · מארגן: ${g['organizerName'] ?? ''}',
                               '${g['confirmedCount'] ?? 0}/${g['maxPlayers'] ?? 0} in · organizer: ${g['organizerName'] ?? ''}'),
                             style: TextStyle(color: textSecondary, fontSize: 12)),
                           trailing: g['public'] == true
                               ? Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: textSecondary)
-                              : _tag(tr('בקישור בלבד', 'Link only'), textSecondary),
+                              : schoolTag(tr('בקישור בלבד', 'Link only'), textSecondary),
                           onTap: g['public'] == true ? () => navigateTo(context, GameScreen(gameId: g['id'] as String)) : null,
                         ),
                       ),
@@ -606,7 +629,7 @@ class _CourtRequestScreenState extends State<CourtRequestScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('בקשה להוסיף מגרש', 'Ask to add a court'), 'court_request_screen'),
+      appBar: schoolAppBar(tr('בקשה להוסיף מגרש', 'Ask to add a court'), 'court_request_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: Form(
         key: _formKey,
         child: ListView(padding: const EdgeInsets.all(spaceMd), children: [

@@ -6,7 +6,7 @@ import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
 import '../services/lang.dart';
-import '../main.dart';
+import '../home/price_split.dart';
 
 // ==================== BOOKING DETAILS DIALOG ====================
 void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdmin = false, String? docId}) async {

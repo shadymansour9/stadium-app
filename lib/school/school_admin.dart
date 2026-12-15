@@ -1,9 +1,29 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:image/image.dart' as img;
+import 'school_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/booking_logic.dart';
+import '../services/catalog.dart';
+import '../services/court_photos.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/court_info.dart';
+import '../widgets/design_widgets.dart';
+import '../screens/school_admin_view.dart';
 
 // ==================== KIDS SCHOOL: VENUE ADMIN ====================
 // Turning the school on/off, coaches and plans. Data model: school_logic.dart.
 
-final _db = FirebaseFirestore.instance;
+final schoolDb = FirebaseFirestore.instance;
 
 /// Coach photo: picked, shrunk to 800px and uploaded to
 /// school/{venueId}/coaches/. Returns its download URL.
@@ -21,7 +41,7 @@ Future<String?> pickSchoolPhoto(String venueId) async {
   return ref.getDownloadURL();
 }
 
-Future<bool> _schoolConfirm(BuildContext context, String title, String body, String yes) async {
+Future<bool> schoolConfirm(BuildContext context, String title, String body, String yes) async {
   final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
     backgroundColor: cardColor,
     title: Text(title, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
@@ -35,11 +55,11 @@ Future<bool> _schoolConfirm(BuildContext context, String title, String body, Str
   return ok == true;
 }
 
-void _schoolSaved(BuildContext context) {
+void schoolSaved(BuildContext context) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('נשמר ✓', 'Saved ✓')), backgroundColor: accentGreen));
 }
 
-AppBar _schoolAppBar(String title, String id) => AppBar(
+AppBar schoolAppBar(String title, String id) => AppBar(
   backgroundColor: bgColor,
   foregroundColor: textPrimary,
   title: Semantics(identifier: id, container: true,
@@ -47,7 +67,7 @@ AppBar _schoolAppBar(String title, String id) => AppBar(
 );
 
 /// A multi-line text box in the app's style (appTextField is one line).
-Widget _schoolMultiline(TextEditingController c, String label, String id) => Semantics(
+Widget schoolMultiline(TextEditingController c, String label, String id) => Semantics(
   identifier: id,
   container: true,
   child: TextFormField(
@@ -120,7 +140,7 @@ Widget schoolMenuTile(BuildContext context, {
 /// Turns the venue's school on or off (venues/{id}.hasTraining). Off: parents
 /// don't see it; coaches, plans and groups stay as they are.
 Future<bool> setSchoolOn(BuildContext context, String venueId, bool on) async {
-  if (!on && !await _schoolConfirm(context,
+  if (!on && !await schoolConfirm(context,
       tr('לכבות את בית הספר?', 'Turn the school off?'),
       tr('ההורים לא יראו את בית הספר ולא יוכלו להירשם. המאמנים, המנויים והקבוצות נשמרים, ואפשר להדליק שוב מתי שתרצה.',
          "Parents won't see the school or be able to sign up. Coaches, plans and groups are kept, and you can turn it back on any time."),
@@ -128,7 +148,7 @@ Future<bool> setSchoolOn(BuildContext context, String venueId, bool on) async {
     return false;
   }
   try {
-    await _db.collection('venues').doc(venueId).update({'hasTraining': on}).timeout(const Duration(seconds: 15));
+    await schoolDb.collection('venues').doc(venueId).update({'hasTraining': on}).timeout(const Duration(seconds: 15));
     await loadCatalog();
     return true;
   } on FirebaseException catch (e) {
@@ -218,7 +238,7 @@ class SchoolCoachesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('מאמנים', 'Coaches'), 'school_coaches_screen'),
+      appBar: schoolAppBar(tr('מאמנים', 'Coaches'), 'school_coaches_screen'),
       floatingActionButton: Semantics(identifier: 'school_coach_add', button: true, container: true,
         child: FloatingActionButton.extended(
           backgroundColor: accentGreen,
@@ -228,9 +248,9 @@ class SchoolCoachesScreen extends StatelessWidget {
           label: Text(tr('מאמן חדש', 'New coach'), style: const TextStyle(fontWeight: FontWeight.w900)),
         )),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _db.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
+        stream: schoolDb.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
         builder: (context, groupSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _db.collection('school_coaches').where('venueId', isEqualTo: venueId).snapshots(),
+        stream: schoolDb.collection('school_coaches').where('venueId', isEqualTo: venueId).snapshots(),
         builder: (context, snap) {
           if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
           if (!snap.hasData) return appLoading();
@@ -319,8 +339,8 @@ class _CoachCard extends StatelessWidget {
                       style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 4),
                   Wrap(spacing: 6, runSpacing: 4, children: [
-                    if (!active) _tag(tr('לא פעיל', 'Inactive'), textSecondary),
-                    if (email.isNotEmpty) _tag(tr('נכנס לאפליקציה', 'Has a login'), colorInfo),
+                    if (!active) schoolTag(tr('לא פעיל', 'Inactive'), textSecondary),
+                    if (email.isNotEmpty) schoolTag(tr('נכנס לאפליקציה', 'Has a login'), colorInfo),
                   ]),
                 ])),
                 Icon(Icons.edit_outlined, color: textSecondary, size: 20),
@@ -333,7 +353,7 @@ class _CoachCard extends StatelessWidget {
   }
 }
 
-Widget _tag(String text, Color color) => Container(
+Widget schoolTag(String text, Color color) => Container(
   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
   decoration: BoxDecoration(
     color: color.withValues(alpha: 0.10),
@@ -413,16 +433,16 @@ class _SchoolCoachEditScreenState extends State<SchoolCoachEditScreen> {
     };
     try {
       if (_isNew) {
-        await _db.collection('school_coaches').add({...data, 'createdAt': FieldValue.serverTimestamp()})
+        await schoolDb.collection('school_coaches').add({...data, 'createdAt': FieldValue.serverTimestamp()})
             .timeout(const Duration(seconds: 15));
       } else {
-        await _db.collection('school_coaches').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
+        await schoolDb.collection('school_coaches').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
       }
       _saved = true;
       // Photos replaced along the way are no longer used.
       deleteCourtPhotoFiles([oldPhoto, ..._uploaded].where((u) => u.isNotEmpty && u != _photoUrl));
       if (!mounted) return;
-      _schoolSaved(context);
+      schoolSaved(context);
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -432,7 +452,7 @@ class _SchoolCoachEditScreenState extends State<SchoolCoachEditScreen> {
   }
 
   Future<void> _delete() async {
-    final groups = await _db.collection('school_groups')
+    final groups = await schoolDb.collection('school_groups')
         .where('venueId', isEqualTo: widget.venueId).where('coachId', isEqualTo: widget.id).limit(1).get();
     if (!mounted) return;
     if (groups.docs.isNotEmpty) {
@@ -446,13 +466,13 @@ class _SchoolCoachEditScreenState extends State<SchoolCoachEditScreen> {
       ));
       return;
     }
-    if (!await _schoolConfirm(context, tr('למחוק את המאמן?', 'Delete this coach?'),
+    if (!await schoolConfirm(context, tr('למחוק את המאמן?', 'Delete this coach?'),
         tr('${_name.text.trim()} יימחק מבית הספר.', '${_name.text.trim()} will be removed from the school.'), tr('מחק', 'Delete'))) {
       return;
     }
     setState(() => _busy = true);
     try {
-      await _db.collection('school_coaches').doc(widget.id).delete().timeout(const Duration(seconds: 15));
+      await schoolDb.collection('school_coaches').doc(widget.id).delete().timeout(const Duration(seconds: 15));
       _saved = true;
       deleteCourtPhotoFiles([(widget.data?['photoUrl'] as String?) ?? '', ..._uploaded]);
       if (mounted) Navigator.pop(context);
@@ -467,7 +487,7 @@ class _SchoolCoachEditScreenState extends State<SchoolCoachEditScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(_isNew ? tr('מאמן חדש', 'New coach') : tr('עריכת מאמן', 'Edit coach'), 'school_coach_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('מאמן חדש', 'New coach') : tr('עריכת מאמן', 'Edit coach'), 'school_coach_edit_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Form(
         key: _formKey,
         child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
@@ -507,7 +527,7 @@ class _SchoolCoachEditScreenState extends State<SchoolCoachEditScreen> {
             identifier: 'school_coach_phone',
           ),
           const SizedBox(height: spaceSm),
-          _schoolMultiline(_bio, tr('כמה מילים על המאמן (ניסיון, תעודות...)', 'A few words (experience, licences...)'), 'school_coach_bio'),
+          schoolMultiline(_bio, tr('כמה מילים על המאמן (ניסיון, תעודות...)', 'A few words (experience, licences...)'), 'school_coach_bio'),
           const SizedBox(height: spaceLg),
           choiceLabel(tr('כניסה לאפליקציה (לא חובה)', 'App login (optional)')),
           appTextField(
@@ -584,7 +604,7 @@ class SchoolPlansScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('מנויים ומחירים', 'Plans & prices'), 'school_plans_screen'),
+      appBar: schoolAppBar(tr('מנויים ומחירים', 'Plans & prices'), 'school_plans_screen'),
       floatingActionButton: Semantics(identifier: 'school_plan_add', button: true, container: true,
         child: FloatingActionButton.extended(
           backgroundColor: accentGreen,
@@ -594,7 +614,7 @@ class SchoolPlansScreen extends StatelessWidget {
           label: Text(tr('מנוי חדש', 'New plan'), style: const TextStyle(fontWeight: FontWeight.w900)),
         )),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _db.collection('school_plans').where('venueId', isEqualTo: venueId).snapshots(),
+        stream: schoolDb.collection('school_plans').where('venueId', isEqualTo: venueId).snapshots(),
         builder: (context, snap) {
           if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
           if (!snap.hasData) return appLoading();
@@ -665,7 +685,7 @@ class _PlanCard extends StatelessWidget {
                   Text(planName(data), style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 2),
                   Text(planPriceLabel(data), style: TextStyle(color: accentGreen, fontSize: 14, fontWeight: FontWeight.w800)),
-                  if (!active) ...[const SizedBox(height: 4), _tag(tr('לא פעיל', 'Inactive'), textSecondary)],
+                  if (!active) ...[const SizedBox(height: 4), schoolTag(tr('לא פעיל', 'Inactive'), textSecondary)],
                 ])),
                 Icon(Icons.edit_outlined, color: textSecondary, size: 20),
               ]),
@@ -725,12 +745,12 @@ class _SchoolPlanEditScreenState extends State<SchoolPlanEditScreen> {
     };
     try {
       if (_isNew) {
-        await _db.collection('school_plans').add({...data, 'createdAt': FieldValue.serverTimestamp()}).timeout(const Duration(seconds: 15));
+        await schoolDb.collection('school_plans').add({...data, 'createdAt': FieldValue.serverTimestamp()}).timeout(const Duration(seconds: 15));
       } else {
-        await _db.collection('school_plans').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
+        await schoolDb.collection('school_plans').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
       }
       if (!mounted) return;
-      _schoolSaved(context);
+      schoolSaved(context);
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -740,7 +760,7 @@ class _SchoolPlanEditScreenState extends State<SchoolPlanEditScreen> {
   }
 
   Future<void> _delete() async {
-    if (!await _schoolConfirm(context, tr('למחוק את המנוי?', 'Delete this plan?'),
+    if (!await schoolConfirm(context, tr('למחוק את המנוי?', 'Delete this plan?'),
         tr('הורים לא יוכלו לבחור בו יותר. מי שכבר נרשם איתו נשאר עם המחיר שלו.',
            "Parents can't pick it any more. Anyone already signed up with it keeps their price."),
         tr('מחק', 'Delete'))) {
@@ -748,7 +768,7 @@ class _SchoolPlanEditScreenState extends State<SchoolPlanEditScreen> {
     }
     setState(() => _busy = true);
     try {
-      await _db.collection('school_plans').doc(widget.id).delete().timeout(const Duration(seconds: 15));
+      await schoolDb.collection('school_plans').doc(widget.id).delete().timeout(const Duration(seconds: 15));
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -767,7 +787,7 @@ class _SchoolPlanEditScreenState extends State<SchoolPlanEditScreen> {
     };
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(_isNew ? tr('מנוי חדש', 'New plan') : tr('עריכת מנוי', 'Edit plan'), 'school_plan_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('מנוי חדש', 'New plan') : tr('עריכת מנוי', 'Edit plan'), 'school_plan_edit_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Form(
         key: _formKey,
         child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
@@ -862,24 +882,24 @@ String groupTitle(Map<String, dynamic> g) {
   return years.isEmpty ? tr('קבוצה', 'Group') : tr('שנתון $years', 'Born $years');
 }
 
-String _dmy(DateTime d) => '${d.day}/${d.month}/${d.year}';
+String schoolDmy(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
 /// "1/9/2026 – 30/6/2027", or '' without a season.
 String seasonLabel(Map<String, dynamic> g) {
   final a = parseYmd(g['seasonStart'] as String?), b = parseYmd(g['seasonEnd'] as String?);
   if (a == null && b == null) return '';
-  return '${a == null ? '' : _dmy(a)} – ${b == null ? '' : _dmy(b)}';
+  return '${a == null ? '' : schoolDmy(a)} – ${b == null ? '' : schoolDmy(b)}';
 }
 
-String _courtName(String? id) {
+String courtName(String? id) {
   for (final s in allStadiums) {
     if (s['id'] == id) return (s['name'] as String?) ?? '';
   }
   return '';
 }
 
-Stream<QuerySnapshot<Map<String, dynamic>>> _venueCoaches(String venueId) =>
-    _db.collection('school_coaches').where('venueId', isEqualTo: venueId).snapshots();
+Stream<QuerySnapshot<Map<String, dynamic>>> venueCoaches(String venueId) =>
+    schoolDb.collection('school_coaches').where('venueId', isEqualTo: venueId).snapshots();
 
 class SchoolGroupsScreen extends StatelessWidget {
   final String venueId;
@@ -890,7 +910,7 @@ class SchoolGroupsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('קבוצות', 'Groups'), 'school_groups_screen'),
+      appBar: schoolAppBar(tr('קבוצות', 'Groups'), 'school_groups_screen'),
       floatingActionButton: Semantics(identifier: 'school_group_add', button: true, container: true,
         child: FloatingActionButton.extended(
           backgroundColor: accentGreen,
@@ -900,9 +920,9 @@ class SchoolGroupsScreen extends StatelessWidget {
           label: Text(tr('קבוצה חדשה', 'New group'), style: const TextStyle(fontWeight: FontWeight.w900)),
         )),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _venueCoaches(venueId),
+        stream: venueCoaches(venueId),
         builder: (context, coachSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _db.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
+          stream: schoolDb.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
           builder: (context, snap) {
             if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
             if (!snap.hasData) return appLoading();
@@ -952,7 +972,7 @@ class _GroupCard extends StatelessWidget {
     final full = cap > 0 && seats >= cap;
     final years = birthYearsLabel(data['birthYearFrom'] as int?, data['birthYearTo'] as int?);
     final hasName = ((data['name'] as String?) ?? '').trim().isNotEmpty;
-    final court = _courtName(data['stadiumId'] as String?);
+    final court = courtName(data['stadiumId'] as String?);
     final season = seasonLabel(data);
     Widget line(IconData icon, String text) => Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -981,8 +1001,8 @@ class _GroupCard extends StatelessWidget {
                 Row(children: [
                   Expanded(child: Text(groupTitle(data), maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-                  if (!active) _tag(tr('לא פעילה', 'Inactive'), textSecondary)
-                  else if (full) _tag(tr('מלאה', 'Full'), colorWarning),
+                  if (!active) schoolTag(tr('לא פעילה', 'Inactive'), textSecondary)
+                  else if (full) schoolTag(tr('מלאה', 'Full'), colorWarning),
                   const SizedBox(width: 4),
                   Icon(Icons.edit_outlined, color: textSecondary, size: 18),
                 ]),
@@ -1128,7 +1148,7 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
         child: Row(children: [
           Icon(Icons.event_rounded, size: 18, color: textSecondary),
           const SizedBox(width: 6),
-          Expanded(child: Text(value == null ? label : _dmy(value),
+          Expanded(child: Text(value == null ? label : schoolDmy(value),
             style: TextStyle(color: value == null ? textSecondary : textPrimary, fontWeight: FontWeight.w700))),
           if (value != null)
             InkWell(
@@ -1170,7 +1190,7 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
     try {
       if (!_isNew) {
         // Never below the kids already in the group.
-        final fresh = await _db.collection('school_groups').doc(widget.id).get();
+        final fresh = await schoolDb.collection('school_groups').doc(widget.id).get();
         final seats = (fresh.data()?['seatCount'] as num?)?.toInt() ?? 0;
         if (capacity < seats) {
           if (!mounted) return;
@@ -1200,13 +1220,13 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
         'updatedAt': FieldValue.serverTimestamp(),
       };
       if (_isNew) {
-        await _db.collection('school_groups').add({...data, 'seatCount': 0, 'createdAt': FieldValue.serverTimestamp()})
+        await schoolDb.collection('school_groups').add({...data, 'seatCount': 0, 'createdAt': FieldValue.serverTimestamp()})
             .timeout(const Duration(seconds: 15));
       } else {
-        await _db.collection('school_groups').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
+        await schoolDb.collection('school_groups').doc(widget.id).update(data).timeout(const Duration(seconds: 15));
       }
       if (!mounted) return;
-      _schoolSaved(context);
+      schoolSaved(context);
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -1218,9 +1238,9 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
   Future<void> _delete() async {
     setState(() => _busy = true);
     try {
-      final fresh = await _db.collection('school_groups').doc(widget.id).get();
+      final fresh = await schoolDb.collection('school_groups').doc(widget.id).get();
       final seats = (fresh.data()?['seatCount'] as num?)?.toInt() ?? 0;
-      final waiting = await _db.collection('school_registrations')
+      final waiting = await schoolDb.collection('school_registrations')
           .where('venueId', isEqualTo: widget.venueId)
           .where('groupId', isEqualTo: widget.id)
           .where('status', isEqualTo: kRegWaitlisted).limit(1).get();
@@ -1238,12 +1258,12 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
         return;
       }
       final title = groupTitle(widget.data ?? const {});
-      if (!await _schoolConfirm(context, tr('למחוק את הקבוצה?', 'Delete this group?'),
+      if (!await schoolConfirm(context, tr('למחוק את הקבוצה?', 'Delete this group?'),
           tr('$title תימחק.', '$title will be deleted.'), tr('מחק', 'Delete'))) {
         return;
       }
       setState(() => _busy = true);
-      await _db.collection('school_groups').doc(widget.id).delete().timeout(const Duration(seconds: 15));
+      await schoolDb.collection('school_groups').doc(widget.id).delete().timeout(const Duration(seconds: 15));
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -1259,7 +1279,7 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
     final courts = _courts;
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(_isNew ? tr('קבוצה חדשה', 'New group') : tr('עריכת קבוצה', 'Edit group'), 'school_group_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('קבוצה חדשה', 'New group') : tr('עריכת קבוצה', 'Edit group'), 'school_group_edit_screen'),
       body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Form(
         key: _formKey,
         child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
@@ -1278,7 +1298,7 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
           const SizedBox(height: spaceLg),
           choiceLabel(tr('מאמן', 'Coach')),
           StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: _venueCoaches(widget.venueId),
+            stream: venueCoaches(widget.venueId),
             builder: (context, snap) {
               final list = [
                 for (final d in snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[])
@@ -1392,7 +1412,7 @@ class _OwnerSchoolScreenState extends State<OwnerSchoolScreen> {
     void refresh() { if (mounted) setState(() {}); }
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('בית ספר', 'School'), 'owner_school_screen'),
+      appBar: schoolAppBar(tr('בית ספר', 'School'), 'owner_school_screen'),
       body: court == null || venue == null
           ? appEmptyState(icon: Icons.school_outlined, title: tr('המגרש לא שייך למקום', 'This court has no venue'))
           : venue['hasTraining'] == true

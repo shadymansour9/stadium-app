@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../school/school_logic.dart';
 import '../theme/colors.dart';
-import '../main.dart';
 import 'errors.dart';
 import 'lang.dart';
+import '../school/school_admin.dart';
 
 String _firstName(dynamic n) {
   final parts = (n ?? '').toString().trim().split(RegExp(r'\s+'));

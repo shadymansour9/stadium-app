@@ -13,10 +13,12 @@ import '../services/roles.dart';
 import '../widgets/admin_widgets.dart';
 import '../widgets/app_bars.dart';
 import '../widgets/privacy_link.dart';
-import '../main.dart';
 import 'contact_screen.dart';
 import 'edit_profile_screen.dart';
 import 'player_shell.dart';
+import '../modules/store_shop.dart';
+import '../modules/venue_modules.dart';
+import '../school/school_parent.dart';
 
 // ==================== PROFILE ====================
 class ProfileScreen extends StatefulWidget {

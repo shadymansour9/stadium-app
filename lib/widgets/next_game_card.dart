@@ -7,7 +7,7 @@ import '../theme/dimens.dart';
 import '../services/booking_logic.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
-import '../main.dart';
+import '../home/match_room.dart';
 
 /// Home reminder: the player's next game, today or tomorrow.
 /// "Starts in 2:14:05", ticking every second; days when it's further off,

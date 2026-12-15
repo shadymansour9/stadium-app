@@ -6,7 +6,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../theme/colors.dart';
 import '../theme/dimens.dart';
-import '../main.dart';
 import 'booking_logic.dart';
 import 'lang.dart';
 import 'navigation.dart';
@@ -16,6 +15,7 @@ import '../screens/edit_profile_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/player_shell.dart';
 import '../screens/register_screen.dart';
+import '../school/school_parent.dart';
 
 class _DeleteCancelled implements Exception {}
 

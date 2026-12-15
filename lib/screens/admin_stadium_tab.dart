@@ -17,9 +17,9 @@ import '../widgets/booking_details_dialog.dart';
 import '../widgets/design_widgets.dart';
 import '../widgets/manual_booking_dialog.dart';
 import '../widgets/no_show_button.dart';
-import '../main.dart';
 import 'booking_types_screen.dart';
 import 'stadium_image_screen.dart';
+import '../school/school_admin.dart';
 
 // ==================== ADMIN BOOK CARD (with cancel + phone) ====================
 Widget _adminBookCard(Map<String,dynamic> b, {required String docId, required BuildContext context}) {

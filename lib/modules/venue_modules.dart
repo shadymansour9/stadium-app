@@ -1,4 +1,24 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'license.dart';
+import '../games/games_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../models/enums.dart';
+import '../services/catalog.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/design_widgets.dart';
+import '../screens/contact_screen.dart';
+import '../screens/admin_stadium_tab.dart';
+import '../screens/school_admin_view.dart';
+import '../games/community_courts.dart';
+import '../school/school_admin.dart';
+import '../school/school_coach.dart';
+import 'owner_licenses.dart';
+import 'store_admin.dart';
 
 // ==================== VENUE ADMIN: PAID MODULES ====================
 // "More" tab (Store, Kids school, Reports), the locked card a venue sees for
@@ -97,7 +117,7 @@ class ModulePage extends StatelessWidget {
     final access = venueModule(venue, module);
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(title, 'module_page_$module'),
+      appBar: schoolAppBar(title, 'module_page_$module'),
       body: access == ModuleAccess.off
           ? LockedModuleCard(module: module)
           : Column(children: [
@@ -120,7 +140,7 @@ class VenueMoreView extends StatelessWidget {
     return Stack(children: [
       schoolMenuTile(context, id: id, icon: icon, title: title, subtitle: subtitle, onTap: onTap),
       if (access != ModuleAccess.full)
-        PositionedDirectional(top: 10, end: 44, child: _tag(
+        PositionedDirectional(top: 10, end: 44, child: schoolTag(
           access == ModuleAccess.off ? tr('Pro', 'Pro') : tr('צפייה בלבד', 'View only'),
           access == ModuleAccess.off ? accentAmber : colorWarning)),
     ]);
@@ -146,7 +166,7 @@ class VenueMoreView extends StatelessWidget {
               tr('מאמנים, קבוצות, הרשמות ונוכחות', 'Coaches, groups, sign-ups and attendance'),
               () => navigateTo(context, StatefulBuilder(builder: (ctx, setPage) => Scaffold(
                 backgroundColor: bgColor,
-                appBar: _schoolAppBar(tr('בית ספר', 'School'), 'more_school_screen'),
+                appBar: schoolAppBar(tr('בית ספר', 'School'), 'more_school_screen'),
                 body: venueById(venue!['id'] as String)?['hasTraining'] == true
                     ? SchoolAdminView(court: court, venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); })
                     : SchoolOffView(venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); }),
@@ -169,7 +189,7 @@ class VenueMoreView extends StatelessWidget {
             tr('הכנסות והזמנות שעברו', 'Income and past bookings'),
             () => navigateTo(context, Scaffold(
               backgroundColor: bgColor,
-              appBar: _schoolAppBar(tr('דוחות', 'Reports'), 'more_reports_screen'),
+              appBar: schoolAppBar(tr('דוחות', 'Reports'), 'more_reports_screen'),
               body: AdminStadiumTab(key: ValueKey('rep_$id'), stadiumName: name, stadiumId: id, price: price, limitedTools: true, mode: AdminTabMode.reports),
             ))),
         ]),
