@@ -7,22 +7,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import 'push_env.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image/image.dart' as img;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 import 'israel_cities.dart';
 import 'excel_report.dart';
-import 'export_stub.dart' if (dart.library.html) 'export_web.dart';
 import 'school/school_logic.dart';
 import 'modules/license.dart';
 import 'modules/crm_logic.dart';
@@ -30,6 +25,19 @@ import 'games/games_logic.dart';
 import 'theme/colors.dart';
 import 'theme/dimens.dart';
 import 'theme/text_styles.dart';
+import 'models/enums.dart';
+import 'models/tab_memory.dart';
+import 'services/auth_service.dart';
+import 'services/booking_logic.dart';
+import 'services/catalog.dart';
+import 'services/contact_share.dart';
+import 'services/court_photos.dart';
+import 'services/errors.dart';
+import 'services/export_service.dart';
+import 'services/lang.dart';
+import 'services/navigation.dart';
+import 'services/push_service.dart';
+import 'services/roles.dart';
 
 part 'school/school_admin.dart';
 part 'school/school_parent.dart';
@@ -49,325 +57,6 @@ part 'games/game_page.dart';
 part 'home/home_hero.dart';
 part 'home/price_split.dart';
 part 'home/match_room.dart';
-
-// ==================== LANGUAGE ====================
-bool isHebrew = true;
-String tr(String he, String en) => isHebrew ? he : en;
-
-// ==================== CONFIG ====================
-/// Hard-coded fallback contact email shown on the Contact screen when the
-/// `app_config/contact` doc is missing, empty, or unreadable.
-const String kDefaultContactEmail = 'MANSOURSHADY69@gmail.com';
-
-/// Clubs and courts all come from the owner's screen (Firestore `venues` and
-/// `stadiums`, merged in by loadCatalog). Nothing is defined in code.
-final List<Map<String, dynamic>> allStadiums = [];
-
-final List<Map<String, dynamic>> venues = [];
-
-Map<String, dynamic>? venueForStadium(String stadiumId) {
-  for (final v in venues) {
-    if ((v['stadiumIds'] as List).contains(stadiumId)) return v;
-  }
-  return null;
-}
-
-/// A court the owner opened but whose admin hasn't set a price yet is not
-/// shown to players.
-bool courtIsReady(Map<String, dynamic> court) => court['pricePerHour'] is num || court['price'] is num;
-
-/// A court in its trial period (the owner's switch, 2026-12-14): a booking
-/// doesn't take the time from others, so a test booking nobody cancels
-/// blocks no one. Several groups may book the same time; the admin sees all.
-bool courtOpenBooking(Map<String, dynamic>? court) => court?['openBooking'] == true;
-
-/// Venues players can see: at least one court with a price.
-bool venueIsReady(Map<String, dynamic> venue) {
-  final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
-  return allStadiums.any((s) => ids.contains(s['id']) && courtIsReady(s));
-}
-
-Map<String, dynamic>? venueById(String id) {
-  try { return venues.firstWhere((v) => v['id'] == id); } catch (_) { return null; }
-}
-
-// ==================== SPORTS (padel / tennis) ====================
-// Sport lives on each court as the existing `type` field. A missing value
-// means Football, so the live football venues need no data migration.
-const String kSportFootball = 'Football';
-const String kSportPadel    = 'Padel';
-const String kSportTennis   = 'Tennis';
-
-/// Per-sport defaults. Football values mirror today's behaviour exactly
-/// (2h default slots, 60/90/120 options, 18-player display cap) so football
-/// screens stay identical; only padel/tennis read the other entries.
-const Map<String, Map<String, dynamic>> sportDefaults = {
-  kSportFootball: {'slotOptions': [60, 90, 120], 'defaultSlotMinutes': 120, 'maxPlayers': 15},
-  kSportPadel:    {'slotOptions': [60, 90, 120], 'defaultSlotMinutes': 90,  'maxPlayers': 4},
-  kSportTennis:   {'slotOptions': [60, 90, 120], 'defaultSlotMinutes': 60,  'maxPlayers': 4, 'singlesPlayers': 2},
-};
-
-/// Sport of a court map (from `allStadiums`). Missing/unknown → Football.
-String sportOf(Map<String, dynamic>? stadium) {
-  final t = stadium?['type'] as String?;
-  return (t == kSportPadel || t == kSportTennis) ? t! : kSportFootball;
-}
-
-bool isRacketSport(String sport) => sport == kSportPadel || sport == kSportTennis;
-
-/// How a court takes payment, as the court admin chose: 'cash' (at the
-/// court) and/or 'paybox'. Only the person who booked pays, for the whole
-/// booking; friends who join settle with them, not with the court.
-List<String> courtPayMethods(Map<String, dynamic>? court) => [
-  if (court?['payCash'] != false) 'cash',
-  if (court?['payPaybox'] == true && payboxLinkOf(court).isNotEmpty) 'paybox',
-];
-
-String payboxLinkOf(Map<String, dynamic>? court) => ((court?['payboxLink'] as String?) ?? '').trim();
-
-String payMethodLabel(String? m) => m == 'paybox' ? 'PayBox' : tr('מזומן במגרש', 'Cash at the court');
-
-/// Paid in full, as the court admin recorded it.
-bool bookingPaid(Map<String, dynamic> b) => bookingPayState(b) == 'paid';
-
-/// Opens the court's PayBox link (the one the admin pasted from the app).
-Future<void> openPaybox(BuildContext context, Map<String, dynamic>? court) {
-  final link = payboxLinkOf(court);
-  return openExternalLink(context, Uri.parse(link.startsWith('http') ? link : 'https://$link'));
-}
-
-/// Most players in one booking on this court: the court admin's setting,
-/// else 4 for padel/tennis and 15 for football.
-int courtMaxPlayers(Map<String, dynamic>? court) =>
-    (court?['maxPlayers'] as num?)?.toInt() ?? (sportDefaults[sportOf(court)]!['maxPlayers'] as int);
-
-/// Sports offered by a venue, derived from its courts.
-Set<String> sportsOfVenue(Map<String, dynamic> venue) {
-  final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
-  return allStadiums.where((s) => ids.contains(s['id'])).map(sportOf).toSet();
-}
-
-/// Primary sport of a venue (first non-football sport if any).
-String venueSport(Map<String, dynamic> venue) {
-  final s = sportsOfVenue(venue);
-  if (s.contains(kSportPadel)) return kSportPadel;
-  if (s.contains(kSportTennis)) return kSportTennis;
-  return kSportFootball;
-}
-
-/// Stable city key for a venue (English name, falls back to Hebrew), built
-/// from the existing region/regionEn fields. Missing → Nazareth, matching
-/// the fallback _VenueCard already uses for display.
-String venueCityKey(Map<String, dynamic> venue) =>
-    (venue['regionEn'] as String?) ?? (venue['region'] as String?) ?? 'Nazareth';
-
-/// Display name of a city key in the current language.
-String cityLabel(String key) {
-  for (final v in venues) {
-    if (venueCityKey(v) == key) {
-      return isHebrew ? ((v['region'] as String?) ?? key) : key;
-    }
-  }
-  return key;
-}
-
-IconData sportIcon(String sport) =>
-    sport == kSportFootball ? Icons.sports_soccer : Icons.sports_tennis;
-
-String sportLabel(String sport) {
-  switch (sport) {
-    case kSportPadel:  return tr('פאדל', 'Padel');
-    case kSportTennis: return tr('טניס', 'Tennis');
-    default:           return tr('כדורגל', 'Football');
-  }
-}
-
-/// "Court" wording for padel/tennis. For football returns [footballHe] /
-/// [footballEn] unchanged, so every existing football string is preserved.
-String courtWord(String sport, String footballHe, String footballEn, {bool plural = false}) {
-  switch (sport) {
-    case kSportPadel:  return tr(plural ? 'מגרשי פאדל' : 'מגרש פאדל', plural ? 'courts' : 'Court');
-    case kSportTennis: return tr(plural ? 'מגרשי טניס' : 'מגרש טניס', plural ? 'courts' : 'Court');
-    default:           return tr(footballHe, footballEn);
-  }
-}
-
-/// Build slots of [durationMinutes] between [open] and [close] ("HH:mm").
-/// Used only for racket-sport courts that define opening hours.
-List<Map<String, String>> buildSlotsBetween(String open, String close, int durationMinutes) {
-  final slots = <Map<String, String>>[];
-  var cursor = _minutesOf(open);
-  var end = _minutesOf(close);
-  if (end <= cursor) end += 24 * 60;
-  while (cursor + durationMinutes <= end) {
-    final m = cursor % (24 * 60);
-    final start = '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
-    slots.add({'start': start, 'end': _addMinutes(start, durationMinutes)});
-    cursor += durationMinutes;
-  }
-  return slots;
-}
-
-/// Default day schedule for a court when no admin_schedule override exists.
-/// Football → the existing [defaultSlots] (unchanged).
-List<Map<String, String>> defaultSlotsForStadium(Map<String, dynamic>? stadium) {
-  final sport = sportOf(stadium);
-  if (!courtHasOwnHours(stadium)) return List.from(defaultSlots);
-  final mins = (stadium?['slotMinutes'] as int?) ?? (sportDefaults[sport]!['defaultSlotMinutes'] as int);
-  return buildSlotsBetween(
-    (stadium?['openTime'] as String?) ?? '08:00',
-    (stadium?['closeTime'] as String?) ?? '00:00',
-    mins,
-  );
-}
-
-// ==================== COURT CATALOG & ROLES ====================
-// Owner of the whole app. Must match isOwner() in firestore.rules.
-const String kOwnerEmail = 'mansourshady69@gmail.com';
-bool isOwnerEmail(String? email) => email?.trim().toLowerCase() == kOwnerEmail;
-
-/// The code-defined venues/courts, captured once so reloads start clean.
-List<Map<String, dynamic>>? _baseStadiums;
-List<Map<String, dynamic>>? _baseVenues;
-
-/// Courts the owner removed. Kept so they can be restored, and so their names
-/// stay reserved: availability is looked up by court name.
-final List<Map<String, dynamic>> hiddenCourts = [];
-
-/// Merges the `venues` and `stadiums` collections over the code-defined lists.
-/// A doc with the same id as a code-defined entry overrides it (active:false
-/// hides it). On any failure the current lists stay as they are, so the
-/// football venues keep working.
-Future<void> loadCatalog() async {
-  try {
-    final db = FirebaseFirestore.instance;
-    final results = await Future.wait([
-      db.collection('venues').get(),
-      db.collection('stadiums').get(),
-    ]).timeout(const Duration(seconds: 8));
-    applyCatalog(
-      [for (final d in results[0].docs) {...d.data(), 'id': d.id}],
-      [for (final d in results[1].docs) {...d.data(), 'id': d.id}],
-    );
-  } catch (_) {/* keep the current lists */}
-}
-
-void applyCatalog(List<Map<String, dynamic>> venueDocs, List<Map<String, dynamic>> courtDocs) {
-  _baseStadiums ??= List.of(allStadiums);
-  _baseVenues ??= List.of(venues);
-
-  final courts = <String, Map<String, dynamic>>{
-    for (final c in _baseStadiums!) c['id'] as String: Map<String, dynamic>.of(c),
-  };
-  for (final d in courtDocs) {
-    courts[d['id'] as String] = {...?courts[d['id']], ...d};
-  }
-
-  final clubs = <String, Map<String, dynamic>>{
-    for (final v in _baseVenues!)
-      v['id'] as String: {...v, 'stadiumIds': List<String>.from(v['stadiumIds'] as List)},
-  };
-  for (final d in venueDocs) {
-    final existing = clubs[d['id']];
-    clubs[d['id'] as String] = {...?existing, ...d, 'stadiumIds': existing?['stadiumIds'] ?? <String>[]};
-  }
-
-  for (final c in courts.values) {
-    final ids = clubs[c['venueId']]?['stadiumIds'] as List<String>?;
-    if (ids != null && !ids.contains(c['id'])) ids.add(c['id'] as String);
-  }
-
-  final hidden = courts.values.where((c) => c['active'] == false).toList();
-  final hiddenIds = hidden.map((c) => c['id']).toSet();
-  for (final c in hidden) {
-    for (final club in clubs.values) {
-      if ((club['stadiumIds'] as List<String>).contains(c['id'])) {
-        c['venueName'] = club['name'];
-        c['venueId'] ??= club['id'];
-      }
-    }
-  }
-  for (final club in clubs.values) {
-    (club['stadiumIds'] as List<String>).removeWhere(hiddenIds.contains);
-  }
-
-  allStadiums
-    ..clear()
-    ..addAll(courts.values.where((c) => c['active'] != false));
-  venues
-    ..clear()
-    ..addAll(clubs.values.where((v) => v['active'] != false && (v['stadiumIds'] as List).isNotEmpty));
-  hiddenCourts
-    ..clear()
-    ..addAll(hidden);
-}
-
-Map<String, dynamic>? stadiumById(String id) {
-  for (final s in allStadiums) {
-    if (s['id'] == id) return s;
-  }
-  return null;
-}
-
-/// Courts with their own opening hours and hourly price: padel, tennis and
-/// anything added from the owner's screen. The three original football courts
-/// have no openTime, so they keep the existing 2-hour schedule.
-bool courtHasOwnHours(Map<String, dynamic>? stadium) =>
-    isRacketSport(sportOf(stadium)) || stadium?['openTime'] != null;
-
-/// The single booking type offered on such a court.
-Map<String, dynamic> plainCourtType(Map<String, dynamic>? stadium) {
-  final sport = sportOf(stadium);
-  const he = {kSportPadel: 'מגרש פאדל', kSportTennis: 'מגרש טניס', kSportFootball: 'כדורגל'};
-  const en = {kSportPadel: 'Padel court', kSportTennis: 'Tennis court', kSportFootball: 'Football'};
-  return {
-    'name': he[sport], 'nameEn': en[sport],
-    'icon': isRacketSport(sport) ? 'tennis' : 'soccer', 'color': 'green',
-    'price': stadium?['price'], 'pricePerHour': stadium?['pricePerHour'],
-  };
-}
-
-/// Where a signed-in user lands. The three original admin emails are unchanged.
-/// The owner and court admins need a verified email (firestore.rules requires
-/// it too); until then they get the normal player home with its verify banner.
-Future<Widget> homeScreenForUser(User user) async {
-  if (user.isAnonymous) return const PlayerShell();
-  final email = user.email ?? '';
-
-  final lower = email.toLowerCase();
-  try {
-    if (isOwnerEmail(lower)) {
-      if (await _refreshVerified(user)) return const SuperAdminScreen();
-      return const PlayerShell();
-    }
-    final doc = await FirebaseFirestore.instance
-        .collection('court_admins').doc(lower).get()
-        .timeout(const Duration(seconds: 5));
-    final ids = List<String>.from((doc.data()?['stadiumIds'] as List?) ?? const []);
-    if (ids.isNotEmpty) {
-      if (await _refreshVerified(user)) return CourtAdminScreen(stadiumIds: ids);
-      // A court admin who hasn't opened the verification email yet is told
-      // so, instead of silently landing on the player screens.
-      return const CourtAdminVerifyScreen();
-    }
-    // A kids-school coach (the email on an active coach card).
-    if (lower.isNotEmpty && (await myCoachCards(lower)).isNotEmpty && await coachSchoolOpen(lower)) {
-      if (await _refreshVerified(user)) return const CoachHomeScreen();
-      return const CourtAdminVerifyScreen(coach: true);
-    }
-  } catch (_) {/* fall through to the player home */}
-  return const PlayerShell();
-}
-
-/// Picks up an email verified moments ago, including in the ID token the
-/// security rules read.
-Future<bool> _refreshVerified(User user) async {
-  await user.reload();
-  final fresh = FirebaseAuth.instance.currentUser;
-  if (fresh == null || !fresh.emailVerified) return false;
-  await fresh.getIdToken(true);
-  return true;
-}
 
 /// The player's main screen: Home, My Bookings, School, Join a game, Profile tabs.
 class PlayerShell extends StatefulWidget {
@@ -507,135 +196,6 @@ void openVenueBooking(BuildContext context, Map<String, dynamic> venue) {
   navigateTo(context, BookingScreen(stadium: courts.first, courts: courts));
 }
 
-/// Shown once per device: the "how it works" card on Home.
-bool seenWelcome = false;
-
-/// Booking opened through a shared link (?join=<booking id>), waiting until
-/// someone is signed in.
-String? pendingJoinBookingId;
-
-/// Venue id from a parents' school link (?school=…), opened after sign-in.
-String? pendingSchoolVenueId;
-
-/// Court id from a court's booking link (?court=…), opened after sign-in.
-String? pendingCourtId;
-
-/// Game code from a player game's link (?game=…), opened after sign-in.
-String? pendingGameCode;
-
-/// A court's own booking link: opens straight on its booking page.
-/// Always the website, so it works on any phone without the app.
-String courtBookingLink(String courtId) {
-  final origin = kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app';
-  return '$origin/?${Uri(queryParameters: {'court': courtId}).query}';
-}
-
-Future<void> _openCourtFromLink(NavigatorState nav, String courtId) async {
-  if (stadiumById(courtId) == null) await loadCatalog();
-  final court = stadiumById(courtId);
-  if (court == null || !courtIsReady(court)) return;
-  final ids = ((venueForStadium(courtId)?['stadiumIds'] as List?) ?? const []).cast<String>();
-  final courts = [for (final id in ids) ...allStadiums.where((c) => c['id'] == id && courtIsReady(c))];
-  nav.push(MaterialPageRoute(builder: (_) => BookingScreen(stadium: court, courts: courts.length > 1 ? courts : null)));
-}
-
-/// Shows the booking from a shared link on top of the user's home screen, so
-/// Back returns to their normal home whatever their role.
-void openPendingJoin(NavigatorState nav) {
-  final id = pendingJoinBookingId;
-  if (id != null && id.isNotEmpty) {
-    pendingJoinBookingId = null;
-    nav.push(MaterialPageRoute(builder: (_) => JoinByCodeScreen(bookingId: id)));
-    return;
-  }
-  final school = pendingSchoolVenueId;
-  if (school != null && school.isNotEmpty) {
-    pendingSchoolVenueId = null;
-    nav.push(MaterialPageRoute(builder: (_) => SchoolVenueScreen(venueId: school)));
-    return;
-  }
-  final court = pendingCourtId;
-  if (court != null && court.isNotEmpty) {
-    pendingCourtId = null;
-    _openCourtFromLink(nav, court);
-    return;
-  }
-  final game = pendingGameCode;
-  if (game != null && game.isNotEmpty) {
-    pendingGameCode = null;
-    nav.push(MaterialPageRoute(builder: (_) => GameScreen(code: game)));
-  }
-}
-
-String _firstName(dynamic n) {
-  final parts = (n ?? '').toString().trim().split(RegExp(r'\s+'));
-  return parts.isEmpty ? '' : parts.first;
-}
-
-/// The public face of a booking (booking_slots/{id}): enough to show the
-/// time is taken and to join with the code. No phone, first names only.
-/// Same fields as functions/slots.js (the server keeps it in step).
-Map<String, dynamic> bookingSlotOf(Map<String, dynamic> b) => {
-  'stadiumId': b['stadiumId'] ?? '',
-  'stadiumName': b['stadiumName'] ?? '',
-  'day': b['day'] ?? '',
-  'date': b['date'] ?? '',
-  'time': b['time'] ?? '',
-  'bookingCode': b['bookingCode'] ?? '',
-  'players': [for (final p in (b['players'] as List?) ?? const []) _firstName(p)],
-  'playerIds': (b['playerIds'] as List?) ?? const [],
-  'userId': b['userId'] ?? '',
-  'userName': _firstName(b['userName']),
-  'sport': b['sport'] ?? '',
-  'format': b['format'] ?? '',
-  'isDemo': b['isDemo'] == true,
-  'bookingType': b['bookingType'] ?? '',
-  'bookingTypeEn': b['bookingTypeEn'] ?? '',
-  'bookingTypeIcon': b['bookingTypeIcon'] ?? '',
-  'bookingTypeColor': b['bookingTypeColor'] ?? '',
-  if (b['maxPlayers'] is num) 'maxPlayers': b['maxPlayers'],
-};
-
-bool _slotsFilled = false;
-
-/// The owner's app fills booking_slots for upcoming bookings once per run,
-/// so the public times are right from the first day (the server keeps them
-/// in step afterwards).
-Future<void> fillBookingSlots() async {
-  if (_slotsFilled) return;
-  _slotsFilled = true;
-  try {
-    final db = FirebaseFirestore.instance;
-    final now = DateTime.now();
-    final all = await db.collection('bookings').get();
-    final upcoming = all.docs.where((d) => _bookingDateIsUpcoming(d.data()['date'] as String?, now)).toList();
-    for (var i = 0; i < upcoming.length; i += 400) {
-      final batch = db.batch();
-      for (final d in upcoming.skip(i).take(400)) {
-        batch.set(db.collection('booking_slots').doc(d.id), bookingSlotOf(d.data()));
-      }
-      await batch.commit();
-    }
-  } catch (_) {
-    _slotsFilled = false;
-  }
-  // Venues whose customer cards (CRM) were never built: a touch makes the
-  // server build them now instead of at night.
-  try {
-    final db = FirebaseFirestore.instance;
-    for (final v in (await db.collection('venues').get()).docs) {
-      if (v.data()['crmBuiltAt'] == null) await v.reference.update({'crmRequestedAt': FieldValue.serverTimestamp()});
-    }
-  } catch (_) {/* the nightly rebuild covers it */}
-}
-
-/// Links the booking's document, not its 4-digit code: codes can repeat.
-/// Always the website, so it opens on any phone without the app installed.
-String bookingJoinLink(String bookingId) {
-  final origin = kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app';
-  return '$origin/?${Uri(queryParameters: {'join': bookingId}).query}';
-}
-
 /// Code, QR and link for inviting friends to a booking.
 class BookingSharePanel extends StatelessWidget {
   final String bookingId;
@@ -760,256 +320,6 @@ class BookingSharePanel extends StatelessWidget {
   }
 }
 
-Color _colorForVenue(String? color) {
-  switch (color) {
-    case 'blue':   return Colors.blue;
-    case 'purple': return Colors.purple;
-    case 'orange': return colorWarning;
-    default:       return accentGreen;
-  }
-}
-
-int _weekdayFromDateString(String date) {
-  final parts = date.split('/');
-  final now = DateTime.now();
-  var d = DateTime(now.year, int.parse(parts[1]), int.parse(parts[0]));
-  if (now.difference(d).inDays > 180) d = DateTime(now.year + 1, d.month, d.day);
-  return d.weekday % 7; // 0=Sun … 6=Sat
-}
-
-/// A group that is on and in season on a "d/M" date (no season = always).
-bool _trainingOnDate(Map<String, dynamic> g, String dateStr) {
-  if (g['active'] == false) return false;
-  final parts = dateStr.split('/');
-  final now = DateTime.now();
-  var d = DateTime(now.year, int.parse(parts[1]), int.parse(parts[0]));
-  if (now.difference(d).inDays > 180) d = DateTime(now.year + 1, d.month, d.day);
-  final from = parseYmd(g['seasonStart'] as String?);
-  final to = parseYmd(g['seasonEnd'] as String?);
-  if (from != null && d.isBefore(from)) return false;
-  if (to != null && d.isAfter(to)) return false;
-  return true;
-}
-
-/// School groups in the shape the court-time helpers use: days 0=Sun…6=Sat
-/// (groups store DateTime weekdays) and the group's display name.
-List<Map<String, dynamic>> schoolGroupsAsTraining(Iterable<QueryDocumentSnapshot<Map<String, dynamic>>> docs) => [
-  for (final d in docs)
-    {
-      ...d.data(),
-      'id': d.id,
-      'name': groupTitle(d.data()),
-      'days': [for (final w in (d.data()['days'] as List? ?? const [])) (w as int) % 7],
-    },
-];
-
-int _minutesOf(String hhmm) {
-  final p = hhmm.split(':');
-  return int.parse(p[0]) * 60 + int.parse(p[1]);
-}
-
-bool trainingOverlapForSlot(List<Map<String, dynamic>> groups, String stadiumId, String dateStr, String slotLabel) {
-  final wd = _weekdayFromDateString(dateStr);
-  final parts = slotLabel.split(' - ');
-  if (parts.length < 2) return false;
-  final sMin = _minutesOf(parts[0].trim());
-  final eMin = _minutesOf(parts[1].trim());
-  for (final g in groups) {
-    if ((g['stadiumId'] ?? '') != stadiumId) continue;
-    if (!_trainingOnDate(g, dateStr)) continue;
-    final days = (g['days'] as List? ?? []);
-    if (!days.contains(wd)) continue;
-    final gStart = _minutesOf(g['startTime'] as String? ?? '00:00');
-    final gEnd   = _minutesOf(g['endTime']   as String? ?? '00:00');
-    if (sMin < gEnd && eMin > gStart) return true;
-  }
-  return false;
-}
-
-String? trainingNameForSlot(List<Map<String, dynamic>> groups, String stadiumId, String dateStr, String slotLabel) {
-  final wd = _weekdayFromDateString(dateStr);
-  final parts = slotLabel.split(' - ');
-  if (parts.length < 2) return null;
-  final sMin = _minutesOf(parts[0].trim());
-  final eMin = _minutesOf(parts[1].trim());
-  for (final g in groups) {
-    if ((g['stadiumId'] ?? '') != stadiumId) continue;
-    if (!_trainingOnDate(g, dateStr)) continue;
-    final days = (g['days'] as List? ?? []);
-    if (!days.contains(wd)) continue;
-    final gStart = _minutesOf(g['startTime'] as String? ?? '00:00');
-    final gEnd   = _minutesOf(g['endTime']   as String? ?? '00:00');
-    if (sMin < gEnd && eMin > gStart) return g['name'] as String? ?? tr('אימון', 'Training');
-  }
-  return null;
-}
-
-// ----- Recurring weekly blocks (admin-defined fixed reservations) -----
-// Convention used in this app:
-//   - dayOfWeek 0=Sun … 6=Sat (matches _weekdayFromDateString output).
-//   - time field can be either a slot label "HH:mm - HH:mm" (exact match)
-//     or "startTime"/"endTime" pair for time-range overlap checking.
-
-/// Days of a fixed block (0=Sun … 6=Sat): the `days` list, or the single
-/// `dayOfWeek` of older blocks.
-List<int> fixedDays(Map<String, dynamic> b) {
-  final d = b['days'];
-  if (d is List && d.isNotEmpty) return d.map((e) => (e as num).toInt()).toList();
-  return [(b['dayOfWeek'] as num?)?.toInt() ?? 0];
-}
-
-/// An end time in minutes; "00:00" as an end is midnight at night.
-int _endMinutes(String hhmm) {
-  final m = _minutesOf(hhmm);
-  return m == 0 ? 24 * 60 : m;
-}
-
-/// Start and end minutes of a fixed block: its from-to hours, or the one
-/// slot of older blocks.
-(int, int)? fixedRange(Map<String, dynamic> b) {
-  try {
-    final st = b['startTime'] as String?;
-    final en = b['endTime'] as String?;
-    if (st != null && en != null) return (_minutesOf(st), _endMinutes(en));
-    final p = ((b['time'] as String?) ?? '').split(' - ');
-    if (p.length < 2) return null;
-    return (_minutesOf(p[0].trim()), _endMinutes(p[1].trim()));
-  } catch (_) {
-    return null;
-  }
-}
-
-/// Whether a slot label ("HH:mm - HH:mm") overlaps a range.
-bool _labelOverlaps(String? label, (int, int) r) {
-  final p = (label ?? '').split(' - ');
-  if (p.length < 2) return false;
-  try {
-    return _minutesOf(p[0].trim()) < r.$2 && _endMinutes(p[1].trim()) > r.$1;
-  } catch (_) {
-    return false;
-  }
-}
-
-/// A "d/M" date as a DateTime (a January date seen in December is next year).
-DateTime _dateOfKey(String dateStr) {
-  final parts = dateStr.split('/');
-  final now = DateTime.now();
-  var d = DateTime(now.year, int.parse(parts[1]), int.parse(parts[0]));
-  if (now.difference(d).inDays > 180) d = DateTime(now.year + 1, d.month, d.day);
-  return d;
-}
-
-/// Last day of a fixed block (`until`, yyyy-MM-dd), or null for no end.
-DateTime? fixedUntil(Map<String, dynamic> b) => DateTime.tryParse((b['until'] as String?) ?? '');
-
-/// Whether the block closes this slot on this date, freed dates aside.
-bool _fixedCovers(Map<String, dynamic> b, String stadiumId, String dateStr, String slotLabel) {
-  if ((b['active'] ?? true) != true) return false;
-  if ((b['stadiumId'] ?? '') != stadiumId) return false;
-  try {
-    if (!fixedDays(b).contains(_weekdayFromDateString(dateStr))) return false;
-    final until = fixedUntil(b);
-    if (until != null && _dateOfKey(dateStr).isAfter(until)) return false;
-  } catch (_) {
-    return false;
-  }
-  final r = fixedRange(b);
-  return r != null && _labelOverlaps(slotLabel, r);
-}
-
-/// The fixed block closing this slot on this date (not freed for it).
-Map<String, dynamic>? fixedBlockForSlot(List<Map<String, dynamic>> blocks, String stadiumId, String dateStr, String slotLabel) {
-  for (final b in blocks) {
-    if (_fixedCovers(b, stadiumId, dateStr, slotLabel) && !fixedSkipDates(b).contains(dateStr)) return b;
-  }
-  return null;
-}
-
-bool recurringBlockForSlot(List<Map<String, dynamic>> blocks, String stadiumId, String dateStr, String slotLabel) =>
-    fixedBlockForSlot(blocks, stadiumId, dateStr, slotLabel) != null;
-
-String? recurringReasonForSlot(List<Map<String, dynamic>> blocks, String stadiumId, String dateStr, String slotLabel) {
-  final b = fixedBlockForSlot(blocks, stadiumId, dateStr, slotLabel);
-  if (b == null) return null;
-  final r = ((b['reason'] as String?) ?? '').trim();
-  return r.isEmpty ? tr('קבוע', 'FIXED') : r;
-}
-
-String? recurringIdForSlot(List<Map<String, dynamic>> blocks, String stadiumId, String dateStr, String slotLabel) =>
-    fixedBlockForSlot(blocks, stadiumId, dateStr, slotLabel)?['id'] as String?;
-
-/// An active, unexpired fixed block on one of [days] whose hours overlap.
-Map<String, dynamic>? fixedClash(List<Map<String, dynamic>> blocks, List<int> days, int start, int end) {
-  final today = DateTime.now();
-  for (final b in blocks) {
-    if ((b['active'] ?? true) != true) continue;
-    final until = fixedUntil(b);
-    if (until != null && until.isBefore(DateTime(today.year, today.month, today.day))) continue;
-    if (!fixedDays(b).any(days.contains)) continue;
-    final r = fixedRange(b);
-    if (r != null && start < r.$2 && end > r.$1) return b;
-  }
-  return null;
-}
-
-String fixedDaysLabel(Map<String, dynamic> b) {
-  final ds = fixedDays(b)..sort();
-  final names = isHebrew ? trainingDayNames : trainingDayNamesEn;
-  if (ds.length == 1) return isHebrew ? 'כל יום ${names[ds.first]}' : 'Every ${names[ds.first]}';
-  if (ds.length == 7) return tr('כל יום', 'Every day');
-  return isHebrew ? 'ימי ${ds.map((i) => names[i]).join(', ')}' : ds.map((i) => names[i]).join(', ');
-}
-
-String fixedTimeLabel(Map<String, dynamic> b) =>
-    b['startTime'] != null ? '${b['startTime']} - ${b['endTime']}' : ((b['time'] as String?) ?? '');
-
-String fixedKindLabel(String? kind) => switch (kind) {
-      'school' => tr('בית ספר', 'School'),
-      'other' => tr('אחר', 'Other'),
-      _ => tr('קבוצה', 'Group'),
-    };
-
-Color fixedKindColor(String? kind) => switch (kind) {
-      'school' => Colors.blue,
-      'other' => Colors.blueGrey,
-      _ => Colors.purple,
-    };
-
-/// Dates ("d/M") a weekly fixed slot is free this once: the group isn't
-/// coming, so anyone can book it. The week after it is theirs again.
-List<String> fixedSkipDates(Map<String, dynamic> block) =>
-    ((block['skipDates'] as List?) ?? const []).map((e) => e.toString()).toList();
-
-String fixedDateKey(DateTime d) => '${d.day}/${d.month}';
-
-/// The fixed block freed for this date, if any (to show it and take it back).
-Map<String, dynamic>? freedFixedForSlot(List<Map<String, dynamic>> blocks, String stadiumId, String dateStr, String slotLabel) {
-  for (final b in blocks) {
-    if (_fixedCovers(b, stadiumId, dateStr, slotLabel) && fixedSkipDates(b).contains(dateStr)) return b;
-  }
-  return null;
-}
-
-/// The next [count] dates of a fixed block (up to its last day); today
-/// counts while its start time is still ahead.
-List<DateTime> nextFixedDates(Map<String, dynamic> block, {int count = 6, DateTime? now}) {
-  final t = now ?? DateTime.now();
-  final days = fixedDays(block);
-  final startMin = fixedRange(block)?.$1 ?? 0;
-  final until = fixedUntil(block);
-  final out = <DateTime>[];
-  var d = DateTime(t.year, t.month, t.day);
-  for (var i = 0; i < 400 && out.length < count; i++) {
-    if (until != null && d.isAfter(until)) break;
-    if (days.contains(d.weekday % 7)) {
-      final isToday = d.year == t.year && d.month == t.month && d.day == t.day;
-      if (!isToday || startMin > t.hour * 60 + t.minute) out.add(d);
-    }
-    d = DateTime(d.year, d.month, d.day + 1);
-  }
-  return out;
-}
-
 /// Picks the dates a fixed slot is free once (court admin or the player it
 /// belongs to). A date someone already booked can't be taken back.
 Future<void> showFixedSkipDialog(BuildContext context, String blockId, Map<String, dynamic> block) async {
@@ -1062,7 +372,7 @@ Future<void> showFixedSkipDialog(BuildContext context, String blockId, Map<Strin
           .where('stadiumId', isEqualTo: block['stadiumId']).get();
       final range = fixedRange(block);
       final clash = takenBack.where((dk) => booked.docs.any((b) => b.data()['date'] == dk
-          && range != null && _labelOverlaps(b.data()['time'] as String?, range))).toList();
+          && range != null && labelOverlaps(b.data()['time'] as String?, range))).toList();
       if (clash.isNotEmpty) {
         keep.addAll(clash);
         if (context.mounted) {
@@ -1071,24 +381,10 @@ Future<void> showFixedSkipDialog(BuildContext context, String blockId, Map<Strin
             backgroundColor: colorWarning,
           ));
         }
-        return _saveSkips(context, blockId, keep, quiet: true);
+        return saveSkips(context, blockId, keep, quiet: true);
       }
     }
-    await _saveSkips(context, blockId, keep);
-  } catch (e) {
-    if (context.mounted) showAppError(context, e);
-  }
-}
-
-Future<void> _saveSkips(BuildContext context, String blockId, Set<String> keep, {bool quiet = false}) async {
-  try {
-    await FirebaseFirestore.instance.collection('recurring_blocks').doc(blockId).update({'skipDates': keep.toList()});
-    if (quiet || !context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(keep.isEmpty ? tr('השעה הקבועה שמורה בכל השבועות', 'Kept every week')
-          : tr('פנוי לאחרים ב: ${keep.join(', ')}', 'Free for others on: ${keep.join(', ')}')),
-      backgroundColor: accentGreen,
-    ));
+    await saveSkips(context, blockId, keep);
   } catch (e) {
     if (context.mounted) showAppError(context, e);
   }
@@ -1161,210 +457,6 @@ class MyFixedSlotsCard extends StatelessWidget {
   }
 }
 
-// Default booking types (used if none defined in Firestore)
-final List<Map<String, dynamic>> defaultBookingTypes = [
-  {'name': 'כדורגל',      'nameEn': 'Football',   'icon': 'soccer',      'price': 300, 'color': 'green'},
-  {'name': 'יום הולדת',   'nameEn': 'Birthday',   'icon': 'cake',        'price': 500, 'color': 'pink'},
-  {'name': 'אירוע',       'nameEn': 'Event',      'icon': 'celebration', 'price': 600, 'color': 'purple'},
-  {'name': 'אימון קבוצתי','nameEn': 'Training',   'icon': 'groups',      'price': 400, 'color': 'blue'},
-];
-
-final List<String> trainingDayNames   = ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'];
-final List<String> trainingDayNamesEn = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-
-IconData _iconForType(String? icon) {
-  switch (icon) {
-    case 'cake':        return Icons.cake;
-    case 'celebration': return Icons.celebration;
-    case 'groups':      return Icons.groups;
-    case 'party':       return Icons.emoji_events;
-    case 'tennis':      return Icons.sports_tennis;
-    default:            return Icons.sports_soccer;
-  }
-}
-
-Color _colorForType(String? color) {
-  switch (color) {
-    case 'pink':   return Colors.pink;
-    case 'purple': return Colors.purple;
-    case 'blue':   return Colors.blue;
-    case 'orange': return colorWarning;
-    default:       return accentGreen;
-  }
-}
-/// Default slot length in minutes. Used when an admin hasn't customised the
-/// schedule for a given day. Stored alongside per-day overrides as
-/// `slotDurationMinutes` in `admin_schedule/{stadiumId_date}`.
-const int kDefaultSlotMinutes = 120;
-
-final List<Map<String, String>> defaultSlots = [
-  {'start': '08:00', 'end': '10:00'},
-  {'start': '10:00', 'end': '12:00'},
-  {'start': '12:00', 'end': '14:00'},
-  {'start': '14:00', 'end': '16:00'},
-  {'start': '16:00', 'end': '18:00'},
-  {'start': '18:00', 'end': '20:00'},
-  {'start': '20:00', 'end': '22:00'},
-  {'start': '22:00', 'end': '00:00'},
-];
-
-final List<String> allStartTimes = [
-  '08:00','08:30','09:00','09:30','10:00','10:30','11:00','11:30',
-  '12:00','12:30','13:00','13:30','14:00','14:30','15:00','15:30',
-  '16:00','16:30','17:00','17:30','18:00','18:30','19:00','19:30',
-  '20:00','20:30','21:00','21:30','22:00','22:30','23:00','23:30',
-];
-
-/// Convert "HH:mm" to minutes since midnight. "00:00" stays 0; use
-/// [_slotDurationMinutes] when you need to treat 00:00 as end-of-day.
-int _toMinutesStr(String t) {
-  final p = t.split(':');
-  return int.parse(p[0]) * 60 + int.parse(p[1]);
-}
-
-/// Add `durationMinutes` to a "HH:mm" string, wrapping around midnight.
-/// 23:30 + 60 → "00:30", 22:00 + 120 → "00:00".
-String _addMinutes(String start, int durationMinutes) {
-  final total = (_toMinutesStr(start) + durationMinutes) % (24 * 60);
-  final h = total ~/ 60;
-  final m = total % 60;
-  return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
-}
-
-/// Returns the duration (in minutes) between two "HH:mm" times. Treats
-/// "00:00" as end-of-day when it appears as the end time, so 22:00→00:00
-/// returns 120 (not -1320).
-int _slotDurationMinutes(String start, String end) {
-  final s = _toMinutesStr(start);
-  var e = _toMinutesStr(end);
-  if (e <= s) e += 24 * 60;
-  return e - s;
-}
-
-/// Compute the price for a slot of [durationMinutes] at [pricePerHour].
-/// Rounds to the nearest integer shekel.
-int _priceForSlot(int pricePerHour, int durationMinutes) {
-  return (pricePerHour * durationMinutes / 60).round();
-}
-
-/// Format a price label like "₪225/1.5h" or "₪300/2h". Whole-hour
-/// durations drop the trailing ".0".
-String _priceLabel(int price, int durationMinutes) {
-  final hours = durationMinutes / 60;
-  final hoursStr = hours == hours.truncateToDouble()
-      ? hours.toInt().toString()
-      : hours.toStringAsFixed(1);
-  return '₪$price/${hoursStr}h';
-}
-
-/// Build a schedule of fixed-length slots starting at 08:00 and ending
-/// when the next slot would extend past midnight. Mirrors the layout
-/// of [defaultSlots] but for any duration (60 / 90 / 120…).
-List<Map<String, String>> buildDefaultSlots(int durationMinutes) {
-  final slots = <Map<String, String>>[];
-  var cursor = 8 * 60; // 08:00
-  const endOfDay = 24 * 60;
-  while (cursor + durationMinutes <= endOfDay) {
-    final start = '${(cursor ~/ 60).toString().padLeft(2, '0')}:${(cursor % 60).toString().padLeft(2, '0')}';
-    final end = _addMinutes(start, durationMinutes);
-    slots.add({'start': start, 'end': end});
-    cursor += durationMinutes;
-  }
-  return slots;
-}
-
-/// Backward-compat shim: existing call sites use this for the +2h default.
-String _addTwoHours(String start) => _addMinutes(start, 120);
-
-String _slotLabel(Map<String, String> slot) => '${slot['start']} - ${slot['end']}';
-
-// ==================== NAVIGATION HELPERS ====================
-/// Push a screen with a fast (200ms) fade transition.
-/// Drop-in replacement for `navigateTo(context, page)`.
-Future<T?> navigateTo<T>(BuildContext context, Widget page) {
-  return Navigator.push<T>(
-    context,
-    PageRouteBuilder<T>(
-      pageBuilder: (_, __, ___) => page,
-      transitionDuration: const Duration(milliseconds: 200),
-      reverseTransitionDuration: const Duration(milliseconds: 200),
-      transitionsBuilder: (_, animation, __, child) {
-        return FadeTransition(opacity: animation, child: child);
-      },
-    ),
-  );
-}
-
-// ==================== ERROR HANDLER ====================
-/// Maps any thrown error to a user-friendly Hebrew/English message and shows
-/// it in a SnackBar. Use this everywhere Firestore writes / FirebaseAuth /
-/// network calls might fail.
-///
-///   try {
-///     await FirebaseFirestore.instance.collection('x').doc(id).update(...);
-///   } catch (e) {
-///     showAppError(context, e);
-///   }
-String _errorMessageFor(Object error) {
-  if (error is FirebaseException) {
-    switch (error.code) {
-      case 'permission-denied':
-        return tr('אין הרשאה לפעולה זו', "You don't have permission for this action");
-      case 'unavailable':
-      case 'network-request-failed':
-        return tr('בעיית חיבור — נסה שוב', 'Connection error — try again');
-      case 'not-found':
-        return tr('הפריט לא נמצא', 'Item not found');
-      case 'cancelled':
-      case 'aborted':
-        return tr('הפעולה בוטלה — נסה שוב', 'Action cancelled — try again');
-      case 'deadline-exceeded':
-      case 'resource-exhausted':
-        return tr('בעיית חיבור — נסה שוב', 'Connection error — try again');
-      case 'already-exists':
-        return tr('הפריט כבר קיים', 'Item already exists');
-      case 'unauthenticated':
-        return tr('יש להתחבר מחדש', 'Please sign in again');
-    }
-  }
-  if (error is FirebaseAuthException) {
-    switch (error.code) {
-      case 'wrong-password':
-      case 'invalid-credential':
-        return tr('אימייל או סיסמה שגויים', 'Wrong email or password');
-      case 'user-not-found':
-        return tr('משתמש לא נמצא', 'User not found');
-      case 'email-already-in-use':
-        return tr('האימייל כבר רשום במערכת', 'Email already registered');
-      case 'weak-password':
-        return tr('סיסמה חלשה — מינימום 6 תווים', 'Weak password — min 6 chars');
-      case 'invalid-email':
-        return tr('אימייל לא תקין', 'Invalid email');
-      case 'too-many-requests':
-        return tr('יותר מדי ניסיונות — נסה שוב מאוחר יותר', 'Too many attempts — try later');
-      case 'network-request-failed':
-        return tr('בעיית חיבור — נסה שוב', 'Connection error — try again');
-    }
-  }
-  if (error is TimeoutException) {
-    return tr('בעיית חיבור — נסה שוב', 'Connection error — try again');
-  }
-  return tr('שגיאה — אנא רענן את הדף', 'Error — please refresh');
-}
-
-void showAppError(BuildContext context, Object error) {
-  if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(_errorMessageFor(error)),
-    backgroundColor: colorError,
-    duration: const Duration(seconds: 3),
-  ));
-}
-
-// ==================== AUTH HELPERS ====================
-/// The privacy policy page (web/privacy.html), on whichever site is open.
-String privacyUrl() => '${kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app'}/privacy.html';
-
 Widget privacyLink(BuildContext context) => Semantics(
   identifier: 'privacy_link',
   button: true,
@@ -1375,353 +467,6 @@ Widget privacyLink(BuildContext context) => Semantics(
       style: TextStyle(color: textSecondary, fontSize: 12, decoration: TextDecoration.underline)),
   ),
 );
-
-/// A dialog's text field stays on screen while the dialog fades out and the
-/// keyboard closes (which redraws it), so its
-/// controller is disposed only after that ("_dependents.isEmpty" otherwise).
-void disposeAfterDialog(TextEditingController c) =>
-    Future.delayed(const Duration(seconds: 2), c.dispose);
-
-class _DeleteCancelled implements Exception {}
-
-/// Firebase deletes an account only right after a sign-in, so the person
-/// signs in once more (Google, or their password) before anything is erased.
-Future<void> _reauthenticateForDelete(BuildContext context, User user) async {
-  final providers = user.providerData.map((p) => p.providerId).toSet();
-  if (providers.contains('google.com')) {
-    if (kIsWeb) {
-      await user.reauthenticateWithPopup(GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'}));
-    } else {
-      final gs = GoogleSignIn.instance;
-      if (!_googleSignInReady) {
-        await gs.initialize(serverClientId: _googleWebClientId);
-        _googleSignInReady = true;
-      }
-      final GoogleSignInAccount account;
-      try {
-        account = await gs.authenticate();
-      } on GoogleSignInException catch (e) {
-        if (e.code == GoogleSignInExceptionCode.canceled) throw _DeleteCancelled();
-        rethrow;
-      }
-      await user.reauthenticateWithCredential(GoogleAuthProvider.credential(idToken: account.authentication.idToken));
-    }
-    return;
-  }
-  final email = user.email;
-  if (email == null) throw _DeleteCancelled();
-  final passCtrl = TextEditingController();
-  final pass = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-    backgroundColor: cardColor,
-    title: Text(tr('הכנס את הסיסמה שלך', 'Enter your password'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-    content: Semantics(identifier: 'delete_password', container: true, child: TextField(
-      controller: passCtrl,
-      obscureText: true,
-      autofocus: true,
-      style: TextStyle(color: textPrimary),
-      decoration: InputDecoration(hintText: tr('סיסמה', 'Password'), hintStyle: TextStyle(color: textTertiary)),
-    )),
-    actions: [
-      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
-      TextButton(onPressed: () => Navigator.pop(ctx, passCtrl.text),
-        child: Text(tr('המשך', 'Continue'), style: TextStyle(color: colorError, fontWeight: FontWeight.w900))),
-    ],
-  ));
-  disposeAfterDialog(passCtrl);
-  if (pass == null || pass.isEmpty) throw _DeleteCancelled();
-  await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: email, password: pass));
-}
-
-/// Erases what belongs to the person, then the account itself:
-/// future bookings they made, their place in games they joined, fixed-time
-/// requests, school sign-ups (and the spots they held), notifications and the
-/// profile. Past bookings stay for the court's records, without name or phone.
-Future<void> _eraseMyData(User user) async {
-  final db = FirebaseFirestore.instance;
-  final uid = user.uid;
-  final myName = user.displayName ?? user.email ?? '';
-  final now = DateTime.now();
-  final bookings = db.collection('bookings');
-
-  for (final d in (await bookings.where('userId', isEqualTo: uid).get()).docs) {
-    final start = bookingStart(d.data());
-    if (start == null || start.isAfter(now)) {
-      await d.reference.delete();
-    } else {
-      await d.reference.update({'userName': tr('משתמש שנמחק', 'Deleted user'), 'phone': ''});
-    }
-  }
-  final joined = <String, DocumentReference<Map<String, dynamic>>>{};
-  for (final d in (await bookings.where('playerIds', arrayContains: uid).get()).docs) {
-    if (d.data()['userId'] != uid) joined[d.id] = d.reference;
-  }
-  for (final ref in joined.values) {
-    await ref.update({
-      'players': FieldValue.arrayRemove([myName]),
-      'playerIds': FieldValue.arrayRemove([uid]),
-      'roster.$uid': FieldValue.delete(),
-      'attending.$uid': FieldValue.delete(),
-    });
-  }
-  for (final d in (await db.collection('fixed_requests').where('userId', isEqualTo: uid).get()).docs) {
-    await d.reference.delete();
-  }
-  await forgetSchoolData(uid);
-  for (final d in (await db.collection('notifications').where('userId', isEqualTo: uid).get()).docs) {
-    await d.reference.delete();
-  }
-  await db.collection('users').doc(uid).delete();
-}
-
-/// "Delete my account" (required by the App Store and Google Play).
-Future<void> deleteMyAccount(BuildContext context) async {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null || user.isAnonymous) return;
-  final confirmCtrl = TextEditingController();
-  final word = tr('מחק', 'DELETE');
-  final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
-    builder: (ctx, setD) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Semantics(identifier: 'delete_account_dialog', container: true,
-        child: Text(tr('למחוק את החשבון?', 'Delete your account?'), style: TextStyle(color: colorError, fontWeight: FontWeight.w900))),
-      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(tr('יימחקו: הפרטים שלך, ההזמנות העתידיות שלך, ההרשמות לבית הספר וההתראות. תוסר גם מהמשחקים שהצטרפת אליהם. אי אפשר לבטל את זה.',
-                'This erases your details, your upcoming bookings, school sign-ups and notifications, and removes you from games you joined. It cannot be undone.'),
-          style: TextStyle(color: textSecondary, height: 1.4)),
-        const SizedBox(height: spaceMd),
-        Text(tr('כדי לאשר, כתוב: $word', 'To confirm, type: $word'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        Semantics(identifier: 'delete_account_confirm_field', container: true, child: TextField(
-          controller: confirmCtrl,
-          onChanged: (_) => setD(() {}),
-          style: TextStyle(color: textPrimary),
-          decoration: InputDecoration(hintText: word, hintStyle: TextStyle(color: textTertiary)),
-        )),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
-        Semantics(identifier: 'delete_account_confirm', button: true, container: true, child: TextButton(
-          onPressed: confirmCtrl.text.trim().toUpperCase() == word.toUpperCase() ? () => Navigator.pop(ctx, true) : null,
-          child: Text(tr('מחק לצמיתות', 'Delete forever'), style: TextStyle(
-            color: confirmCtrl.text.trim().toUpperCase() == word.toUpperCase() ? colorError : textTertiary, fontWeight: FontWeight.w900)),
-        )),
-      ],
-    ),
-  ));
-  disposeAfterDialog(confirmCtrl);
-  if (ok != true || !context.mounted) return;
-
-  try {
-    await _reauthenticateForDelete(context, user);
-  } on _DeleteCancelled {
-    return;
-  } catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('הכניסה לא אושרה, החשבון לא נמחק', "Sign-in wasn't confirmed; nothing was deleted")),
-        backgroundColor: colorError,
-      ));
-    }
-    return;
-  }
-  if (!context.mounted) return;
-
-  final nav = Navigator.of(context);
-  final messenger = ScaffoldMessenger.of(context);
-  showDialog(context: context, barrierDismissible: false, builder: (_) => PopScope(
-    canPop: false,
-    child: Center(child: Card(color: cardColor, child: Padding(
-      padding: const EdgeInsets.all(spaceLg),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        CircularProgressIndicator(color: colorError),
-        const SizedBox(height: spaceMd),
-        Text(tr('מוחק את החשבון...', 'Deleting your account...'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-      ]),
-    ))),
-  ));
-  try {
-    await _eraseMyData(user);
-    await user.delete();
-  } catch (e) {
-    nav.pop();
-    debugPrint('Account delete failed: $e');
-    messenger.showSnackBar(SnackBar(
-      content: Text(tr('המחיקה לא הושלמה. נסה שוב או כתוב לנו', "Couldn't finish deleting. Try again or email us")),
-      backgroundColor: colorError,
-    ));
-    return;
-  }
-  nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false);
-  messenger.showSnackBar(SnackBar(
-    content: Text(tr('החשבון נמחק', 'Your account was deleted')),
-    backgroundColor: accentGreen,
-  ));
-}
-
-Future<void> _signOut([BuildContext? context]) async {
-  await forgetPushToken();
-  await FirebaseAuth.instance.signOut();
-  // After login uses pushReplacement to admin/venue screens, the auth-gate
-  // StreamBuilder is no longer in the widget tree, so it can't route us back
-  // to LoginScreen on signOut. Navigate explicitly when a context is provided.
-  if (context != null && context.mounted) {
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-      (route) => false,
-    );
-  }
-}
-
-/// Guests are signed in anonymously so they can look at courts, times and
-/// schools; firestore.rules blocks every write from them.
-bool get isGuestUser {
-  final u = FirebaseAuth.instance.currentUser;
-  return u == null || u.isAnonymous;
-}
-
-/// "Continue as guest" on the login screen.
-Future<void> continueAsGuest(BuildContext context) async {
-  try {
-    if (FirebaseAuth.instance.currentUser == null) {
-      await FirebaseAuth.instance.signInAnonymously();
-    }
-  } catch (_) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('אי אפשר להיכנס כאורח כרגע, נסה שוב', "Couldn't continue as guest, please try again")),
-        backgroundColor: colorError,
-      ));
-    }
-    return;
-  }
-  if (!context.mounted) return;
-  final nav = Navigator.of(context);
-  nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const PlayerShell()), (route) => false);
-  openPendingJoin(nav);
-}
-
-/// Runs before booking, joining a game or signing up for a school. Guests
-/// are asked to sign in; accounts with no phone number (e.g. from Google)
-/// are asked to add one. True when the action may go ahead.
-Future<bool> requireAccount(BuildContext context) async {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null || user.isAnonymous) {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: cardColor,
-        title: Text(tr('צריך חשבון', 'Account needed'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-        content: Text(
-          tr('כדי להזמין מגרש, להצטרף למשחק או להירשם לבית ספר צריך להתחבר עם שם ומספר טלפון.',
-             'To book a court, join a game or sign up for a school, please sign in with your name and phone number.'),
-          style: TextStyle(color: textSecondary, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('לא עכשיו', 'Not now'), style: TextStyle(color: textSecondary)),
-          ),
-          TextButton(
-            onPressed: () { Navigator.pop(ctx); navigateTo(context, const RegisterScreen()); },
-            child: Text(tr('הרשמה', 'Register'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-          ),
-          Semantics(
-            identifier: 'guest_gate_sign_in',
-            button: true,
-            container: true,
-            child: ElevatedButton(
-              onPressed: () { Navigator.pop(ctx); navigateTo(context, const LoginScreen()); },
-              style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, elevation: 0),
-              child: Text(tr('כניסה', 'Sign in'), style: const TextStyle(fontWeight: FontWeight.w900)),
-            ),
-          ),
-        ],
-      ),
-    );
-    return false;
-  }
-  Map<String, dynamic> profile;
-  try {
-    profile = (await FirebaseFirestore.instance.collection('users').doc(user.uid).get()).data() ?? {};
-  } catch (_) {
-    return true; // A failed read must not block a booking.
-  }
-  if (((profile['phone'] as String?) ?? '').trim().isNotEmpty) return true;
-  if (!context.mounted) return false;
-  final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
-    builder: (_) => EditProfileScreen(initial: {'name': user.displayName ?? '', ...profile}, completing: true),
-  ));
-  return saved == true;
-}
-
-/// "Continue with Google". New accounts are asked for their phone number
-/// straight away, since courts are only booked with contact details.
-/// Web OAuth client ("client_type": 3 in google-services.json). Native sign-in
-/// needs it to get an ID token Firebase accepts.
-const _googleWebClientId = '252689987865-f34p13d4brf6luis98k92pq0bm7ha82l.apps.googleusercontent.com';
-bool _googleSignInReady = false;
-
-/// On phones, signs in with the Google account already on the device (no
-/// browser, so no "confirm on your other device" prompt). On web, a popup.
-Future<UserCredential?> _googleCredential() async {
-  if (kIsWeb) {
-    final provider = GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'});
-    return FirebaseAuth.instance.signInWithPopup(provider);
-  }
-  final gs = GoogleSignIn.instance;
-  if (!_googleSignInReady) {
-    await gs.initialize(serverClientId: _googleWebClientId);
-    _googleSignInReady = true;
-  }
-  final GoogleSignInAccount account;
-  try {
-    account = await gs.authenticate();
-  } on GoogleSignInException catch (e) {
-    if (e.code == GoogleSignInExceptionCode.canceled) return null;
-    rethrow;
-  }
-  final idToken = account.authentication.idToken;
-  return FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
-}
-
-Future<void> signInWithGoogle(BuildContext context) async {
-  try {
-    final cred = await _googleCredential();
-    if (cred == null) return; // the person closed the account picker
-    final user = cred.user!;
-    final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
-    final existing = (await ref.get()).data() ?? {};
-    await ref.set({
-      if (((existing['name'] as String?) ?? '').isEmpty) 'name': user.displayName ?? '',
-      'email': user.email ?? '',
-      if (existing['createdAt'] == null) 'createdAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-    if (!context.mounted) return;
-    final nav = Navigator.of(context);
-    if (((existing['phone'] as String?) ?? '').trim().isEmpty) {
-      await nav.push<bool>(MaterialPageRoute(
-        builder: (_) => EditProfileScreen(initial: {'name': user.displayName ?? '', ...existing}, completing: true),
-      ));
-    }
-    final next = await homeScreenForUser(user);
-    nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => next), (route) => false);
-    openPendingJoin(nav);
-  } catch (e) {
-    // Every failure is shown (with its code) so a silent stop never happens.
-    final code = e is FirebaseException ? e.code : e.runtimeType.toString();
-    final msg = e is FirebaseException ? (e.message ?? '') : e.toString();
-    debugPrint('Google sign-in failed: [$code] $msg');
-    if (!context.mounted) return;
-    const cancelled = {'popup-closed-by-user', 'cancelled-popup-request', 'web-context-canceled', 'canceled'};
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      duration: const Duration(seconds: 8),
-      content: Text(cancelled.contains(code)
-          ? tr('הכניסה עם Google בוטלה או לא חזרה לאפליקציה ($code)', 'Google sign-in was cancelled ($code)')
-          : tr('הכניסה עם Google נכשלה', 'Google sign-in failed') + ' [$code] $msg'),
-      backgroundColor: colorError,
-    ));
-  }
-}
 
 /// Shown to guests on tabs that need an account (My bookings, Profile).
 class GuestGate extends StatelessWidget {
@@ -1761,20 +506,6 @@ class GuestGate extends StatelessWidget {
       ),
     ),
   );
-}
-
-// ====================================================
-// HELPER WIDGETS - DESIGN SYSTEM
-// ====================================================
-
-String hebrewWeekday(int weekday, bool isHebrew) {
-  if (isHebrew) {
-    const days = ['ב\'', 'ג\'', 'ד\'', 'ה\'', 'ו\'', 'ש\'', 'א\''];
-    return days[weekday - 1];
-  } else {
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    return days[weekday - 1];
-  }
 }
 
 Widget appPrimaryButton({
@@ -2013,20 +744,6 @@ Widget appTextField({
   return identifier == null
       ? field
       : Semantics(identifier: identifier, container: true, child: field);
-}
-
-/// Tidies a person's name: single spaces, and a name entered twice in a row
-/// ("Dana Levi Dana Levi", e.g. typed after the name Google filled in) is
-/// kept once.
-String cleanPersonName(String raw) {
-  final words = raw.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-  if (words.length >= 2 && words.length.isEven) {
-    final half = words.length ~/ 2;
-    if (words.sublist(0, half).join(' ') == words.sublist(half).join(' ')) {
-      return words.sublist(0, half).join(' ');
-    }
-  }
-  return words.join(' ');
 }
 
 /// City input that suggests Israeli cities from the first letter typed
@@ -2338,46 +1055,6 @@ Widget appLoading({String? message}) {
   );
 }
 
-// ==================== EXCEL EXPORT ====================
-/// Downloads the bookings as a tidy Excel report (see excel_report.dart).
-Future<void> exportToCSV(BuildContext context, List<Map<String,dynamic>> bookings, String filename) async {
-  final bytes = buildBookingsReport(bookings, hebrew: isHebrew);
-  if (bytes == null) return;
-  // "WyO80…_monthly_11-2026" -> "shadystadium_חודשי_11-2026": court names, not ids.
-  var name = filename;
-  for (final c in [...allStadiums, ...hiddenCourts]) {
-    final id = c['id'] as String;
-    if (name.contains(id)) name = name.replaceAll(id, c['name'] as String);
-  }
-  if (isHebrew) {
-    const words = {'daily': 'יומי', 'weekly': 'שבועי', 'monthly': 'חודשי', 'custom': 'טווח',
-      'upcoming': 'עתידיות', 'history': 'היסטוריה', 'report': 'דוח', 'all_bookings': 'כל_ההזמנות'};
-    words.forEach((en, he) => name = name.replaceAll(en, he));
-  }
-  name = name.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_');
-  final path = await saveExcelFile(bytes, '$name.xlsx');
-  if (!context.mounted) return;
-  final total = bookings.fold<int>(0, (s, b) => s + reportAmount(b));
-  final owed = bookings.fold<int>(0, (s, b) => s + bookingMissingAmount(b));
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(path.isNotEmpty
-        ? tr('הקובץ הורד · ${bookings.length} הזמנות · ₪$total${owed > 0 ? ' · חסר ₪$owed' : ''}',
-             'File downloaded · ${bookings.length} bookings · ₪$total${owed > 0 ? ' · ₪$owed owed' : ''}')
-        : tr('שגיאה בשמירה', 'Save failed')),
-    backgroundColor: path.isNotEmpty ? accentGreen : Colors.red,
-    duration: const Duration(seconds: 3),
-  ));
-}
-
-// ==================== FETCH PHONE ====================
-Future<String> _fetchPhone(String? userId) async {
-  if (userId == null) return '';
-  try {
-    final doc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
-    return doc.data()?['phone'] ?? '';
-  } catch(_) { return ''; }
-}
-
 // ==================== BOOKING DETAILS DIALOG ====================
 void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdmin = false, String? docId}) async {
   // Prefer the phone embedded on the booking doc itself (manual bookings
@@ -2385,7 +1062,7 @@ void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdm
   // profile only when the booking doesn't carry one.
   String phone = (b['phone'] as String?)?.trim() ?? '';
   if (phone.isEmpty) {
-    phone = await _fetchPhone(b['userId'] as String?);
+    phone = await fetchPhone(b['userId'] as String?);
   }
   final players = (b['players'] as List?)??[];
   if (!context.mounted) return;
@@ -2403,10 +1080,10 @@ void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdm
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Row(children: [
-            Icon(_iconForType(b['bookingTypeIcon'] as String?), color: _colorForType(b['bookingTypeColor'] as String?), size: 16),
+            Icon(iconForType(b['bookingTypeIcon'] as String?), color: colorForType(b['bookingTypeColor'] as String?), size: 16),
             const SizedBox(width: 8),
             Text('${tr('סוג','Type')}: ', style: TextStyle(color: textSecondary, fontSize: 13)),
-            Expanded(child: Text(isHebrew ? (b['bookingType'] ?? '') : (b['bookingTypeEn'] ?? b['bookingType'] ?? ''), style: TextStyle(color: _colorForType(b['bookingTypeColor'] as String?), fontSize: 13, fontWeight: FontWeight.bold))),
+            Expanded(child: Text(isHebrew ? (b['bookingType'] ?? '') : (b['bookingTypeEn'] ?? b['bookingType'] ?? ''), style: TextStyle(color: colorForType(b['bookingTypeColor'] as String?), fontSize: 13, fontWeight: FontWeight.bold))),
           ]),
         ),
       _detailRow(Icons.calendar_today_outlined, tr('תאריך','Date'), '${b['day']??''} ${b['date']??''}'),
@@ -2509,7 +1186,7 @@ Future<void> showManualBookingDialog(BuildContext context, String stadiumName, S
   String selectedDate = days[0]['date']!;
   final court = stadiumById(stadiumId);
   final courtSlots = defaultSlotsForStadium(court);
-  String selectedTime = _slotLabel(courtSlots.first);
+  String selectedTime = slotRangeLabel(courtSlots.first);
   bool saving = false;
   String error = '';
 
@@ -2579,14 +1256,14 @@ Future<void> showManualBookingDialog(BuildContext context, String stadiumName, S
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: bookingTypes.map((t) {
             final isSel = selectedType == t || (selectedType?['name'] == t['name'] && selectedType?['icon'] == t['icon']);
-            final col = _colorForType(t['color'] as String?);
+            final col = colorForType(t['color'] as String?);
             return GestureDetector(
               onTap: () => setS(() => selectedType = t),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(color: isSel ? col.withValues(alpha: 0.15) : bgColor, borderRadius: BorderRadius.circular(20), border: Border.all(color: isSel ? col : borderColor)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(_iconForType(t['icon'] as String?), color: col, size: 14),
+                  Icon(iconForType(t['icon'] as String?), color: col, size: 14),
                   const SizedBox(width: 5),
                   Text(isHebrew ? (t['name'] ?? '') : (t['nameEn'] ?? t['name'] ?? ''), style: TextStyle(color: isSel ? col : textSecondary, fontSize: 12, fontWeight: isSel ? FontWeight.bold : FontWeight.normal)),
                 ]),
@@ -2598,8 +1275,8 @@ Future<void> showManualBookingDialog(BuildContext context, String stadiumName, S
             decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(8)),
             child: Text(
               courtHasOwnHours(court)
-                  ? _priceLabel((selectedType?['price'] ?? price) as int,
-                      _slotDurationMinutes(selectedTime.split(' - ')[0], selectedTime.split(' - ')[1]))
+                  ? priceLabel((selectedType?['price'] ?? price) as int,
+                      slotLengthMinutes(selectedTime.split(' - ')[0], selectedTime.split(' - ')[1]))
                   : '₪${selectedType?['price'] ?? price}/2hr',
               textAlign: TextAlign.center, style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold))),
           if (error.isNotEmpty) ...[
@@ -2635,14 +1312,14 @@ Future<void> showManualBookingDialog(BuildContext context, String stadiumName, S
                 final dayName = days.firstWhere((d) => d['date'] == selectedDate)['name'] ?? '';
                 final typePrice = selectedType?['price'] ?? price;
                 final slotParts = selectedTime.split(' - ');
-                final slotMins = _slotDurationMinutes(slotParts[0], slotParts[1]);
+                final slotMins = slotLengthMinutes(slotParts[0], slotParts[1]);
                 final courtSport = sportOf(court);
                 await FirebaseFirestore.instance.collection('bookings').add({
                   'userId': 'manual', 'userName': nameCtrl.text.trim(),
                   'phone': phoneCtrl.text.trim(),
                   'stadiumName': stadiumName, 'stadiumId': stadiumId,
                   'day': dayName, 'date': selectedDate, 'time': selectedTime,
-                  'price': courtHasOwnHours(court) ? _priceLabel(typePrice as int, slotMins) : '₪$typePrice/2hr', 'bookingCode': code,
+                  'price': courtHasOwnHours(court) ? priceLabel(typePrice as int, slotMins) : '₪$typePrice/2hr', 'bookingCode': code,
                   if (courtHasOwnHours(court)) 'durationMinutes': slotMins,
                   'maxPlayers': courtMaxPlayers(court),
                   'payMethod': 'cash', 'paymentStatus': 'unpaid',
@@ -2752,46 +1429,6 @@ class _StadiumAppState extends State<StadiumApp> {
     ),
     home: const SplashScreen(),
   );
-}
-
-/// Toggles the global `isHebrew` flag and forces the current route to
-/// rebuild so all `tr()` calls re-evaluate immediately.
-///
-/// `setState` on `_StadiumAppState` rebuilds the MaterialApp, but the
-/// Navigator's already-pushed routes (e.g. admin screens reached via
-/// pushAndRemoveUntil) keep their existing State objects — their build
-/// methods don't re-run unless we explicitly mark them dirty.
-void toggleAppLanguage(BuildContext context) {
-  // Flip the global `isHebrew` on the app state.
-  StadiumApp.of(context)?.toggleLanguage();
-
-  // markNeedsBuild on ancestors alone is not enough: any `const` child
-  // (e.g. `TabBarView(children: const [SomeTab(), ...])`) is
-  // identity-equal across rebuilds, so Flutter skips its build pass and
-  // cached `tr()` strings stay stale until the user navigates.
-  //
-  // To make the toggle visible immediately, re-push the current route with
-  // a fresh `MaterialPageRoute` using the same `builder`. The framework
-  // tears down the old route's State + widgets and constructs new ones,
-  // so every `tr()` re-evaluates with the new language.
-  final navigator = Navigator.of(context);
-  final route = ModalRoute.of(context);
-  if (route is MaterialPageRoute) {
-    navigator.pushReplacement(MaterialPageRoute(
-      builder: route.builder,
-      maintainState: route.maintainState,
-      fullscreenDialog: route.fullscreenDialog,
-    ));
-    return;
-  }
-
-  // Fallback for non-MaterialPageRoute (e.g. PageRouteBuilder created via
-  // `navigateTo`): still mark ancestors dirty so the AppBar at minimum
-  // refreshes. The `const` body issue may remain for these screens.
-  (context as Element).visitAncestorElements((el) {
-    el.markNeedsBuild();
-    return true;
-  });
 }
 
 Widget _langButton(BuildContext context) => TextButton(
@@ -2918,141 +1555,6 @@ class NoShowButton extends StatelessWidget {
   }
 }
 
-// ---- push notifications ----
-/// Web push certificate: Firebase console > Project settings > Cloud
-/// Messaging > Web Push certificates (the public key). Empty = no web push yet.
-const String kWebPushVapidKey = 'BBvT2yzMYzfeIGZ_S8w-cHaSkLMaSmb9Z7qEcQN6kJqe50_EzVvV8ZZPy6DXfS_m6WSG0yNi7HEpZkPAvI__6pI';
-const String _kPushTokenPref = 'pushToken';
-final appMessengerKey = GlobalKey<ScaffoldMessengerState>();
-
-enum PushState { on, off, blocked, unsupported, iosHomeScreen }
-
-Future<PushState> pushState() async {
-  if (isGuestUser) return PushState.unsupported;
-  if (kIsWeb) {
-    if (iosNeedsHomeScreen()) return PushState.iosHomeScreen;
-    if (!webPushSupported() || kWebPushVapidKey.isEmpty) return PushState.unsupported;
-  }
-  try {
-    final s = await FirebaseMessaging.instance.getNotificationSettings();
-    switch (s.authorizationStatus) {
-      case AuthorizationStatus.authorized:
-      case AuthorizationStatus.provisional:
-        return PushState.on;
-      case AuthorizationStatus.denied:
-        return PushState.blocked;
-      default:
-        return PushState.off;
-    }
-  } catch (_) {
-    return PushState.unsupported;
-  }
-}
-
-/// Saves this device's push token on the signed-in user's profile (when
-/// notifications are allowed). [ask] asks for permission first; on the web
-/// that has to come right after a tap.
-Future<PushState> syncPushToken({bool ask = false}) async {
-  var state = await pushState();
-  if (state == PushState.off && ask) {
-    try {
-      await FirebaseMessaging.instance.requestPermission(alert: true, badge: true, sound: true);
-    } catch (_) {}
-    state = await pushState();
-  }
-  if (state != PushState.on) return state;
-  try {
-    final token = await FirebaseMessaging.instance
-        .getToken(vapidKey: kIsWeb ? kWebPushVapidKey : null)
-        .timeout(const Duration(seconds: 20));
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (token != null && uid != null) {
-      await FirebaseFirestore.instance.collection('users').doc(uid)
-          .set({'fcmTokens': FieldValue.arrayUnion([token])}, SetOptions(merge: true));
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kPushTokenPref, token);
-    }
-  } catch (_) {/* notifications are optional */}
-  return state;
-}
-
-/// On sign-out: this device stops getting the account's notifications.
-Future<void> forgetPushToken() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString(_kPushTokenPref);
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (token != null && uid != null) {
-      await FirebaseFirestore.instance.collection('users').doc(uid)
-          .set({'fcmTokens': FieldValue.arrayRemove([token])}, SetOptions(merge: true))
-          .timeout(const Duration(seconds: 5));
-    }
-    await prefs.remove(_kPushTokenPref);
-  } catch (_) {}
-}
-
-bool _pushListening = false;
-
-/// A notification that arrives while the app is open shows as a snack bar.
-void listenForegroundPush() {
-  if (_pushListening) return;
-  _pushListening = true;
-  try {
-    FirebaseMessaging.onMessage.listen((m) {
-      final n = m.notification;
-      if (n == null) return;
-      appMessengerKey.currentState?.showSnackBar(SnackBar(
-        content: Text([n.title, n.body].whereType<String>().join('\n')),
-        duration: const Duration(seconds: 6),
-      ));
-    });
-  } catch (_) {}
-}
-
-/// Turns notifications on, or explains why they can't be.
-Future<void> openPushSettings(BuildContext context) async {
-  final state = await syncPushToken(ask: true);
-  if (!context.mounted) return;
-  final (String title, String body) = switch (state) {
-    PushState.on => (
-      tr('ההתראות פועלות', 'Notifications are on'),
-      tr('תקבל התראה על תזכורות לפני משחק, מי שמצטרף אליך, ביטולים ושעות שהתפנו.',
-         'You get reminders before games, who joins you, cancellations and freed times.'),
-    ),
-    PushState.blocked => (
-      tr('ההתראות חסומות', 'Notifications are blocked'),
-      kIsWeb
-          ? tr('חסמת התראות מהאתר. כדי לפתוח: לוחצים על המנעול שליד הכתובת ← הרשאות ← התראות ← אפשר.',
-               'You blocked notifications for this site. Tap the lock next to the address > Permissions > Notifications > Allow.')
-          : tr('כדי לפתוח: הגדרות הטלפון ← אפליקציות ← Stadium IL ← התראות.',
-               'Phone settings > Apps > Stadium IL > Notifications.'),
-    ),
-    PushState.iosHomeScreen => (
-      tr('באייפון: קודם להוסיף למסך הבית', 'On iPhone: add to Home Screen first'),
-      tr('אפל מאפשרת התראות רק לאתר שנוסף למסך הבית:\n1. בספארי לוחצים "שיתוף" ⬆️\n2. "הוסף למסך הבית"\n3. פותחים מהאייקון החדש ומפעילים כאן שוב.\n(צריך iOS 16.4 ומעלה)',
-         'Apple allows notifications only for sites on the Home Screen:\n1. In Safari tap Share ⬆️\n2. "Add to Home Screen"\n3. Open it from the new icon and turn them on here.\n(iOS 16.4 or later)'),
-    ),
-    _ => (
-      tr('התראות לא זמינות כאן', "Notifications aren't available here"),
-      tr('הדפדפן הזה לא תומך בהתראות. נסו בכרום או באפליקציה.', "This browser doesn't support them. Try Chrome or the app."),
-    ),
-  };
-  await showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
-      title: Semantics(identifier: 'push_dialog', container: true,
-        child: Text(title, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
-      content: Text(body, style: TextStyle(color: textSecondary, height: 1.4)),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx),
-          child: Text(tr('הבנתי', 'OK'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900))),
-      ],
-    ),
-  );
-}
-
 /// Home: "turn on notifications" card, until they're on or it's closed.
 class PushPromptBanner extends StatefulWidget {
   const PushPromptBanner({super.key});
@@ -3115,19 +1617,6 @@ class _PushPromptBannerState extends State<PushPromptBanner> {
         ]),
       )),
     );
-  }
-}
-
-/// Last data a tab loaded, per signed-in user. Opening the tab again shows
-/// it at once while fresh data loads (the web has no local Firestore cache,
-/// so without this every visit showed a spinner first).
-class TabMemory<T> {
-  String? _uid;
-  T? _value;
-  T? get value => _uid == FirebaseAuth.instance.currentUser?.uid ? _value : null;
-  void save(T v) {
-    _uid = FirebaseAuth.instance.currentUser?.uid;
-    _value = v;
   }
 }
 
@@ -3266,7 +1755,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _loading = true);
     try {
-      await _signOut();
+      await signOutUser();
       try {
         await FirebaseFirestore.instance.clearPersistence();
       } catch (_) {
@@ -3291,7 +1780,7 @@ class _LoginScreenState extends State<LoginScreen> {
           SnackBar(
             content: Semantics(
               identifier: 'login_error_message',
-              child: Text(_errorMessageFor(e)),
+              child: Text(errorMessageFor(e)),
             ),
             backgroundColor: colorError,
           ),
@@ -4165,8 +2654,6 @@ class SuperAdminScreen extends StatefulWidget {
   const SuperAdminScreen({super.key});
   @override State<SuperAdminScreen> createState() => _SuperAdminScreenState();
 }
-/// Widest the admin pages get; wider screens show them centred.
-const double kAdminMaxWidth = 1200;
 
 /// The owner's screen: open clubs and courts, pick their admins, turn the
 /// kids school on. Bookings and reports belong to each court's admin.
@@ -4249,7 +2736,7 @@ Widget _adminBookCard(Map<String,dynamic> b, {required String docId, required Bu
       decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: isManual ? Colors.purple.withValues(alpha: 0.4) : borderColor)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(_iconForType(b['bookingTypeIcon'] as String?), color: _colorForType(b['bookingTypeColor'] as String?), size: 16),
+          Icon(iconForType(b['bookingTypeIcon'] as String?), color: colorForType(b['bookingTypeColor'] as String?), size: 16),
           const SizedBox(width: 6),
           Expanded(child: Text(b['stadiumName']??'', style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900, fontSize: 14), overflow: TextOverflow.ellipsis)),
           if (isManual) Container(margin: const EdgeInsets.only(right: 6), padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2), decoration: BoxDecoration(color: Colors.purple.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(4)), child: const Text('MANUAL', style: TextStyle(color: Colors.purple, fontSize: 9, fontWeight: FontWeight.bold))),
@@ -4270,11 +2757,6 @@ Widget _adminBookCard(Map<String,dynamic> b, {required String docId, required Bu
       ])),
   );
 }
-
-// ==================== ADMIN STADIUM TAB ====================
-/// full: the owner's view with every tool. schedule / reports: one part of
-/// it, in plainer words, for the court admin's bottom-bar tabs.
-enum AdminTabMode { full, schedule, reports }
 
 class AdminStadiumTab extends StatefulWidget {
   final String stadiumName, stadiumId;
@@ -4376,7 +2858,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
   }
 
   Future<void> _editSlot(Map<String, String> slot, int index, Set<String> bookedLabels, List<Map<String,String>> currentSlots) async {
-    final label = _slotLabel(slot);
+    final label = slotRangeLabel(slot);
     if (bookedLabels.contains(label)) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(tr('לא ניתן לערוך שעה תפוסה', 'Cannot edit a booked slot')),
@@ -4431,7 +2913,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
                 child: Text(t, style: TextStyle(color: textPrimary)))).toList(),
               onChanged: (v) => setS(() {
                 selStart = v!;
-                selEnd = _addTwoHours(selStart);
+                selEnd = addTwoHours(selStart);
               }),
             ),
             const SizedBox(height: 12),
@@ -4504,7 +2986,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
   }
 
   Future<void> _toggleBlock(Map<String,String> slot, bool isBlocked, Set<String> bookedLabels) async {
-    final label = _slotLabel(slot);
+    final label = slotRangeLabel(slot);
     if (bookedLabels.contains(label)) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('לא ניתן לחסום שעה תפוסה', 'Cannot block a booked slot')), backgroundColor: Colors.red));
       return;
@@ -4536,7 +3018,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
     String? error;
     final dayNames = isHebrew ? trainingDayNames : trainingDayNamesEn;
 
-    List<String> endsAfter(String f) => [for (final e in ends) if (_endMinutes(e) > _minutesOf(f)) e];
+    List<String> endsAfter(String f) => [for (final e in ends) if (endMinutes(e) > minutesOfTime(f)) e];
 
     Widget label(String t) => Padding(
       padding: const EdgeInsets.only(bottom: 6, top: spaceMd),
@@ -4677,7 +3159,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
                           final snap = await col.where('stadiumId', isEqualTo: widget.stadiumId).get();
                           final sortedDays = days.toList()..sort();
                           final clash = fixedClash([for (final d in snap.docs) {'id': d.id, ...d.data()}],
-                            sortedDays, _minutesOf(from), _endMinutes(to));
+                            sortedDays, minutesOfTime(from), endMinutes(to));
                           if (clash != null) {
                             setS(() {
                               saving = false;
@@ -5336,7 +3818,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
             ]),
             const SizedBox(height: 12),
             AdaptiveGrid(minItemWidth: 420, children: slots.map<Widget>((slot) {
-              final label = _slotLabel(slot);
+              final label = slotRangeLabel(slot);
               final isBooked  = bookedLabels.contains(label);
               final isBlocked = blockedLabels.contains(label);
               final fixedBlock = fixedBlockForSlot(recurringBlocks, widget.stadiumId, _days[_selDay]['date']!, label);
@@ -5472,76 +3954,6 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
   Widget _dot(Color c, String l) => Row(children: [Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)), const SizedBox(width: 3), Text(l, style: TextStyle(color: textSecondary, fontSize: 10))]);
   Widget _badge(String t, Color c) => Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3), decoration: BoxDecoration(color: c.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6), border: Border.all(color: c.withValues(alpha: 0.4))), child: Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: c, fontSize: 10, fontWeight: FontWeight.w900)));
 }
-
-// ==================== CONTACT & SHARE HELPERS ====================
-/// Israeli numbers (05x…) become 9725x… for WhatsApp links.
-String waPhone(String phone) {
-  final p = phone.replaceAll(RegExp(r'[^0-9+]'), '');
-  if (p.startsWith('+')) return p.substring(1);
-  if (p.startsWith('0')) return '972${p.substring(1)}';
-  return p;
-}
-
-/// Opens a phone call, WhatsApp chat or web page outside the app.
-Future<void> openExternalLink(BuildContext context, Uri uri) async {
-  var ok = false;
-  try {
-    ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-  } catch (_) {}
-  if (!ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(tr('לא הצלחנו לפתוח', "Couldn't open it")),
-      backgroundColor: colorError,
-    ));
-  }
-}
-
-/// WhatsApp with [text] ready to send, to [phone] or to a chat the user picks.
-Future<void> sendWhatsApp(BuildContext context, String text, {String? phone}) => openExternalLink(
-      context,
-      Uri.parse('https://wa.me/${phone == null ? '' : waPhone(phone)}?text=${Uri.encodeComponent(text)}'),
-    );
-
-/// Bookings store their date as "day/month".
-String dateKeyOf(DateTime d) => '${d.day}/${d.month}';
-
-/// A booking's price field is text such as "₪300"; this is the number in it.
-int bookingAmount(Map<String, dynamic> b) =>
-    int.tryParse((b['price']?.toString() ?? '0').split('/').first.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
-
-/// Start of a booking ("d/m" + "HH:MM - HH:MM"), or null if it can't be read.
-DateTime? bookingStart(Map<String, dynamic> b) {
-  try {
-    final d = (b['date'] as String).split('/');
-    final t = (b['time'] as String).split('-').first.trim().split(':');
-    final now = DateTime.now();
-    var start = DateTime(now.year, int.parse(d[1]), int.parse(d[0]), int.parse(t[0]), int.parse(t[1]));
-    // "2/1" seen in late December means next year.
-    if (start.isBefore(now.subtract(const Duration(days: 180)))) {
-      start = DateTime(now.year + 1, start.month, start.day, start.hour, start.minute);
-    }
-    return start;
-  } catch (_) {
-    return null;
-  }
-}
-
-/// The parents' sign-up link for a venue's school. Always the website, so it
-/// opens on any phone without the app installed.
-String schoolSignupLink(String venueId) {
-  final origin = kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app';
-  return '$origin/?${Uri(queryParameters: {'school': venueId}).query}';
-}
-
-/// 06:00 … 23:30, then 00:00 for closing at midnight.
-final List<String> kCourtTimes = [
-  for (var m = 6 * 60; m < 24 * 60; m += 30)
-    '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}',
-  '00:00',
-];
-
-String slotLengthLabel(int m) =>
-    m == 60 ? tr('שעה', '1 hour') : m == 90 ? tr('שעה וחצי', '1.5 hours') : m == 120 ? tr('שעתיים', '2 hours') : tr('$m דקות', '$m min');
 
 Widget choiceLabel(String text) => Padding(
   padding: const EdgeInsets.only(bottom: 6),
@@ -5900,45 +4312,6 @@ class _CourtLinkBar extends StatelessWidget {
   }
 }
 
-// ==================== COURT PHOTOS, LOCATION, AMENITIES ====================
-
-/// What a court can have; the court admin ticks them in court settings.
-const Map<String, (String, String, IconData)> kAmenities = {
-  'parking':   ('חניה חינם', 'Free parking', Icons.local_parking_rounded),
-  'lockers':   ('חדרי הלבשה', 'Changing rooms', Icons.checkroom_rounded),
-  'showers':   ('מקלחות', 'Showers', Icons.shower_rounded),
-  'lights':    ('תאורת לילה', 'Floodlights', Icons.light_mode_rounded),
-  'turf':      ('דשא סינטטי', 'Artificial turf', Icons.grass_rounded),
-  'indoor':    ('מקורה', 'Indoor', Icons.roofing_rounded),
-  'equipment': ('ציוד להשאלה', 'Gear to borrow', Icons.sports_soccer_rounded),
-  'kiosk':     ('שתייה וקיוסק', 'Drinks & kiosk', Icons.local_cafe_rounded),
-};
-
-List<String> courtAmenities(Map<String, dynamic>? c) =>
-    ((c?['amenities'] as List?) ?? const []).cast<String>().where(kAmenities.containsKey).toList();
-
-String courtAddress(Map<String, dynamic>? c) => ((c?['address'] as String?) ?? '').trim();
-String courtMapsLink(Map<String, dynamic>? c) => ((c?['mapsLink'] as String?) ?? '').trim();
-bool courtHasLocation(Map<String, dynamic>? c) => courtAddress(c).isNotEmpty || courtMapsLink(c).isNotEmpty;
-
-Uri _fullUrl(String link) => Uri.parse(link.startsWith('http') ? link : 'https://$link');
-
-/// Waze: the admin's Waze link if they pasted one, else a search for the address.
-Uri wazeUri(Map<String, dynamic> c) {
-  final link = courtMapsLink(c);
-  if (link.contains('waze')) return _fullUrl(link);
-  final q = courtAddress(c).isNotEmpty ? courtAddress(c) : (c['name'] as String? ?? '');
-  return Uri.parse('https://waze.com/ul?q=${Uri.encodeComponent(q)}&navigate=yes');
-}
-
-/// Google Maps: the admin's Maps link if they pasted one, else a search.
-Uri googleMapsUri(Map<String, dynamic> c) {
-  final link = courtMapsLink(c);
-  if (link.isNotEmpty && !link.contains('waze')) return _fullUrl(link);
-  final q = courtAddress(c).isNotEmpty ? courtAddress(c) : (c['name'] as String? ?? '');
-  return Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(q)}');
-}
-
 /// "Navigate with Waze / Google Maps", shown when the court has a location.
 Widget navigateButtons(BuildContext context, Map<String, dynamic> court) {
   if (!courtHasLocation(court)) return const SizedBox.shrink();
@@ -5983,16 +4356,6 @@ Widget amenityChips(List<String> keys) => Wrap(spacing: 6, runSpacing: 6, childr
     ),
 ]);
 
-// ---- photos ----
-// Court photos are files in Firebase Storage (courts/{courtId}/...jpg);
-// court_photos/{courtId} {urls, thumbUrls} lists them and the court keeps its
-// first thumbnail as `thumbUrl` for the Home cards.
-// Before Storage they were base64 JPEG in Firestore ({photos, thumbs} and
-// `thumb`); the server's migrateCourtPhotos moves those over, and until then
-// a "photo" here is either a URL or base64, and courtPhoto() shows both.
-const int kMaxCourtPhotos = 6;
-const String kPhotoBucket = 'gs://stadium-d5b5f.firebasestorage.app';
-
 /// Shows a court photo: a Storage URL, or (older) base64 JPEG.
 Widget courtPhoto(String src, {BoxFit fit = BoxFit.cover}) {
   if (src.startsWith('http')) {
@@ -6004,75 +4367,6 @@ Widget courtPhoto(String src, {BoxFit fit = BoxFit.cover}) {
   final bytes = photoBytes(src);
   if (bytes == null || bytes.isEmpty) return Container(color: cardColor);
   return Image.memory(bytes, fit: fit, gaplessPlayback: true, filterQuality: FilterQuality.medium);
-}
-
-/// The court's photos from its court_photos doc (new URLs, else old base64).
-(List<String>, List<String>) courtPhotoLists(Map<String, dynamic>? d) {
-  List<String> list(String a, String b) =>
-      ((d?[a] as List?) ?? (d?[b] as List?) ?? const []).cast<String>();
-  return (list('urls', 'photos'), list('thumbUrls', 'thumbs'));
-}
-
-/// A court's Home-card thumbnail (URL, else old base64).
-String? courtThumb(Map<String, dynamic> court) {
-  final url = (court['thumbUrl'] as String?) ?? '';
-  if (url.isNotEmpty) return url;
-  final b64 = (court['thumb'] as String?) ?? '';
-  return b64.isEmpty ? null : b64;
-}
-
-final Map<String, Uint8List> _b64Cache = {};
-
-/// Bytes of a base64 image, decoded once.
-Uint8List? photoBytes(String? b64) {
-  if (b64 == null || b64.isEmpty) return null;
-  final key = '${b64.length}:${b64.hashCode}';
-  return _b64Cache[key] ??= (() {
-    try { return base64Decode(b64); } catch (_) { return Uint8List(0); }
-  })();
-}
-
-/// The first photo thumbnail of any court of a venue, for its Home card.
-String? venueThumb(Map<String, dynamic> venue) {
-  final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
-  for (final s in allStadiums) {
-    if (ids.contains(s['id']) && courtThumb(s) != null) return courtThumb(s);
-  }
-  return null;
-}
-
-/// Picks a photo, shrinks it (photo + thumbnail JPEG) and uploads both to
-/// Storage under courts/{courtId}/. Returns their download URLs.
-Future<(String, String)?> pickCourtPhoto(String courtId) async {
-  final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 2560, imageQuality: 92);
-  if (picked == null) return null;
-  final raw = await picked.readAsBytes();
-  final decoded = img.decodeImage(raw);
-  if (decoded == null) throw Exception(tr('לא הצלחנו לקרוא את התמונה', "Couldn't read that image"));
-  Uint8List shrink(int maxWidth, int quality) {
-    final resized = decoded.width > maxWidth ? img.copyResize(decoded, width: maxWidth) : decoded;
-    return Uint8List.fromList(img.encodeJpg(resized, quality: quality));
-  }
-  final name = DateTime.now().millisecondsSinceEpoch;
-  final dir = FirebaseStorage.instanceFor(bucket: kPhotoBucket).ref('courts/$courtId');
-  final meta = SettableMetadata(contentType: 'image/jpeg', cacheControl: 'public, max-age=31536000');
-  Future<String> upload(String file, Uint8List bytes) async {
-    final ref = dir.child(file);
-    await ref.putData(bytes, meta).timeout(const Duration(seconds: 60));
-    return ref.getDownloadURL();
-  }
-  // Sharp enough for the full-width photo on a computer screen.
-  final full = await upload('$name.jpg', shrink(2048, 82));
-  final thumb = await upload('${name}_t.jpg', shrink(640, 70));
-  return (full, thumb);
-}
-
-/// Deletes photo files from Storage (old base64 entries have none).
-Future<void> deleteCourtPhotoFiles(Iterable<String> srcs) async {
-  for (final src in srcs) {
-    if (!src.startsWith('http')) continue;
-    try { await FirebaseStorage.instance.refFromURL(src).delete(); } catch (_) {/* already gone */}
-  }
 }
 
 /// Court settings: add / remove photos (saved right away).
@@ -6329,7 +4623,7 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
     try {
       await FirebaseFirestore.instance.collection('stadiums').doc(widget.court['id'] as String).update({
         'pricePerHour': pricePerHour,
-        'price': _priceForSlot(pricePerHour, _slotMinutes),
+        'price': priceForSlot(pricePerHour, _slotMinutes),
         'openTime': _open,
         'closeTime': _close,
         'slotMinutes': _slotMinutes,
@@ -6405,8 +4699,8 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
           )),
           if (price != null && price > 0) ...[
             const SizedBox(height: 6),
-            Text(tr('מחיר להזמנה של ${slotLengthLabel(_slotMinutes)}: ₪${_priceForSlot(price, _slotMinutes)}',
-                    'Price for ${slotLengthLabel(_slotMinutes)}: ₪${_priceForSlot(price, _slotMinutes)}'),
+            Text(tr('מחיר להזמנה של ${slotLengthLabel(_slotMinutes)}: ₪${priceForSlot(price, _slotMinutes)}',
+                    'Price for ${slotLengthLabel(_slotMinutes)}: ₪${priceForSlot(price, _slotMinutes)}'),
               style: TextStyle(color: accentGreen, fontSize: 13, fontWeight: FontWeight.w700)),
           ],
           const SizedBox(height: spaceLg),
@@ -7549,30 +5843,6 @@ class SchoolAdminView extends StatelessWidget {
   }
 }
 
-// ==================== OWNER: COURTS & ADMINS ====================
-String? _validateAdminEmail(String? v) {
-  final email = (v ?? '').trim();
-  if (email.isEmpty) return tr('חובה להזין מייל אדמין', 'Admin email is required');
-  if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
-    return tr('כתובת מייל לא תקינה', 'Invalid email address');
-  }
-  return null;
-}
-
-/// True when a booking date ("d/m", no year in the data) is today or later.
-bool _bookingDateIsUpcoming(String? date, DateTime now) {
-  final parts = (date ?? '').split('/');
-  if (parts.length != 2) return false;
-  final day = int.tryParse(parts[0]);
-  final month = int.tryParse(parts[1]);
-  if (day == null || month == null) return false;
-  final today = DateTime(now.year, now.month, now.day);
-  var d = DateTime(now.year, month, day);
-  // Bookings open at most 14 days ahead, so a date far behind is next year's.
-  if (d.isBefore(today.subtract(const Duration(days: 180)))) d = DateTime(now.year + 1, month, day);
-  return !d.isBefore(today);
-}
-
 class CourtsAdminTab extends StatefulWidget {
   const CourtsAdminTab({super.key});
   @override State<CourtsAdminTab> createState() => _CourtsAdminTabState();
@@ -7630,7 +5900,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
         label: tr('מייל האדמין', 'Admin email'),
         icon: Icons.alternate_email,
         keyboardType: TextInputType.emailAddress,
-        validator: _validateAdminEmail,
+        validator: validateAdminEmail,
       )),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
@@ -7674,7 +5944,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
       // Availability is keyed by name, and older bookings may lack stadiumId.
       final snap = await FirebaseFirestore.instance.collection('bookings').where('stadiumName', isEqualTo: name).get();
       final now = DateTime.now();
-      final upcoming = snap.docs.where((d) => _bookingDateIsUpcoming(d.data()['date'] as String?, now)).length;
+      final upcoming = snap.docs.where((d) => bookingDateIsUpcoming(d.data()['date'] as String?, now)).length;
       if (upcoming > 0) {
         _toast(
           tr('אי אפשר להסיר את $name: יש $upcoming הזמנות עתידיות', 'Cannot remove $name: it has $upcoming upcoming bookings'),
@@ -8263,7 +6533,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
             label: tr('מייל האדמין של המגרש', 'Court admin email'),
             icon: Icons.alternate_email,
             keyboardType: TextInputType.emailAddress,
-            validator: _validateAdminEmail,
+            validator: validateAdminEmail,
           ),
           const SizedBox(height: 6),
           Text(
@@ -8362,7 +6632,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
     if (user == null || user.isAnonymous || user.emailVerified) return;
     bool verified;
     try {
-      verified = await _refreshVerified(user);
+      verified = await refreshVerified(user);
     } catch (_) {
       if (fromButton && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -8932,7 +7202,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
                   ],
                 ),
               );
-              if (ok == true && context.mounted) await _signOut(context);
+              if (ok == true && context.mounted) await signOutUser(context);
               break;
           }
         },
@@ -9649,7 +7919,7 @@ class _BookingScreenState extends State<BookingScreen> {
   Widget? _bookBar() {
     final i = _selSlot;
     if (i == null || i >= _visibleSlots.length) return null;
-    final label = _slotLabel(_visibleSlots[i]);
+    final label = slotRangeLabel(_visibleSlots[i]);
     final price = _selectedType?['price'] ?? widget.stadium['price'];
     return Container(
       decoration: BoxDecoration(
@@ -9993,8 +8263,8 @@ class _BookingScreenState extends State<BookingScreen> {
               const SizedBox(width: spaceXs),
               Expanded(child: _adminActionButton('daily_limit_whatsapp', Icons.chat, 'WhatsApp', const Color(0xFF25D366),
                 () => sendWhatsApp(ctx,
-                  tr('שלום, יש לי הזמנה ב-${b['date']} בשעה ${b['time']} ב$placeName ואני רוצה להזמין עוד שעה באותו יום: ${_slotLabel(_visibleSlots[_selSlot!])}',
-                     'Hi, I have a booking on ${b['date']} at ${b['time']} at $placeName and would like another time that day: ${_slotLabel(_visibleSlots[_selSlot!])}'),
+                  tr('שלום, יש לי הזמנה ב-${b['date']} בשעה ${b['time']} ב$placeName ואני רוצה להזמין עוד שעה באותו יום: ${slotRangeLabel(_visibleSlots[_selSlot!])}',
+                     'Hi, I have a booking on ${b['date']} at ${b['time']} at $placeName and would like another time that day: ${slotRangeLabel(_visibleSlots[_selSlot!])}'),
                   phone: phone))),
             ]),
           ],
@@ -10013,7 +8283,7 @@ class _BookingScreenState extends State<BookingScreen> {
     if (await _blockedForNoShows() || !mounted) return;
     if (await _alreadyBookedThatDay() || !mounted) return;
     final slot = _visibleSlots[_selSlot!];
-    final label = _slotLabel(slot);
+    final label = slotRangeLabel(slot);
     final payMethods = courtPayMethods(widget.stadium);
     _payMethod = payMethods.isEmpty ? null : (payMethods.contains(_payMethod) ? _payMethod : payMethods.first);
 
@@ -10278,12 +8548,12 @@ class _BookingScreenState extends State<BookingScreen> {
 
     final code = (1000 + DateTime.now().millisecondsSinceEpoch % 9000).toString();
     final bookedSlot = _visibleSlots[_selSlot!];
-    final durationMins = _slotDurationMinutes(bookedSlot['start']!, bookedSlot['end']!);
+    final durationMins = slotLengthMinutes(bookedSlot['start']!, bookedSlot['end']!);
     final stadiumPricePerHour = (widget.stadium['pricePerHour'] as int?)
         ?? (((widget.stadium['price'] as int?) ?? 300) ~/ 2);
     final typeRatePerHour = (_selectedType?['pricePerHour'] as int?)
         ?? (((_selectedType?['price'] as int?) ?? stadiumPricePerHour * 2) ~/ 2);
-    final typePrice = _priceForSlot(typeRatePerHour, durationMins);
+    final typePrice = priceForSlot(typeRatePerHour, durationMins);
 
     // Atomic slot reservation via transaction. We use a deterministic doc ID
     // ({stadiumId}_{date}_{startTime}) so the bookings collection structurally
@@ -10305,7 +8575,7 @@ class _BookingScreenState extends State<BookingScreen> {
       'day': _days[_selDay]['name'] ?? '',
       'date': date,
       'time': label,
-      'price': _priceLabel(typePrice, durationMins),
+      'price': priceLabel(typePrice, durationMins),
       'priceAmount': typePrice,
       'durationMinutes': durationMins,
       'bookingCode': code,
@@ -10454,8 +8724,8 @@ class _BookingScreenState extends State<BookingScreen> {
 
   Future<void> _requestFixedSlot() async {
     if (!await requireAccount(context) || !mounted) return;
-    final labels = _slots.map(_slotLabel).toList();
-    var day = _weekdayFromDateString(_days[_selDay]['date']!);
+    final labels = _slots.map(slotRangeLabel).toList();
+    var day = weekdayFromDateString(_days[_selDay]['date']!);
     String? time;
     final noteCtrl = TextEditingController();
     final send = await showDialog<bool>(
@@ -10655,7 +8925,7 @@ class _BookingScreenState extends State<BookingScreen> {
                               itemBuilder: (ctx, i) {
                                 final t = _bookingTypes[i];
                                 final isSel = _selectedType == t || (_selectedType?['name'] == t['name'] && _selectedType?['icon'] == t['icon']);
-                                final col = _colorForType(t['color'] as String?);
+                                final col = colorForType(t['color'] as String?);
                                 return InkWell(
                                   onTap: () => setState(() => _selectedType = t),
                                   borderRadius: BorderRadius.circular(radiusLg),
@@ -10669,7 +8939,7 @@ class _BookingScreenState extends State<BookingScreen> {
                                     child: Column(
                                       mainAxisAlignment: MainAxisAlignment.center,
                                       children: [
-                                        Icon(_iconForType(t['icon'] as String?), color: col, size: 24),
+                                        Icon(iconForType(t['icon'] as String?), color: col, size: 24),
                                         const SizedBox(height: 4),
                                         Text(
                                           isHebrew ? (t['name'] ?? '') : (t['nameEn'] ?? t['name'] ?? ''),
@@ -10736,7 +9006,7 @@ class _BookingScreenState extends State<BookingScreen> {
                             itemCount: visible.length,
                             itemBuilder: (ctx, i) {
                               final slot = visible[i];
-                              final label = _slotLabel(slot);
+                              final label = slotRangeLabel(slot);
                               final status = _status(label);
                               return _SlotCard(
                                 label: label,
@@ -11099,7 +9369,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     try {
       final d = await FirebaseFirestore.instance.collection('booking_slots').doc(id).get();
       if (!mounted) return;
-      if (!d.exists || !_bookingDateIsUpcoming(d.data()?['date'] as String?, DateTime.now())) {
+      if (!d.exists || !bookingDateIsUpcoming(d.data()?['date'] as String?, DateTime.now())) {
         setState(() { _error=tr('ההזמנה הזו בוטלה או שכבר הסתיימה','This booking was cancelled or has ended.'); _loading=false; });
         return;
       }
@@ -11119,7 +9389,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     final s = await FirebaseFirestore.instance.collection('booking_slots').where('bookingCode', isEqualTo: _ctrl.text.trim()).get();
     // Four-digit codes come back around, so a code may also match old bookings.
     final now = DateTime.now();
-    final upcoming = s.docs.where((d) => _bookingDateIsUpcoming(d.data()['date'] as String?, now)).toList();
+    final upcoming = s.docs.where((d) => bookingDateIsUpcoming(d.data()['date'] as String?, now)).toList();
     if (upcoming.isEmpty) { setState(() { _error=tr('קוד לא תקין','Invalid code.'); _loading=false; }); return; }
     _show(upcoming.first.id, upcoming.first.data());
   }
@@ -11302,7 +9572,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _refresh() {
     final user = FirebaseAuth.instance.currentUser;
     if (user != null && !user.emailVerified) {
-      _refreshVerified(user).then((ok) { if (ok && mounted) setState(() {}); }).catchError((_) {});
+      refreshVerified(user).then((ok) { if (ok && mounted) setState(() {}); }).catchError((_) {});
     }
     _future = Future.wait([
       FirebaseFirestore.instance.collection('users').doc(user?.uid).get(),
@@ -11469,7 +9739,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _menuItem(Icons.contact_support_outlined, tr('צור קשר', 'Contact Us'), accentAmber,
                     () => navigateTo(context, const ContactScreen())),
                 const SizedBox(height: 10),
-                _menuItem(Icons.logout, tr('יציאה', 'Sign Out'), Colors.red, () => _signOut(context)),
+                _menuItem(Icons.logout, tr('יציאה', 'Sign Out'), Colors.red, () => signOutUser(context)),
                 const SizedBox(height: spaceLg),
                 Center(child: privacyLink(context)),
                 Center(child: Semantics(
@@ -12134,7 +10404,7 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
               onTap: () => setS(() => selIcon = ic),
               child: Container(padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(color: isSel ? accentGreen.withValues(alpha: 0.15) : bgColor, borderRadius: BorderRadius.circular(8), border: Border.all(color: isSel ? accentGreen : borderColor)),
-                child: Icon(_iconForType(ic), color: isSel ? accentGreen : textSecondary, size: 22)),
+                child: Icon(iconForType(ic), color: isSel ? accentGreen : textSecondary, size: 22)),
             );
           }).toList()),
           const SizedBox(height: 14),
@@ -12142,7 +10412,7 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
           const SizedBox(height: 8),
           Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: colors.map((c) {
             final isSel = selColor == c;
-            final col = _colorForType(c);
+            final col = colorForType(c);
             return GestureDetector(
               onTap: () => setS(() => selColor = c),
               child: Container(width: 32, height: 32, decoration: BoxDecoration(color: col, shape: BoxShape.circle, border: isSel ? Border.all(color: textPrimary, width: 3) : null)),
@@ -12216,7 +10486,7 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
           _secTitle(tr('סוגי הזמנות', 'BOOKING TYPES')), const SizedBox(height: 12),
           ...docs.map((doc) {
             final t = doc.data();
-            final col = _colorForType(t['color'] as String?);
+            final col = colorForType(t['color'] as String?);
             return ClipRRect(borderRadius: BorderRadius.circular(12), child: Container(
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(color: cardColor, border: Border.all(color: borderColor)),
@@ -12224,7 +10494,7 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
                 Container(width: 3, color: col),
                 Expanded(child: ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: col.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)), child: Icon(_iconForType(t['icon'] as String?), color: col, size: 20)),
+                  leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: col.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)), child: Icon(iconForType(t['icon'] as String?), color: col, size: 20)),
                   title: Text('${t['name'] ?? ''} / ${t['nameEn'] ?? ''}', style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold, fontSize: 13)),
                   subtitle: Text('₪${t['price'] ?? ''}/2hr', style: TextStyle(color: col.withValues(alpha: 0.8), fontSize: 11)),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -13060,7 +11330,7 @@ class _PlayerAppBarState extends State<PlayerAppBar> {
                     ],
                   ),
                 );
-                if (ok == true && context.mounted) await _signOut(context);
+                if (ok == true && context.mounted) await signOutUser(context);
                 break;
             }
           },
@@ -13214,7 +11484,7 @@ class _AdminAppBarState extends State<AdminAppBar> {
                     ],
                   ),
                 );
-                if (ok == true && context.mounted) await _signOut(context);
+                if (ok == true && context.mounted) await signOutUser(context);
                 break;
             }
           },

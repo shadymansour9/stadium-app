@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stadium_app/main.dart';
+import 'package:stadium_app/services/booking_logic.dart';
 
 void main() {
   // Sunday 22/11/2026, 18:30. Block: every Sunday (0) 20:00 - 21:00.

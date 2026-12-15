@@ -12,3 +12,6 @@ const double radiusSm   = 8;
 const double radiusMd   = 10;
 const double radiusLg   = 12;
 const double radiusXl   = 14;
+
+/// Widest the admin pages get; wider screens show them centred.
+const double kAdminMaxWidth = 1200;
