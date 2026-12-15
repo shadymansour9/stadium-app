@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert' show base64Decode, base64Encode;
 import 'dart:typed_data' show Uint8List;
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -42,6 +43,7 @@ part 'modules/store_shop.dart';
 part 'games/community_courts.dart';
 part 'games/game_create.dart';
 part 'games/game_page.dart';
+part 'home/home_hero.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -8412,6 +8414,7 @@ class VenueSelectionScreen extends StatefulWidget {
 }
 
 class _VenueSelectionScreenState extends State<VenueSelectionScreen> with WidgetsBindingObserver {
+  final _courtsKey = GlobalKey();
   /// Selected sport filter (null = all). Chips only render when the visible
   /// venues span more than one sport, so football-only sites look unchanged.
   String? _sportFilter;
@@ -8541,9 +8544,6 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
     final firstName = fullName.isNotEmpty
         ? fullName.split(RegExp(r'\s+')).first
         : (user?.email?.split('@').first ?? '');
-    final greeting = firstName.isNotEmpty
-        ? tr('ברוך הבא, $firstName! 👋', 'Welcome, $firstName! 👋')
-        : tr('ברוך הבא! 👋', 'Welcome! 👋');
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -8656,16 +8656,12 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          greeting,
-                          style: TextStyle(color: textPrimary, fontSize: isMobile ? 18 : 22, fontWeight: FontWeight.w900),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          tr('בחר מקום, בחר שעה, והזמן חברים', 'Pick a place, pick a time, invite friends'),
-                          style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
+                        HomeHero(
+                          firstName: firstName,
+                          onFind: () {
+                            final c = _courtsKey.currentContext;
+                            if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+                          },
                         ),
 
                         if (!seenWelcome) ...[
@@ -8677,7 +8673,6 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
 
                         if (kPlayerGamesOn) organizeGameCard(context),
 
-                        if (!isGuestUser) const PushPromptBanner(),
 
                         if (isGuestUser) ...[
                           const SizedBox(height: spaceMd),
@@ -8796,11 +8791,12 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
 
                         const SizedBox(height: spaceLg),
 
-                        if (allSports.isNotEmpty) ...[
+                        // Only sports that have courts, and only when there's a choice.
+                        if (showSportFilter) ...[
                           appSectionTitle(tr('בחר ספורט', 'CHOOSE YOUR SPORT')),
                           const SizedBox(height: spaceXs),
                           _SportCards(
-                            sports: const [kSportFootball, kSportPadel, kSportTennis],
+                            sports: [for (final s in const [kSportFootball, kSportPadel, kSportTennis]) if (allSports.contains(s)) s],
                             available: allSports,
                             selected: showSportFilter ? _sportFilter : null,
                             onSelected: (s) => setState(() {
@@ -8816,9 +8812,9 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
                           ),
                           const SizedBox(height: spaceLg),
                         ],
-                        appSectionTitle(_cityFilter != null
+                        KeyedSubtree(key: _courtsKey, child: appSectionTitle(_cityFilter != null
                             ? tr('מגרשים ב${cityLabel(_cityFilter!)}', 'COURTS IN ${cityLabel(_cityFilter!).toUpperCase()}')
-                            : tr('מגרשים קרובים אליך', 'GROUNDS NEAR YOU')),
+                            : tr('מגרשים קרובים אליך', 'GROUNDS NEAR YOU'))),
 
                         if (showCityFilter)
                           _CityFilterChips(
@@ -10511,6 +10507,8 @@ class _BookingScreenState extends State<BookingScreen> {
         const SizedBox(height: 20),
         BookingSharePanel(bookingId: bookingRef.id, code: code, summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label'
             '${courtHasLocation(widget.stadium) ? '\n📍 ${courtAddress(widget.stadium).isNotEmpty ? '${courtAddress(widget.stadium)} ' : ''}${wazeUri(widget.stadium)}' : ''}'),
+        // Now that a game is booked, offer the reminders (not on the home).
+        if (!isGuestUser) const PushPromptBanner(),
       ]),
       actions: [ElevatedButton(onPressed: () => Navigator.pop(dialogContext), style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: Text(tr('הבנתי','GOT IT'), style: const TextStyle(fontWeight: FontWeight.w900)))],
     ));
