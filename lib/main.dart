@@ -44,6 +44,7 @@ part 'games/community_courts.dart';
 part 'games/game_create.dart';
 part 'games/game_page.dart';
 part 'home/home_hero.dart';
+part 'home/price_split.dart';
 
 // ==================== LANGUAGE ====================
 bool isHebrew = true;
@@ -2563,9 +2564,8 @@ void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdm
       _detailRow(Icons.tag, tr('קוד','Code'), b['bookingCode']??''),
       const SizedBox(height: 12),
       Divider(color: borderColor), const SizedBox(height: 8),
-      Text(tr('שחקנים (${players.length}/${b['maxPlayers'] ?? 15})','Players (${players.length}/${b['maxPlayers'] ?? 15})'),
-        style: TextStyle(color: textSecondary, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 2)),
-      const SizedBox(height: 8),
+      playersFill(have: players.length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b)),
+      const SizedBox(height: 10),
       Wrap(spacing: 6, runSpacing: 6, children: players.map((p) =>
         Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20), border: Border.all(color: accentGreen.withValues(alpha: 0.3))),
@@ -9471,6 +9471,14 @@ class _VenueCard extends StatelessWidget {
         if (ids.contains(s['id']) && s['pricePerHour'] is num) (s['pricePerHour'] as num).round(),
     ];
     final lowest = rates.isEmpty ? null : rates.reduce((a, b) => a < b ? a : b);
+    // One player's share of a usual booking on the cheapest court.
+    Map<String, dynamic>? cheapest;
+    for (final s in allStadiums) {
+      if (ids.contains(s['id']) && s['pricePerHour'] is num && (s['pricePerHour'] as num).round() == lowest) { cheapest = s; break; }
+    }
+    final share = cheapest == null ? 0 : splitPrice(
+      lowest! * ((cheapest['slotMinutes'] as int?) ?? (sportDefaults[sportOf(cheapest)]!['defaultSlotMinutes'] as int)) / 60,
+      courtMaxPlayers(cheapest));
     final photo = venueThumb(venue);
     final amen = <String>{
       for (final s in allStadiums) if (ids.contains(s['id'])) ...courtAmenities(s),
@@ -9542,9 +9550,23 @@ class _VenueCard extends StatelessWidget {
                         Text('₪$lowest', style: TextStyle(color: textPrimary, fontSize: 30, fontWeight: FontWeight.w700,
                           fontFamily: kNumberFont, fontFamilyFallback: kNumberFontFallback, fontVariations: kNumberWeight, height: 1)),
                         Text(tr('לשעה', 'per hour'), style: TextStyle(color: textSecondary, fontSize: 11, fontWeight: FontWeight.w600)),
+                        if (share > 0)
+                          Padding(padding: const EdgeInsets.only(top: 3), child: Text(tr('כ-₪$share לשחקן', '~₪$share a player'),
+                            style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w800))),
                       ],
                     )),
                 ]),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+                child: SizedBox(height: 46, child: ElevatedButton(
+                  onPressed: onTap,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accentGreen, foregroundColor: onAccent, elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text(tr('הזמן עכשיו', 'Book now'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
+                )),
               ),
             ]),
           ),
@@ -10788,6 +10810,14 @@ class _BookingScreenState extends State<BookingScreen> {
                               : tr('בחר שעה פנויה', 'Pick a free time'),
                           style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
                         ),
+                        if (_selectedType?['price'] is num) ...[
+                          const SizedBox(height: spaceXs),
+                          PriceSplitRow(
+                            total: (_selectedType!['price'] as num).round(),
+                            players: _maxPlayersForBooking,
+                            maxPlayers: _maxPlayersForBooking,
+                          ),
+                        ],
                         const SizedBox(height: spaceMd),
                         if (visible.isEmpty)
                           Padding(
@@ -12036,7 +12066,8 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
               const SizedBox(height: 6),
               GameCountdown(start: bookingStart(b)!, durationMinutes: (b['durationMinutes'] as int?) ?? 60),
             ],
-            if (players.isNotEmpty) ...[const SizedBox(height:8),Text('${tr('שחקנים','Players')}: ${players.length}/${b['maxPlayers'] ?? 15}', style: TextStyle(color: textSecondary, fontSize: 12))],
+            if (players.isNotEmpty && !isPast) ...[const SizedBox(height: 10), playersFill(have: players.length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b))]
+            else if (players.isNotEmpty) ...[const SizedBox(height:8),Text('${tr('שחקנים','Players')}: ${players.length}/${b['maxPlayers'] ?? 15}', style: TextStyle(color: textSecondary, fontSize: 12))],
             if (isOrg && b['payMethod'] != null) ...[
               const SizedBox(height: 8),
               if (bookingPaid(b))

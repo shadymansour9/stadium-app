@@ -59,8 +59,8 @@ class HomeHero extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: onFind,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: kBrandLime,
-                        foregroundColor: const Color(0xFF101210),
+                        backgroundColor: accentGreen,
+                        foregroundColor: onAccent,
                         elevation: 0,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
