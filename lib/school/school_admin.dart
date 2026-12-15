@@ -67,7 +67,7 @@ Widget _schoolMultiline(TextEditingController c, String label, String id) => Sem
   ),
 );
 
-Widget _schoolSwitch(String id, bool value, ValueChanged<bool> onChanged, String title, String subtitle) => Semantics(
+Widget schoolSwitch(String id, bool value, ValueChanged<bool> onChanged, String title, String subtitle) => Semantics(
   identifier: id,
   container: true,
   child: Container(
@@ -527,7 +527,7 @@ class _SchoolCoachEditScreenState extends State<SchoolCoachEditScreen> {
               'With an email the coach signs in, sees only their groups, marks attendance and sends updates to parents. Without one they are just a name on the group.'),
             style: TextStyle(color: textSecondary, fontSize: 12, height: 1.4)),
           const SizedBox(height: spaceLg),
-          _schoolSwitch('school_coach_active', _active, (v) => setState(() => _active = v),
+          schoolSwitch('school_coach_active', _active, (v) => setState(() => _active = v),
             tr('פעיל', 'Active'),
             tr('מאמן לא פעיל לא מופיע להורים ולא יכול להיכנס', "An inactive coach isn't shown to parents and can't sign in")),
           const SizedBox(height: spaceLg),
@@ -814,7 +814,7 @@ class _SchoolPlanEditScreenState extends State<SchoolPlanEditScreen> {
             identifier: 'school_plan_name',
           ),
           const SizedBox(height: spaceLg),
-          _schoolSwitch('school_plan_active', _active, (v) => setState(() => _active = v),
+          schoolSwitch('school_plan_active', _active, (v) => setState(() => _active = v),
             tr('פעיל', 'Active'), tr('מנוי לא פעיל לא מוצג להורים בהרשמה', "Parents don't see an inactive plan when signing up")),
           const SizedBox(height: spaceLg),
           appPrimaryButton(
@@ -1349,7 +1349,7 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
             identifier: 'school_group_name',
           ),
           const SizedBox(height: spaceLg),
-          _schoolSwitch('school_group_active', _active, (v) => setState(() => _active = v),
+          schoolSwitch('school_group_active', _active, (v) => setState(() => _active = v),
             tr('פעילה', 'Active'), tr('הורים חדשים לא רואים קבוצה לא פעילה', "New parents don't see an inactive group")),
           if (_error.isNotEmpty) ...[
             const SizedBox(height: spaceSm),

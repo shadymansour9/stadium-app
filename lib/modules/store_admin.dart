@@ -622,7 +622,7 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
               labelStyle: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
           ]),
           const SizedBox(height: spaceLg),
-          _schoolSwitch('store_product_track', _track, (v) => setState(() => _track = v),
+          schoolSwitch('store_product_track', _track, (v) => setState(() => _track = v),
             tr('לנהל מלאי', 'Track stock'), tr('כשנגמר, אי אפשר להזמין את המידה הזו', "When it runs out, that size can't be ordered")),
           if (_track) ...[
             const SizedBox(height: spaceSm),
@@ -637,7 +637,7 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
             ]),
           ],
           const SizedBox(height: spaceLg),
-          _schoolSwitch('store_product_active', _active, (v) => setState(() => _active = v),
+          schoolSwitch('store_product_active', _active, (v) => setState(() => _active = v),
             tr('פעיל', 'Active'), tr('מוצר לא פעיל לא מוצג בחנות', "An inactive product isn't shown in the store")),
           const SizedBox(height: spaceLg),
           appPrimaryButton(

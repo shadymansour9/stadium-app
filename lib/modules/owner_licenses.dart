@@ -238,7 +238,7 @@ class _OwnerLicenseEditScreenState extends State<OwnerLicenseEditScreen> {
         children: [
           choiceLabel(tr('מה המקום קנה', 'What the venue bought')),
           for (final m in kPaidModules) ...[
-            _schoolSwitch('owner_license_mod_$m', _mods[m]!, (v) => setState(() => _mods[m] = v),
+            schoolSwitch('owner_license_mod_$m', _mods[m]!, (v) => setState(() => _mods[m] = v),
               moduleLabel(m),
               _mods[m]! ? (live ? tr('פתוח למנהל המגרש', 'Open to the venue admin') : tr('קריאה בלבד (מושהה / הניסיון נגמר)', 'Read-only (suspended / trial over)'))
                   : tr('נעול: המנהל רואה "זמין בחבילת Pro"', 'Locked: the admin sees "Available in Pro"')),
