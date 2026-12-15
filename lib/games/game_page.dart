@@ -165,7 +165,7 @@ class _GameBodyState extends State<_GameBody> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(switch (status) {
-          kGpConfirmed => tr('אתה בפנים! ⚽', "You're in! ⚽"),
+          kGpConfirmed => tr('אתה בפנים!', "You're in!"),
           kGpWaitlisted => tr('נכנסת לרשימת ההמתנה. אם מישהו יבטל, תיכנס אוטומטית.', "You're on the waitlist. If someone cancels, you're in automatically."),
           _ => tr('המשחק מלא, גם רשימת ההמתנה', 'The game is full, waitlist too'),
         }),
@@ -493,7 +493,7 @@ class _GameBodyState extends State<_GameBody> {
             border: Border.all(color: accentAmber.withValues(alpha: 0.4)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(tr('🏆 מי היה ה-MVP?', '🏆 Who was the MVP?'), style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
+            Text(tr('מי היה ה-MVP?', 'Who was the MVP?'), style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
             const SizedBox(height: spaceXs),
             if (mine == null)
               Wrap(spacing: 6, runSpacing: 6, children: [
@@ -519,7 +519,6 @@ class _GameBodyState extends State<_GameBody> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Row(children: [
-                    Text(tally.winners.contains(c.key) ? '🏆 ' : '   '),
                     Expanded(child: Text(names[c.key] ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800))),
                     Text(tr('${c.value} קולות', '${c.value} votes'), style: TextStyle(color: textSecondary)),
                   ]),
@@ -631,7 +630,7 @@ class _GameBodyState extends State<_GameBody> {
                     borderRadius: BorderRadius.circular(radiusMd),
                     border: Border.all(color: (myStatus == kGpConfirmed ? accentGreen : colorInfo).withValues(alpha: 0.4)),
                   ),
-                  child: Text(myStatus == kGpConfirmed ? tr('אתה בפנים ✅', "You're in ✅")
+                  child: Text(myStatus == kGpConfirmed ? tr('אתה בפנים', "You're in")
                       : tr('אתה מספר ${line.indexOf(uid!) + 1} ברשימת ההמתנה. אם מישהו יבטל, תיכנס אוטומטית.',
                            "You're #${line.indexOf(uid) + 1} on the waitlist. If someone cancels, you're in automatically."),
                     style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),

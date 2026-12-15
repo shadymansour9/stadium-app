@@ -478,7 +478,7 @@ class _CrmBulkMessageScreenState extends State<CrmBulkMessageScreen> {
           Text(tr('נשלח ל-$_next מתוך $total', '$_next of $total opened'), style: TextStyle(color: textSecondary)),
           const SizedBox(height: spaceSm),
           appPrimaryButton(
-            label: done ? tr('סיימת 🎉', 'All done 🎉')
+            label: done ? tr('סיימת', 'All done')
                 : tr('פתח וואטסאפ ל${_customerName(current!)} (${_next + 1}/$total)', 'Open WhatsApp: ${_customerName(current)} (${_next + 1}/$total)'),
             icon: done ? Icons.check_rounded : Icons.chat_rounded,
             identifier: 'crm_bulk_next',

@@ -39,7 +39,7 @@ class HomeHero extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(20)),
-                    child: Text(tr('היי $name 👋', 'Hi $name 👋'),
+                    child: Text(tr('היי $name', 'Hi $name'),
                       style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
                   ),
                 const Spacer(),

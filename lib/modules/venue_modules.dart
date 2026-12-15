@@ -121,7 +121,7 @@ class VenueMoreView extends StatelessWidget {
       schoolMenuTile(context, id: id, icon: icon, title: title, subtitle: subtitle, onTap: onTap),
       if (access != ModuleAccess.full)
         PositionedDirectional(top: 10, end: 44, child: _tag(
-          access == ModuleAccess.off ? tr('🔒 Pro', '🔒 Pro') : tr('צפייה בלבד', 'View only'),
+          access == ModuleAccess.off ? tr('Pro', 'Pro') : tr('צפייה בלבד', 'View only'),
           access == ModuleAccess.off ? accentAmber : colorWarning)),
     ]);
   }

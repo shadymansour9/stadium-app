@@ -444,7 +444,7 @@ class GameShareScreen extends StatelessWidget {
     final link = gameLink(code);
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('המשחק מוכן 🎉', 'Your game is ready 🎉'), 'game_share_screen'),
+      appBar: _schoolAppBar(tr('המשחק מוכן', 'Your game is ready'), 'game_share_screen'),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('game_codes').doc(code).snapshots(),
         builder: (context, cSnap) {
@@ -490,7 +490,7 @@ class GameShareScreen extends StatelessWidget {
                     Expanded(child: _adminActionButton('game_share_copy', Icons.link, tr('העתק קישור', 'Copy link'), colorInfo, () async {
                       await Clipboard.setData(ClipboardData(text: link));
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק 📋', 'Link copied 📋')), backgroundColor: accentGreen));
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied')), backgroundColor: accentGreen));
                       }
                     })),
                     const SizedBox(width: spaceXs),
