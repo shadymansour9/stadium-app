@@ -10,6 +10,9 @@ import '../services/push_service.dart';
 import '../services/roles.dart';
 import '../main.dart';
 import 'app_logo.dart';
+import '../screens/contact_screen.dart';
+import '../screens/notifications_screen.dart';
+import '../screens/profile_screen.dart';
 
 Widget langButton(BuildContext context) => TextButton(
   onPressed: () => toggleAppLanguage(context),

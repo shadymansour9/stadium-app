@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../main.dart';
 import 'catalog.dart';
+import '../screens/booking_screen.dart';
+import '../screens/join_by_code_screen.dart';
 
 /// Shown once per device: the "how it works" card on Home.
 bool seenWelcome = false;

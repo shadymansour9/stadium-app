@@ -3,9 +3,10 @@ import '../theme/colors.dart';
 import '../theme/dimens.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
-import '../main.dart';
 import 'app_bars.dart';
 import 'design_widgets.dart';
+import '../screens/login_screen.dart';
+import '../screens/register_screen.dart';
 
 /// Shown to guests on tabs that need an account (My bookings, Profile).
 class GuestGate extends StatelessWidget {

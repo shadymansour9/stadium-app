@@ -12,6 +12,10 @@ import 'lang.dart';
 import 'navigation.dart';
 import 'push_service.dart';
 import 'roles.dart';
+import '../screens/edit_profile_screen.dart';
+import '../screens/login_screen.dart';
+import '../screens/player_shell.dart';
+import '../screens/register_screen.dart';
 
 class _DeleteCancelled implements Exception {}
 

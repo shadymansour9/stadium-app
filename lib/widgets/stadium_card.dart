@@ -3,7 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
-import '../main.dart';
+import '../screens/booking_screen.dart';
 
 // ==================== STADIUM CARD ====================
 class StadiumCard extends StatelessWidget {
