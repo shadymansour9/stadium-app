@@ -105,7 +105,7 @@ class _CoachHomeScreenState extends State<CoachHomeScreen> {
                     if (myCards.isNotEmpty) coachAvatar(myCards.first.data()['photoUrl'] as String?, name, size: 52),
                     const SizedBox(width: spaceSm),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(tr('שלום $name 👋', 'Hi $name 👋'), style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900)),
+                      Text(tr('שלום $name', 'Hi $name'), style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900)),
                       Text((venueById(venueId)?['name'] as String?) ?? '', style: TextStyle(color: textSecondary, fontSize: 13)),
                     ])),
                   ]),

@@ -228,7 +228,7 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
                         kRegPending => tr('אין הרשמות שמחכות לאישור', 'Nothing waiting for approval'),
                         kRegWaitlisted => tr('אין אף אחד ברשימת המתנה', 'Nobody on the waitlist'),
                         kRegApproved => tr('עוד אין ילדים רשומים', 'No children signed up yet'),
-                        'unpaid' => tr('כולם שילמו 👏', 'Everyone paid 👏'),
+                        'unpaid' => tr('כולם שילמו', 'Everyone paid'),
                         _ => tr('אין', 'None'),
                       },
                     ),

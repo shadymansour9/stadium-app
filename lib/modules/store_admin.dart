@@ -263,7 +263,7 @@ class _OrderCardState extends State<_OrderCard> {
               IconButton(visualDensity: VisualDensity.compact, tooltip: tr('התקשר', 'Call'),
                 onPressed: () => openExternalLink(context, Uri.parse('tel:$phone')), icon: Icon(Icons.phone_rounded, size: 20, color: accentGreen)),
               IconButton(visualDensity: VisualDensity.compact, tooltip: 'WhatsApp',
-                onPressed: () => openExternalLink(context, waLink(phone, tr('היי {name}, ההזמנה שלך מהחנות מוכנה לאיסוף 🛍️', 'Hi {name}, your store order is ready to pick up 🛍️'), name: (o['userName'] as String?) ?? '')),
+                onPressed: () => openExternalLink(context, waLink(phone, tr('היי {name}, ההזמנה שלך מהחנות מוכנה לאיסוף', 'Hi {name}, your store order is ready to pick up'), name: (o['userName'] as String?) ?? '')),
                 icon: const Icon(Icons.chat_rounded, size: 20, color: Color(0xFF25D366))),
             ],
           ]),

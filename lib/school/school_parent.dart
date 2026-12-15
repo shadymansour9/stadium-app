@@ -609,7 +609,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
       setState(() => _busy = false);
       await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
         backgroundColor: cardColor,
-        title: Text(status == kRegWaitlisted ? tr('נכנסת לרשימת המתנה', "You're on the waitlist") : tr('נרשמת! 🎉', 'Signed up! 🎉'),
+        title: Text(status == kRegWaitlisted ? tr('נכנסת לרשימת המתנה', "You're on the waitlist") : tr('נרשמת!', 'Signed up!'),
           style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
         content: Text(status == kRegWaitlisted
             ? tr('הקבוצה התמלאה. כשיתפנה מקום נודיע לך.', "The group filled up. We'll let you know when a place opens.")

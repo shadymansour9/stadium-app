@@ -82,7 +82,7 @@ class _StoreScreenState extends State<StoreScreen> {
       }
     });
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('נוסף לסל 🛍️', 'Added to cart 🛍️')), backgroundColor: accentGreen, duration: const Duration(seconds: 1)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('נוסף לסל', 'Added to cart')), backgroundColor: accentGreen, duration: const Duration(seconds: 1)));
   }
 
   Future<void> _openProduct(Map<String, dynamic> p) async {
@@ -301,7 +301,7 @@ class _StoreCheckoutScreenState extends State<_StoreCheckoutScreen> {
                   children: [
                     Icon(ok ? Icons.check_circle_rounded : Icons.error_outline_rounded, size: 72, color: ok ? accentGreen : colorError),
                     const SizedBox(height: spaceSm),
-                    Text(ok ? tr('ההזמנה התקבלה! 🎉', 'Order placed! 🎉') : tr('ההזמנה לא התקבלה', "The order didn't go through"),
+                    Text(ok ? tr('ההזמנה התקבלה!', 'Order placed!') : tr('ההזמנה לא התקבלה', "The order didn't go through"),
                       textAlign: TextAlign.center, style: TextStyle(color: textPrimary, fontSize: 22, fontWeight: FontWeight.w900)),
                     const SizedBox(height: spaceXs),
                     Text(ok

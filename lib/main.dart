@@ -655,7 +655,7 @@ class BookingSharePanel extends StatelessWidget {
       await SharePlus.instance.share(ShareParams(text: text, subject: 'STADIUM'));
     } catch (_) {
       await Clipboard.setData(ClipboardData(text: text));
-      if (context.mounted) _snack(context, tr('הקישור הועתק 📋', 'Link copied 📋'));
+      if (context.mounted) _snack(context, tr('הקישור הועתק', 'Link copied'));
     }
   }
 
@@ -707,7 +707,7 @@ class BookingSharePanel extends StatelessWidget {
       GestureDetector(
         onTap: () async {
           await Clipboard.setData(ClipboardData(text: code));
-          if (context.mounted) _snack(context, tr('הקוד הועתק! 📋', 'Code copied! 📋'));
+          if (context.mounted) _snack(context, tr('הקוד הועתק!', 'Code copied!'));
         },
         child: Container(
           width: double.infinity,
@@ -750,7 +750,7 @@ class BookingSharePanel extends StatelessWidget {
         const SizedBox(width: 8),
         _action('share_copy_link', Icons.link_rounded, tr('העתק קישור', 'Copy link'), () async {
           await Clipboard.setData(ClipboardData(text: link));
-          if (context.mounted) _snack(context, tr('הקישור הועתק 📋', 'Link copied 📋'));
+          if (context.mounted) _snack(context, tr('הקישור הועתק', 'Link copied'));
         }),
       ]),
     ]);
@@ -2481,8 +2481,8 @@ Future<void> exportToCSV(BuildContext context, List<Map<String,dynamic>> booking
   final owed = bookings.fold<int>(0, (s, b) => s + bookingMissingAmount(b));
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(path.isNotEmpty
-        ? tr('הקובץ הורד 📊  ${bookings.length} הזמנות · ₪$total${owed > 0 ? ' · חסר ₪$owed' : ''}',
-             'File downloaded 📊  ${bookings.length} bookings · ₪$total${owed > 0 ? ' · ₪$owed owed' : ''}')
+        ? tr('הקובץ הורד · ${bookings.length} הזמנות · ₪$total${owed > 0 ? ' · חסר ₪$owed' : ''}',
+             'File downloaded · ${bookings.length} bookings · ₪$total${owed > 0 ? ' · ₪$owed owed' : ''}')
         : tr('שגיאה בשמירה', 'Save failed')),
     backgroundColor: path.isNotEmpty ? accentGreen : Colors.red,
     duration: const Duration(seconds: 3),
@@ -2539,7 +2539,7 @@ void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdm
             await Clipboard.setData(ClipboardData(text: phone));
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(tr('הטלפון הועתק 📋', 'Phone copied 📋')),
+                content: Text(tr('הטלפון הועתק', 'Phone copied')),
                 backgroundColor: accentGreen,
                 duration: const Duration(seconds: 2),
               ));
@@ -3135,7 +3135,7 @@ Future<void> openPushSettings(BuildContext context) async {
   if (!context.mounted) return;
   final (String title, String body) = switch (state) {
     PushState.on => (
-      tr('ההתראות פועלות 🔔', 'Notifications are on 🔔'),
+      tr('ההתראות פועלות', 'Notifications are on'),
       tr('תקבל התראה על תזכורות לפני משחק, מי שמצטרף אליך, ביטולים ושעות שהתפנו.',
          'You get reminders before games, who joins you, cancellations and freed times.'),
     ),
@@ -3480,7 +3480,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
-                            tr('לא רואה? בדוק בספאם 📬', 'Not in inbox? Check SPAM 📬'),
+                            tr('לא רואה? בדוק בספאם', 'Not in inbox? Check SPAM'),
                             style: TextStyle(color: colorWarning, fontSize: 10, fontWeight: FontWeight.w700),
                           ),
                         ),
@@ -3544,8 +3544,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               Navigator.pop(ctx);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text(tr('✉️ נשלח אימייל איפוס ל-$email • בדוק גם בספאם',
-                                                    '✉️ Reset email sent to $email • Check SPAM too')),
+                                  content: Text(tr('נשלח אימייל איפוס ל-$email • בדוק גם בספאם',
+                                                    'Reset email sent to $email • Check SPAM too')),
                                   backgroundColor: accentGreen,
                                   duration: const Duration(seconds: 5),
                                 ),
@@ -3966,7 +3966,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: spaceMd),
                     Text(
-                      tr('✅ נרשמת בהצלחה!', '✅ Successfully registered!'),
+                      tr('נרשמת בהצלחה!', 'Successfully registered!'),
                       style: TextStyle(
                         color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900,
                       ),
@@ -3994,8 +3994,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           const SizedBox(width: 6),
                           Flexible(
                             child: Text(
-                              tr('לא רואה? בדוק בתיקיית הספאם 📬',
-                                 "Don't see it? Check your SPAM folder 📬"),
+                              tr('לא רואה? בדוק בתיקיית הספאם',
+                                 "Don't see it? Check your SPAM folder"),
                               style: TextStyle(color: colorWarning, fontSize: 11, fontWeight: FontWeight.w700),
                               textAlign: TextAlign.center,
                             ),
@@ -5305,9 +5305,9 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
         isScrollable: true,
         tabs: [
           Tab(text: tr('לוח זמנים','Schedule')),
-          Tab(text: tr('עתידיות 📅','Upcoming 📅')),
-          Tab(text: tr('היסטוריה 📖','History 📖')),
-          Tab(text: tr('דוחות 📊','Reports 📊')),
+          Tab(text: tr('עתידיות','Upcoming')),
+          Tab(text: tr('היסטוריה','History')),
+          Tab(text: tr('דוחות','Reports')),
         ],
       ),
       Expanded(child: TabBarView(controller: _tabController, children: [
@@ -5487,7 +5487,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
                   SizedBox(width: 120, child: Text(label, textDirection: TextDirection.ltr, style: TextStyle(color: textClr, fontWeight: FontWeight.w900, fontSize: 15))),
                   if (isBooked)        _badge(tr('תפוס','BOOKED'), colorWarning)
                   else if (isFixed)    Flexible(child: _badge('${fixedKindLabel(fixedBlock['kind'] as String?)} · ${fixedReason ?? ''}', fixedClr))
-                  else if (schoolName != null) Flexible(child: _badge('🎓 $schoolName', Colors.blue))
+                  else if (schoolName != null) Flexible(child: _badge(schoolName, Colors.blue))
                   else if (isBlocked)  _badge(tr('חסום','BLOCKED'), Colors.red)
                   else if (freedFixed != null) _badge(tr('פנוי · הקבועים לא מגיעים', 'FREE · fixed group off'), accentGreen)
                   else                 _badge(tr('פנוי','FREE'), accentGreen),
@@ -5578,7 +5578,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
             }).toList()),
             const SizedBox(height: 8),
             if (!simple) Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.blue.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.blue.withValues(alpha: 0.2))),
-              child: Row(children: [const Icon(Icons.info_outline, color: Colors.blue, size: 14), const SizedBox(width: 8), Expanded(child: Text('✏️ ${tr('ערוך','Edit')}  🚫 ${tr('חסום/בטל','Block')}  ℹ️ ${tr('לחץ לפרטים + ביטול','Tap for details + cancel')}', style: const TextStyle(color: Colors.blue, fontSize: 11)))])),
+              child: Row(children: [const Icon(Icons.info_outline, color: Colors.blue, size: 14), const SizedBox(width: 8), Expanded(child: Text('${tr('ערוך','Edit')} · ${tr('חסום/בטל','Block')} · ${tr('לחץ לפרטים וביטול','Tap for details and cancel')}', style: const TextStyle(color: Colors.blue, fontSize: 11)))])),
           ]);
         },
       ),
@@ -5814,7 +5814,7 @@ class _CourtAdminVerifyScreenState extends State<CourtAdminVerifyScreen> with Wi
   Future<void> _resend() async {
     try {
       await FirebaseAuth.instance.currentUser?.sendEmailVerification();
-      if (mounted) _snack(tr('✉️ נשלח שוב. בדוק גם בספאם', '✉️ Sent again. Check spam too'), accentGreen);
+      if (mounted) _snack(tr('נשלח שוב. בדוק גם בספאם', 'Sent again. Check spam too'), accentGreen);
     } catch (_) {
       if (mounted) _snack(tr('אפשר לשלוח שוב בעוד כמה דקות', 'You can resend in a few minutes'), colorWarning);
     }
@@ -6003,7 +6003,7 @@ class _CourtLinkBar extends StatelessWidget {
           btn('court_link_copy', Icons.copy_rounded, tr('העתק', 'Copy'), colorInfo, () async {
             await Clipboard.setData(ClipboardData(text: link));
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק 📋', 'Link copied 📋')), backgroundColor: accentGreen));
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied')), backgroundColor: accentGreen));
             }
           }),
           btn('court_link_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
@@ -7326,7 +7326,7 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
                 icon: q.isNotEmpty ? Icons.search_off : Icons.event_busy_outlined,
                 title: q.isNotEmpty
                     ? tr('לא נמצאה הזמנה', 'No booking found')
-                    : _range == 'unpaid' ? tr('אין חובות, הכל שולם 👍', 'Nothing owed 👍')
+                    : _range == 'unpaid' ? tr('אין חובות, הכל שולם', 'Nothing owed')
                     : _range == 'all' ? tr('אין הזמנות קרובות', 'No upcoming bookings') : tr('אין הזמנות בזמן הזה', 'No bookings then'),
                 subtitle: tr('הזמנות חדשות יופיעו כאן לבד', 'New bookings show up here by themselves'),
               ),
@@ -7388,7 +7388,7 @@ class FixedRequestsAdminView extends StatelessWidget {
         await db.collection('notifications').add({
           'userId': r['userId'],
           'title': approve
-              ? tr('השעה הקבועה שלך אושרה ✅', 'Your fixed slot was approved ✅')
+              ? tr('השעה הקבועה שלך אושרה', 'Your fixed slot was approved')
               : tr('הבקשה לשעה קבועה לא אושרה', 'Your fixed-slot request was declined'),
           'body': tr('${r['stadiumName']} · כל יום $dayName · ${r['time']}', '${r['stadiumName']} · every $dayName · ${r['time']}'),
           'read': false,
@@ -7650,7 +7650,7 @@ class SchoolAdminView extends StatelessWidget {
             Expanded(child: _adminActionButton('school_link_copy', Icons.link, tr('העתק קישור', 'Copy link'), colorInfo, () async {
               await Clipboard.setData(ClipboardData(text: link));
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק 📋', 'Link copied 📋')), backgroundColor: accentGreen));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied')), backgroundColor: accentGreen));
               }
             })),
             const SizedBox(width: spaceXs),
@@ -7939,7 +7939,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
             container: true,
             child: Wrap(spacing: 6, runSpacing: 6, children: [
               _statusChip(
-                courtIsReady(court) ? tr('מחיר נקבע ✓', 'Price set ✓') : tr('⚠️ המנהל עוד לא קבע מחיר', '⚠️ No price yet'),
+                courtIsReady(court) ? tr('מחיר נקבע ✓', 'Price set ✓') : tr('המנהל עוד לא קבע מחיר', 'No price yet'),
                 courtIsReady(court) ? accentGreen : colorWarning,
               ),
               if (_monthCount != null)
@@ -8370,9 +8370,9 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
           choiceLabel(tr('איזה ספורט?', 'Which sport?')),
           Semantics(identifier: 'add_court_sport', container: true, child: choiceRow<String>(
             [
-              (kSportFootball, '⚽ ${sportLabel(kSportFootball)}'),
-              (kSportPadel, '🎾 ${sportLabel(kSportPadel)}'),
-              (kSportTennis, '🎾 ${sportLabel(kSportTennis)}'),
+              (kSportFootball, sportLabel(kSportFootball)),
+              (kSportPadel, sportLabel(kSportPadel)),
+              (kSportTennis, sportLabel(kSportTennis)),
             ],
             _sport,
             (sp) => setState(() => _sport = sp),
@@ -8739,7 +8739,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        tr('בדוק את תיבת הדואר ואת הספאם 📬', 'Check inbox and SPAM folder 📬'),
+                                        tr('בדוק את תיבת הדואר ואת הספאם', 'Check inbox and SPAM folder'),
                                         style: TextStyle(color: textSecondary, fontSize: 11, fontWeight: FontWeight.w500),
                                       ),
                                     ],
@@ -8770,7 +8770,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
                                       if (ctx.mounted) {
                                         ScaffoldMessenger.of(ctx).showSnackBar(
                                           SnackBar(
-                                            content: Text(tr('✉️ נשלח שוב', '✉️ Resent')),
+                                            content: Text(tr('נשלח שוב', 'Resent')),
                                             backgroundColor: accentGreen,
                                           ),
                                         );
@@ -9217,7 +9217,7 @@ class _GameCountdownState extends State<GameCountdown> {
     final Color color;
     if (left.isNegative) {
       if (now.isBefore(end)) {
-        text = tr('המשחק התחיל ⚽', 'Playing now ⚽');
+        text = tr('המשחק התחיל', 'Playing now');
         color = accentGreen;
       } else {
         return const SizedBox.shrink();
@@ -9296,8 +9296,8 @@ class NextGameCard extends StatelessWidget {
                     Icon(Icons.alarm, color: accentGreen, size: 28),
                     const SizedBox(width: spaceSm),
                     Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(isToday ? tr('יש לך משחק היום ב-$hhmm ⚽', 'You have a game today at $hhmm ⚽')
-                                   : tr('יש לך משחק מחר ב-$hhmm ⚽', 'You have a game tomorrow at $hhmm ⚽'),
+                      Text(isToday ? tr('יש לך משחק היום ב-$hhmm', 'You have a game today at $hhmm')
+                                   : tr('יש לך משחק מחר ב-$hhmm', 'You have a game tomorrow at $hhmm'),
                         style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w900)),
                       const SizedBox(height: 2),
                       Text((next['stadiumName'] as String?) ?? '', style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
@@ -9972,7 +9972,7 @@ class _BookingScreenState extends State<BookingScreen> {
       setState(() => waiting ? _waitingSlots.remove(label) : _waitingSlots.add(label));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(waiting
           ? tr('הוסרת מרשימת ההמתנה', 'Removed from the waitlist')
-          : tr('נשלח לך מייל אם השעה מתפנה 🔔', "We'll email you if it frees up 🔔"))));
+          : tr('נשלח לך מייל אם השעה מתפנה', "We'll email you if it frees up"))));
     } catch (e) {
       if (mounted) showAppError(context, e);
     }
@@ -10367,7 +10367,7 @@ class _BookingScreenState extends State<BookingScreen> {
       if (slotExisting.docs.isNotEmpty && !courtOpenBooking(widget.stadium)) {
         setState(() { _booking = false; });
         if (context.mounted) _dlg(
-          tr('שעה תפוסה ❌', 'Slot Taken ❌'),
+          tr('שעה תפוסה', 'Slot Taken'),
           tr('$label כבר תפוס. בחר שעה אחרת.', '$label is already booked.'),
           err: true,
         );
@@ -10377,7 +10377,7 @@ class _BookingScreenState extends State<BookingScreen> {
         setState(() { _booking = false; });
         final otherStadium = (userExisting.docs.first.data()['stadiumName'] as String?) ?? '';
         if (context.mounted) _dlg(
-          tr('כבר הזמנת ❌', 'Already Booked ❌'),
+          tr('כבר הזמנת', 'Already Booked'),
           tr('כבר יש לך הזמנה באותה שעה ב-$otherStadium',
              'You already have a booking at this time at $otherStadium'),
           err: true,
@@ -10465,7 +10465,7 @@ class _BookingScreenState extends State<BookingScreen> {
       setState(() { _booking = false; });
       if (e is FirebaseException && (e.code == 'already-exists' || e.code == 'permission-denied')) {
         if (context.mounted) _dlg(
-          tr('שעה תפוסה ❌', 'Slot Taken ❌'),
+          tr('שעה תפוסה', 'Slot Taken'),
           tr('$label כבר תפוס. בחר שעה אחרת.', '$label is already booked.'),
           err: true,
         );
@@ -10479,7 +10479,7 @@ class _BookingScreenState extends State<BookingScreen> {
     try {
       await FirebaseFirestore.instance.collection('notifications').add({
         'userId': user?.uid,
-        'title': tr('ההזמנה אושרה ✅','Booking Confirmed ✅'),
+        'title': tr('ההזמנה אושרה','Booking Confirmed'),
         'body': tr('ההזמנה שלך ב-${widget.stadium['name']} ב-${_days[_selDay]['name']} $date • $label', 'Your booking at ${widget.stadium['name']} on ${_days[_selDay]['name']} $date • $label'),
         'read': false, 'createdAt': DateTime.now().toIso8601String(),
       });
@@ -10492,7 +10492,7 @@ class _BookingScreenState extends State<BookingScreen> {
     showDialog(context: context, builder: (dialogContext) => AlertDialog(
       scrollable: true,
       backgroundColor: cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text(tr('ההזמנה אושרה! 🎉','Booking Confirmed! 🎉'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
+      title: Text(tr('ההזמנה אושרה!','Booking Confirmed!'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
           child: Column(children: [Text(widget.stadium['name'], style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold)), Text('${_days[_selDay]['name']} $date • $label', style: TextStyle(color: textSecondary, fontSize: 13))])),
@@ -10654,7 +10654,7 @@ class _BookingScreenState extends State<BookingScreen> {
       });
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('הבקשה נשלחה למנהל. תקבל הודעה כשהוא יענה 🔔', "Request sent. You'll get a notification when the manager answers 🔔")),
+        content: Text(tr('הבקשה נשלחה למנהל. תקבל הודעה כשהוא יענה', "Request sent. You'll get a notification when the manager answers")),
         backgroundColor: accentGreen,
       ));
     } catch (e) {
@@ -11279,20 +11279,20 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
       try {
         await FirebaseFirestore.instance.collection('notifications').add({
           'userId': user?.uid,
-          'title': tr('הצטרפת למשחק! 🎾','You joined a game! 🎾'),
+          'title': tr('הצטרפת למשחק!','You joined a game!'),
           'body': tr('הצטרפת ל-${_booking!['stadiumName']} ב-${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}', 'You joined ${_booking!['stadiumName']} on ${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}'),
           'read': false, 'createdAt': DateTime.now().toIso8601String(),
         });
         await FirebaseFirestore.instance.collection('notifications').add({
           'userId': _booking!['userId'],
-          'title': tr('שחקן חדש הצטרף! 👥','New player joined! 👥'),
+          'title': tr('שחקן חדש הצטרף!','New player joined!'),
           'body': tr('$_myName הצטרף למשחק שלך ב-${_booking!['stadiumName']}', '$_myName joined your game at ${_booking!['stadiumName']}'),
           'read': false, 'createdAt': DateTime.now().toIso8601String(),
         });
       } catch (_) {/* non-critical */}
       final p = List<String>.from((_booking!['players'] as List?) ?? const []);
       if (!p.contains(_myName)) p.add(_myName);
-      setState(() { _booking = {..._booking!, 'players': p}; _success=tr('הצטרפת! 🎉',"You're in! 🎉"); _loading=false; _joined=true; });
+      setState(() { _booking = {..._booking!, 'players': p}; _success=tr('הצטרפת!',"You're in!"); _loading=false; _joined=true; });
       return;
     }
     // Football (unchanged).
@@ -11307,17 +11307,17 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     final user = FirebaseAuth.instance.currentUser;
     await FirebaseFirestore.instance.collection('notifications').add({
       'userId': user?.uid,
-      'title': tr('הצטרפת למשחק! ⚽','You joined a game! ⚽'),
+      'title': tr('הצטרפת למשחק!','You joined a game!'),
       'body': tr('הצטרפת ל-${_booking!['stadiumName']} ב-${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}', 'You joined ${_booking!['stadiumName']} on ${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}'),
       'read': false, 'createdAt': DateTime.now().toIso8601String(),
     });
     await FirebaseFirestore.instance.collection('notifications').add({
       'userId': _booking!['userId'],
-      'title': tr('שחקן חדש הצטרף! 👥','New player joined! 👥'),
+      'title': tr('שחקן חדש הצטרף!','New player joined!'),
       'body': tr('$_myName הצטרף למשחק שלך ב-${_booking!['stadiumName']}', '$_myName joined your game at ${_booking!['stadiumName']}'),
       'read': false, 'createdAt': DateTime.now().toIso8601String(),
     });
-    setState(() { _success=tr('הצטרפת! 🎉',"You're in! 🎉"); _loading=false; _joined=true; });
+    setState(() { _success=tr('הצטרפת!',"You're in!"); _loading=false; _joined=true; });
   }
 
   Future<void> _leave() async {
@@ -11966,7 +11966,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
           indicatorColor: accentGreen,
           labelColor: accentGreen,
           unselectedLabelColor: textSecondary,
-          tabs: [Tab(text: tr('עתידיות 📅','Upcoming 📅')), Tab(text: tr('היסטוריה 📖','History 📖'))],
+          tabs: [Tab(text: tr('עתידיות','Upcoming')), Tab(text: tr('היסטוריה','History'))],
         ),
       ),
       body: RefreshIndicator(
@@ -12415,7 +12415,7 @@ class _StadiumImageScreenState extends State<StadiumImageScreen> {
 
       setState(() { _currentUrl = url; _uploading = false; });
       if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('התמונה הועלתה! 🎨', 'Image uploaded! 🎨')), backgroundColor: accentGreen)); }
+        content: Text(tr('התמונה הועלתה!', 'Image uploaded!')), backgroundColor: accentGreen)); }
     } catch (e) {
       setState(() => _uploading = false);
       if (mounted) { ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -12507,7 +12507,7 @@ class _StadiumImageScreenState extends State<StadiumImageScreen> {
             child: Row(children: [
               const Icon(Icons.info_outline, color: Colors.blue, size: 16), const SizedBox(width: 8),
               Expanded(child: Text(
-                tr('💡 התמונה תוצג במסך הבית של האפליקציה על כרטיס המגרש', '💡 The image will appear on the stadium card in the home screen'),
+                tr('התמונה תוצג במסך הבית של האפליקציה על כרטיס המגרש', 'The image will appear on the stadium card in the home screen'),
                 style: const TextStyle(color: Colors.blue, fontSize: 12))),
             ])),
         ]),
@@ -12578,7 +12578,7 @@ class _VenueImageScreenState extends State<VenueImageScreen> {
       if (!mounted) return;
       setState(() { _currentUrl = dataUrl; _uploading = false; _progress = 1; });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('התמונה נשמרה! 🎨', 'Image saved! 🎨')),
+        content: Text(tr('התמונה נשמרה!', 'Image saved!')),
         backgroundColor: accentGreen,
       ));
     } on FirebaseException catch (e) {
@@ -12741,7 +12741,7 @@ class _VenueImageScreenState extends State<VenueImageScreen> {
               const Icon(Icons.info_outline, color: Colors.blue, size: 16), const SizedBox(width: 8),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(
-                  tr('💡 התמונה תוצג בכרטיס המתחם במסך הבית', '💡 The image will appear on the venue card in the home screen'),
+                  tr('התמונה תוצג בכרטיס המתחם במסך הבית', 'The image will appear on the venue card in the home screen'),
                   style: const TextStyle(color: Colors.blue, fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
@@ -12765,7 +12765,7 @@ class ContactScreen extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: value));
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(tr('$label הועתק 📋', '$label copied 📋')),
+      content: Text(tr('$label הועתק', '$label copied')),
       backgroundColor: accentGreen,
       duration: const Duration(seconds: 2),
     ));
