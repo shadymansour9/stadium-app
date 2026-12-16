@@ -1,33 +1,21 @@
 import 'package:flutter/material.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
 import '../services/court_photos.dart';
 import '../services/lang.dart';
+import 'design/design.dart';
 
 /// "Navigate with Waze / Google Maps", shown when the court has a location.
+/// Two secondary buttons (DESIGN.md 6: neutral border, no brand colours).
 Widget navigateButtons(BuildContext context, Map<String, dynamic> court) {
   if (!courtHasLocation(court)) return const SizedBox.shrink();
-  Widget btn(String id, String label, Color color, Uri uri) => Expanded(child: Semantics(
-    identifier: id,
-    button: true,
-    container: true,
-    child: OutlinedButton.icon(
-      onPressed: () => openExternalLink(context, uri),
-      icon: Icon(Icons.navigation_rounded, size: 18, color: color),
-      label: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w800)),
-      style: OutlinedButton.styleFrom(
-        side: BorderSide(color: color.withValues(alpha: 0.5)),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-      ),
-    ),
-  ));
   return Row(children: [
-    btn('navigate_waze', tr('נווט ב-Waze', 'Waze'), const Color(0xFF1F9BD7), wazeUri(court)),
-    const SizedBox(width: spaceSm),
-    btn('navigate_maps', tr('Google Maps', 'Google Maps'), const Color(0xFF34A853), googleMapsUri(court)),
+    Expanded(child: SecondaryButton(label: 'Waze', icon: Icons.navigation_outlined, semanticsId: 'navigate_waze',
+      onPressed: () => openExternalLink(context, wazeUri(court)))),
+    const SizedBox(width: AppSpace.s12),
+    Expanded(child: SecondaryButton(label: 'Google Maps', icon: Icons.map_outlined, semanticsId: 'navigate_maps',
+      onPressed: () => openExternalLink(context, googleMapsUri(court)))),
   ]);
 }
 

@@ -150,6 +150,13 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - **RSVP on the card:** if the user hasn't answered → `warning` badge "ממתין לאישור שלך", the line "אתה מגיע למשחק?", and two buttons side by side: `PrimaryButton` "מגיע" + `SecondaryButton` "לא מגיע". After "מגיע" → accent badge with a check icon "אישרת הגעה" and buttons become `PrimaryButton` "לחדר המשחק" + `SecondaryButton` "שינוי". After "לא מגיע" → `danger` badge "לא מגיע" + the same two buttons. Uses the same attendance data as the match room.
   - Sports `AppChip`s → "מגרשים קרובים" list of `StadiumCard`s.
 - **Venue / booking:** venue photo (radius md, 16:9) → name `h1` + city `label` → date strip (7 days, selected = accent fill) → grid of `SlotPill`s (3 columns) → sticky bottom bar on `surface` with price (`display` small/`h1`) + PrimaryButton.
+  - Inner screen: `AppTopBar` "הזמנת מגרש" centered, round back at the start, one round action at the end (copy the court's link). Content in one centered column (max 720).
+  - Photo: swipeable court photos with page dots, else the drawn pitch; 16:9 but **at most 300 px high** on wide screens so the times stay in view.
+  - Under the name: one `label` line "city · sport · up to 2 amenities" (max 2 lines), the address, Waze / Google Maps as two `SecondaryButton`s, the venue's courts as `AppChip`s.
+  - Date strip: exactly 7 tiles across the column (weekday `caption` above the day number), the next 7 days scroll.
+  - "שעות פנויות" `h2` + "משחק של N דק'" `label` at the end; pills show the start time; a legend (פנוי · תפוס · ההזמנה שלך) under the grid. 4 columns when the column is wider than ~520.
+  - Players see free / taken only (why a time is taken is the admin's business). **Mine** = the player's own booking or joined game at that court and time. A taken time the player can wait for shows a small bell; tapping it opens the waitlist dialog.
+  - Bottom bar: the button waits (disabled) and the line says "בחר שעה" until a time is picked; then the line shows the range "20:00–21:30".
 - **My bookings:** segmented control (Upcoming / Past) → cards: date column at start (day number in `h1`, month in `caption`), details, `StatusBadge` at end.
 - **Match room:**
   - Header card: big time, date · venue, `StatusBadge` "מאושר · בעוד X ימים", join code (tabular, letter-spaced) with copy.

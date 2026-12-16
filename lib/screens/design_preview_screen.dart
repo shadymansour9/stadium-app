@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/lang.dart';
 import '../theme/colors.dart' show toggleAppTheme;
 import '../widgets/design/design.dart';
+import 'booking_preview_screen.dart';
 import 'home_preview_screen.dart';
 
 // ==================== DESIGN PREVIEW (debug builds only) ====================
@@ -11,10 +12,11 @@ import 'home_preview_screen.dart';
 
 /// The preview page for a route name: /design-preview, or a screen
 /// fixture (/design-preview/home, home-yes, home-no, home-nogame,
-/// home-guest).
+/// home-guest, booking).
 Widget designPreviewFor(String name) {
   final page = Uri.parse(name).pathSegments;
   if (page.length > 1 && page[1].startsWith('home')) return HomePreviewScreen(variant: page[1]);
+  if (page.length > 1 && page[1] == 'booking') return const BookingPreviewScreen();
   return const DesignPreviewScreen();
 }
 
