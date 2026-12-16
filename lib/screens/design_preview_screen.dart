@@ -53,13 +53,13 @@ class _DesignPreviewScreenState extends State<DesignPreviewScreen> {
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Design preview',
+        title: tr('תצוגת עיצוב', 'Design preview'),
         showBack: false,
         actions: [
           CircleIconButton(icon: context.isLight ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-            tooltip: 'Theme', semanticsId: 'preview_theme', onPressed: () => setState(toggleAppTheme)),
+            tooltip: tr('ערכת צבעים', 'Theme'), semanticsId: 'preview_theme', onPressed: () => setState(toggleAppTheme)),
           const SizedBox(width: AppSpace.s8),
-          CircleIconButton(icon: Icons.translate_rounded, tooltip: 'Language', semanticsId: 'preview_lang',
+          CircleIconButton(icon: Icons.translate_rounded, tooltip: tr('שפה', 'Language'), semanticsId: 'preview_lang',
             onPressed: () => toggleAppLanguage(context)),
         ],
       ),
@@ -112,9 +112,9 @@ class _DesignPreviewScreenState extends State<DesignPreviewScreen> {
             Row(children: [
               GhostButton(label: tr('הכל', 'See all'), onPressed: () {}),
               const Spacer(),
-              CircleIconButton(icon: Icons.ios_share_rounded, tooltip: 'Share', onPressed: () {}),
+              CircleIconButton(icon: Icons.ios_share_rounded, tooltip: tr('שיתוף', 'Share'), onPressed: () {}),
               const SizedBox(width: AppSpace.s8),
-              CircleIconButton(icon: Icons.favorite_border_rounded, tooltip: 'Save', onPressed: () {}),
+              CircleIconButton(icon: Icons.favorite_border_rounded, tooltip: tr('שמירה', 'Save'), onPressed: () {}),
             ]),
           ]),
           _section(tr('כרטיס', 'Card'), [
@@ -149,8 +149,9 @@ class _DesignPreviewScreenState extends State<DesignPreviewScreen> {
           ]),
           _section(tr('צ׳יפים ותגיות', 'Chips & badges'), [
             Wrap(spacing: AppSpace.s8, children: [
-              for (final s in ['football', 'padel', 'tennis', 'basketball'])
-                AppChip(label: s, selected: _chip == s, semanticsId: 'preview_chip_$s', onTap: () => setState(() => _chip = s)),
+              for (final (s, label) in [('football', tr('כדורגל', 'Football')), ('padel', tr('פאדל', 'Padel')),
+                  ('tennis', tr('טניס', 'Tennis')), ('basketball', tr('כדורסל', 'Basketball'))])
+                AppChip(label: label, selected: _chip == s, semanticsId: 'preview_chip_$s', onTap: () => setState(() => _chip = s)),
             ]),
             const SizedBox(height: AppSpace.s12),
             Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../services/lang.dart';
 import '../../theme/app_dimens.dart';
 import '../../theme/app_text.dart';
 import '../../theme/app_theme.dart';
@@ -29,13 +30,12 @@ class _SlotPillState extends State<SlotPill> {
   Widget build(BuildContext context) {
     final c = context.colors;
     final t = context.text;
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     final (Color bg, Color line, double width, Color fg, Color dot) = switch (widget.state) {
-      SlotState.free => (c.surface, c.border, 1.0, c.textPrimary, c.accent),
+      // Dots and outlines use accentText: lime on white is invisible (= accent in dark).
+      SlotState.free => (c.surface, c.border, 1.0, c.textPrimary, c.accentText),
       SlotState.selected => (c.accent, c.accent, 1.0, c.onAccent, c.onAccent),
       SlotState.booked => (c.bg, c.border, 1.0, c.textDisabled, c.textDisabled),
-      // The outline is accentText: in light mode lime is for fills only.
-      SlotState.mine => (c.surface, c.accentText, 1.5, c.accentText, c.accent),
+      SlotState.mine => (c.surface, c.accentText, 1.5, c.accentText, c.accentText),
     };
     final pill = AnimatedScale(
       scale: _down ? 0.97 : 1,
@@ -57,7 +57,7 @@ class _SlotPillState extends State<SlotPill> {
             style: t.bodyStrong.tabular.copyWith(color: fg))),
           if (widget.state == SlotState.mine) ...[
             const SizedBox(width: AppSpace.s8),
-            Text(rtl ? 'שלך' : 'Yours', style: t.caption.copyWith(color: c.accentText)),
+            Text(tr('שלך', 'Yours'), style: t.caption.copyWith(color: c.accentText)),
           ],
           if (widget.trailing != null) ...[
             const SizedBox(width: AppSpace.s4),

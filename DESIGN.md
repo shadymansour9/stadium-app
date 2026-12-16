@@ -108,14 +108,16 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **`DangerButton`** — like Secondary but `danger` text and border. Never a red fill.
 - **`StadiumCard`** — `surface`, 1px `border`, radius md, padding 16, no shadow. Optional `onTap` with `surfaceRaised` pressed state.
 - **`SlotPill`** (time slot) — height 44, radius sm, time in `bodyStrong` + tabular.
-  - free: `surface` + 1px `accent` border + small 6px accent dot
-  - selected: `accent` fill + `onAccent` text
-  - booked: `bg` fill + `textDisabled`, line-through not used
-  - mine: 1.5px `accent` border + "שלך / Yours" caption
-- **`AppChip` (filters, sport type)** — height 36, radius full, unselected `surface` + border; selected `accentSoft` bg + `accent` text.
+  - free: `surface` + 1px `border` (neutral, as in the reference) + small 6px dot in `accent` (dark) / `accentText` #4D7C0F (light — lime on white is invisible)
+  - selected: `accent` fill + `onAccent` text and dot
+  - booked: `bg` fill + 1px `border` + `textDisabled` text and dot, line-through not used
+  - mine: 1.5px `accentText` border (= `accent` in dark) + "שלך / Yours" caption + the free dot
+- **`AppChip` (filters, sport type)** — height 36, radius full, unselected `surface` + border; selected `accentSoft` bg + `accent` text. Chips sit in one row that wraps (`Wrap`), never one chip per line. Every label goes through `tr()` — no English in Hebrew mode.
 - **`StatusBadge`** — caption text, radius sm, padding 4×8, bg = status color @ 14%, text = status color.
 - **`AppTextField`** — height 52, `surface`, 1px `border`, radius md, label above field (label style, `textSecondary`), focus = 1.5px `accent` border. Errors in `danger` label under the field.
-- **`AppTopBar`** — `bg` background, no elevation, no divider, title `h2` aligned to start. Icons `textSecondary` 22px.
+- **`AppTopBar`** — `bg` background, no elevation, no divider, title `h2`. Icons `textSecondary` 22px.
+  - Inner screens with a back button (Booking, Match room, …): title **centered**, round bordered back button at the start, optional round action at the end.
+  - Main tab screens (Home, My bookings, Profile, …): logo/title at the **start**, no back button.
 - **Bottom navigation** — `bg` with 1px top `border`; active icon + label `accent`, inactive `textSecondary`; no indicator pill.
 - **`SectionHeader`** — `h2` title + optional ghost action at the end ("הכל / See all").
 - **`EmptyState`** — 48px outline icon in `textSecondary`, `h2` title, `body` subtitle, optional PrimaryButton. No emojis, no illustrations with colors.

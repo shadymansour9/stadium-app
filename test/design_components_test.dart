@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stadium_app/screens/design_preview_screen.dart';
+import 'package:stadium_app/services/lang.dart';
 import 'package:stadium_app/widgets/design/design.dart';
 
 Widget app(Widget child, {bool light = false, TextDirection dir = TextDirection.rtl}) => MaterialApp(
@@ -94,12 +95,25 @@ void main() {
       expect(style.decoration, isNot(TextDecoration.lineThrough));
     });
 
-    testWidgets('mine: 1.5 accent border and "Yours" in each language', (tester) async {
+    testWidgets('mine: 1.5 accent border and "Yours" through tr()', (tester) async {
+      addTearDown(() => isHebrew = true);
       await tester.pumpWidget(app(const SizedBox(width: 160, child: SlotPill(time: '21:30', state: SlotState.mine))));
       expect(find.text('שלך'), findsOneWidget);
       expect((deco(tester).border! as Border).top.width, 1.5);
-      await tester.pumpWidget(app(const SizedBox(width: 160, child: SlotPill(time: '21:30', state: SlotState.mine)), dir: TextDirection.ltr));
+      isHebrew = false;
+      await tester.pumpWidget(app(const SizedBox(width: 161, child: SlotPill(time: '21:30', state: SlotState.mine)), dir: TextDirection.ltr));
       expect(find.text('Yours'), findsOneWidget);
+    });
+
+    testWidgets('free dot: lime in dark, dark green in light', (tester) async {
+      Color dot() => (tester.widgetList<Container>(find.descendant(of: find.byType(SlotPill), matching: find.byType(Container)))
+          .map((c) => c.decoration).whereType<BoxDecoration>().firstWhere((d) => d.shape == BoxShape.circle)).color!;
+      await tester.pumpWidget(app(const SizedBox(width: 120, child: SlotPill(time: '20:00', state: SlotState.free))));
+      expect(dot(), AppColors.dark.accent);
+      await tester.pumpWidget(app(const SizedBox(width: 120, child: SlotPill(time: '20:00', state: SlotState.free)), light: true));
+      await tester.pumpAndSettle();
+      expect(dot(), AppColors.light.accentText);
+      expect((deco(tester).border! as Border).top.color, AppColors.light.border);
     });
 
     testWidgets('a tap scales down and back', (tester) async {
@@ -192,15 +206,29 @@ void main() {
       expect(taps, 1);
     });
 
-    testWidgets('AppTopBar: back button at the start (right in RTL)', (tester) async {
+    testWidgets('AppTopBar inner screen: round back at the start (right in RTL), title centered', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: const Scaffold(body: SizedBox())));
       final nav = tester.state<NavigatorState>(find.byType(Navigator));
       nav.push(MaterialPageRoute<void>(builder: (_) => const Directionality(textDirection: TextDirection.rtl,
         child: Scaffold(appBar: AppTopBar(title: 'הזמנת מגרש')))));
       await tester.pumpAndSettle();
-      final back = tester.getCenter(find.byType(IconButton));
+      final back = tester.getCenter(find.byType(CircleIconButton));
       final title = tester.getCenter(find.text('הזמנת מגרש'));
       expect(back.dx, greaterThan(title.dx));
+      expect(title.dx, closeTo(195, 1));
+    });
+
+    testWidgets('AppTopBar main tab: no back, title at the start', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: const Directionality(textDirection: TextDirection.rtl,
+        child: Scaffold(appBar: AppTopBar(title: 'ההזמנות שלי')))));
+      expect(find.byType(CircleIconButton), findsNothing);
+      expect(tester.getTopRight(find.text('ההזמנות שלי')).dx, closeTo(390 - AppSpace.screen, 1));
     });
   });
 
