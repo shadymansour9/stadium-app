@@ -278,6 +278,13 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
                         HomeHero(
                           firstName: firstName,
                           onFind: () {
+                            // One court to choose from: go straight to booking it.
+                            // On a wide screen the list is already in view, so
+                            // scrolling alone looked like the button did nothing.
+                            if (shownVenues.length == 1) {
+                              openVenueBooking(context, shownVenues.first);
+                              return;
+                            }
                             final c = _courtsKey.currentContext;
                             if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
                           },
