@@ -1,87 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
-import '../services/lang.dart';
 
-// ==================== HOME HERO ====================
-// The top of the player's home: a pitch drawn in code where a ball moves
-// between players (light, no video), the headline and "find a court".
-// Nothing here is real data: no "live" scores, just the mood.
-
-class HomeHero extends StatelessWidget {
-  final String? firstName;
-  final VoidCallback onFind;
-  const HomeHero({super.key, this.firstName, required this.onFind});
-
-  @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final mobile = width < 700;
-    final hour = DateTime.now().hour;
-    final evening = hour >= 17 || hour < 4;
-    final name = (firstName ?? '').trim();
-    return Semantics(
-      identifier: 'home_hero',
-      container: true,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: SizedBox(
-          height: mobile ? 310 : 330,
-          child: Stack(fit: StackFit.expand, children: [
-            const RepaintBoundary(child: AnimatedPitch()),
-            // Darker at the bottom so the text reads on any frame.
-            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-              begin: Alignment.topCenter, end: Alignment.bottomCenter,
-              colors: [Colors.black.withValues(alpha: 0), Colors.black.withValues(alpha: 0.55)],
-              stops: const [0.5, 1],
-            ))),
-            Padding(
-              padding: EdgeInsets.all(mobile ? spaceMd : spaceLg),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (name.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(20)),
-                    child: Text(tr('היי $name', 'Hi $name'),
-                      style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                  ),
-                const Spacer(),
-                Text(evening ? tr('הערב משחקים.', 'Tonight we play.') : tr('היום משחקים.', 'Today we play.'),
-                  style: TextStyle(color: Colors.white, fontSize: mobile ? 30 : 38, fontWeight: FontWeight.w900, height: 1.1)),
-                const SizedBox(height: 4),
-                Text(tr('המגרש שלך. הקבוצה שלך. המשחק שלך.', 'Your pitch. Your team. Your game.'),
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(height: spaceSm),
-                Semantics(
-                  identifier: 'home_find_court',
-                  button: true,
-                  container: true,
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: onFind,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: accentGreen,
-                        foregroundColor: onAccent,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      ),
-                      child: Text(tr('מצא מגרש עכשיו', 'Find a court now'),
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-                    ),
-                  ),
-                ),
-              ]),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
+// ==================== NIGHT PITCH ====================
+// A pitch drawn in code where a ball moves between players. Home used it
+// as its hero before the video band (home/hero_video_band.dart); the match
+// room's lineup (DESIGN.md 8) builds on it.
 
 /// The hero's lime: the brand accent of the dark look, also in light mode
 /// (the hero is always a night pitch).

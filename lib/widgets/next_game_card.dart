@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
-import '../services/booking_logic.dart';
+import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
+import '../home/attendance.dart';
+import '../home/home_widgets.dart';
 import '../home/match_room.dart';
+import '../home/next_game.dart';
+import 'design/design.dart';
 
-/// Home reminder: the player's next game, today or tomorrow.
 /// "Starts in 2:14:05", ticking every second; days when it's further off,
 /// "Playing now" during the game.
 class GameCountdown extends StatefulWidget {
@@ -79,67 +80,77 @@ class _GameCountdownState extends State<GameCountdown> {
   }
 }
 
-class NextGameCard extends StatelessWidget {
-  const NextGameCard({super.key});
+/// The signed-in player's next game this week, booked or joined (the same
+/// two queries as My bookings). [builder] gets null while loading is
+/// [loading], and null after it when there's no game.
+class NextGameFeed extends StatefulWidget {
+  final String uid;
+  final Widget Function(BuildContext context, NextGame? game, bool loading) builder;
+  const NextGameFeed({super.key, required this.uid, required this.builder});
 
   @override
-  Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null || user.isAnonymous) return const SizedBox.shrink();
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: FirebaseFirestore.instance.collection('bookings').where('userId', isEqualTo: user.uid).snapshots(),
-      builder: (ctx, snap) {
-        final now = DateTime.now();
-        final until = DateTime(now.year, now.month, now.day + 2);
-        Map<String, dynamic>? next;
-        DateTime? nextStart;
-        String? nextId;
-        for (final d in snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
-          final s = bookingStart(d.data());
-          if (s == null || s.isBefore(now) || !s.isBefore(until)) continue;
-          if (nextStart == null || s.isBefore(nextStart)) {
-            next = d.data();
-            nextId = d.id;
-            nextStart = s;
-          }
-        }
-        if (next == null || nextStart == null) return const SizedBox.shrink();
-        final isToday = nextStart.day == now.day && nextStart.month == now.month;
-        final hhmm = '${nextStart.hour.toString().padLeft(2, '0')}:${nextStart.minute.toString().padLeft(2, '0')}';
-        return Padding(
-          padding: const EdgeInsets.only(top: spaceMd),
-          child: Semantics(
-            identifier: 'next_game_card',
-            button: true,
-            container: true,
-            child: Material(
-              color: accentGreen.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(radiusLg),
-              child: InkWell(
-                onTap: () => navigateTo(context, MatchRoomScreen(bookingId: nextId!)),
-                borderRadius: BorderRadius.circular(radiusLg),
-                child: Padding(
-                  padding: const EdgeInsets.all(spaceSm),
-                  child: Row(children: [
-                    Icon(Icons.alarm, color: accentGreen, size: 28),
-                    const SizedBox(width: spaceSm),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(isToday ? tr('יש לך משחק היום ב-$hhmm', 'You have a game today at $hhmm')
-                                   : tr('יש לך משחק מחר ב-$hhmm', 'You have a game tomorrow at $hhmm'),
-                        style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 2),
-                      Text((next['stadiumName'] as String?) ?? '', style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      GameCountdown(start: nextStart, durationMinutes: (next['durationMinutes'] as int?) ?? 60, big: true),
-                    ])),
-                    Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: accentGreen),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
+  State<NextGameFeed> createState() => _NextGameFeedState();
+}
+
+class _NextGameFeedState extends State<NextGameFeed> {
+  late Stream<QuerySnapshot<Map<String, dynamic>>> _own;
+  late Stream<QuerySnapshot<Map<String, dynamic>>> _joined;
+
+  void _listen() {
+    final bookings = FirebaseFirestore.instance.collection('bookings');
+    _own = bookings.where('userId', isEqualTo: widget.uid).snapshots();
+    _joined = bookings.where('playerIds', arrayContains: widget.uid).snapshots();
   }
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(NextGameFeed old) {
+    super.didUpdateWidget(old);
+    if (old.uid != widget.uid) _listen();
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: _own,
+    builder: (context, own) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _joined,
+      builder: (context, joined) {
+        final loading = (!own.hasData && !own.hasError) || (!joined.hasData && !joined.hasError);
+        if (loading) return widget.builder(context, null, true);
+        final docs = <String, Map<String, dynamic>>{
+          for (final d in [...?own.data?.docs, ...?joined.data?.docs]) d.id: d.data(),
+        };
+        return widget.builder(context, pickNextGame(docs, DateTime.now()), false);
+      },
+    ),
+  );
+}
+
+/// Home's card for [game]: a skeleton while loading, "find a court" when
+/// there's no game, else the game with the RSVP.
+Widget nextGameCard(BuildContext context, {required String uid, required NextGame? game, required bool loading,
+    required VoidCallback onFind}) {
+  if (loading) return const Skeleton.card(height: 236);
+  if (game == null) return NoGameCard(onFind: onFind);
+  return NextGameView(
+    key: ValueKey(game.id),
+    game: game,
+    attendance: attendanceOf(game.booking, uid),
+    now: DateTime.now(),
+    onAnswer: (value) async {
+      try {
+        await setAttendance(game.id, uid, value);
+        return true;
+      } catch (e) {
+        if (context.mounted) showAppError(context, e);
+        return false;
+      }
+    },
+    onOpenRoom: () => navigateTo(context, MatchRoomScreen(bookingId: game.id)),
+  );
 }

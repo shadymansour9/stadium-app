@@ -70,12 +70,13 @@ class _StadiumAppState extends State<StadiumApp> {
     theme: AppTheme.light(),
     darkTheme: AppTheme.dark(),
     themeMode: isLightMode ? ThemeMode.light : ThemeMode.dark,
-    // Debug builds only: #/design-preview opens the design system page
-    // straight away (the splash would navigate away from it).
+    // Debug builds only: #/design-preview (and its screen fixtures, such as
+    // #/design-preview/home-yes) opens straight away (the splash would
+    // navigate away from it).
     // Every other route name (the app pushes widgets, not names) is the splash.
     onGenerateInitialRoutes: (name) => [
       MaterialPageRoute<void>(builder: (_) =>
-        kDebugMode && name == '/design-preview' ? const DesignPreviewScreen() : const SplashScreen()),
+        kDebugMode && name.startsWith('/design-preview') ? designPreviewFor(name) : const SplashScreen()),
     ],
     onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => const SplashScreen()),
     builder: (context, child) => Directionality(

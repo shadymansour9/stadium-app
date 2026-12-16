@@ -2,11 +2,21 @@ import 'package:flutter/material.dart';
 import '../services/lang.dart';
 import '../theme/colors.dart' show toggleAppTheme;
 import '../widgets/design/design.dart';
+import 'home_preview_screen.dart';
 
 // ==================== DESIGN PREVIEW (debug builds only) ====================
 // Every Night Match token and component in every state, in the current
 // theme and language: open the debug web build at #/design-preview.
 // Sample data only; nothing here reads or writes Firestore.
+
+/// The preview page for a route name: /design-preview, or a screen
+/// fixture (/design-preview/home, home-yes, home-no, home-nogame,
+/// home-guest).
+Widget designPreviewFor(String name) {
+  final page = Uri.parse(name).pathSegments;
+  if (page.length > 1 && page[1].startsWith('home')) return HomePreviewScreen(variant: page[1]);
+  return const DesignPreviewScreen();
+}
 
 class DesignPreviewScreen extends StatefulWidget {
   const DesignPreviewScreen({super.key});

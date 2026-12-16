@@ -18,6 +18,7 @@ import '../widgets/booking_share_panel.dart';
 import '../widgets/court_info.dart';
 import '../widgets/design_widgets.dart';
 import '../widgets/next_game_card.dart';
+import 'attendance.dart';
 import 'home_hero.dart';
 import 'price_split.dart';
 
@@ -26,17 +27,7 @@ import 'price_split.dart';
 // (the booker splits them) and, after the game, the MVP vote. Lives on the
 // booking doc (roster, attending, teams) and bookings/{id}/votes.
 
-/// uid -> name of a booking's players: the roster, else names by position
-/// (bookings from before the roster).
-Map<String, String> bookingRoster(Map<String, dynamic> b) {
-  final ids = ((b['playerIds'] as List?) ?? const []).map((e) => '$e').where((s) => s.isNotEmpty).toList();
-  final names = ((b['players'] as List?) ?? const []).map((e) => '$e').toList();
-  final roster = ((b['roster'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
-  return {
-    for (var i = 0; i < ids.length; i++)
-      ids[i]: roster[ids[i]] ?? (i < names.length ? names[i] : tr('שחקן', 'Player')),
-  };
-}
+export 'attendance.dart' show bookingRoster;
 
 /// The game is over (and for 3 days after: MVP time).
 bool bookingOver(Map<String, dynamic> b, DateTime now) {
@@ -249,7 +240,13 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     Widget choice(String id, String value, IconData icon, String label, Color color) {
       final on = mine == value;
       return Expanded(child: Semantics(identifier: id, button: true, container: true, child: SizedBox(height: 52, child: OutlinedButton.icon(
-        onPressed: () => _write({'attending.$_uid': value}),
+        onPressed: () async {
+          try {
+            await setAttendance(widget.bookingId, _uid, value);
+          } catch (e) {
+            if (mounted) showAppError(context, e);
+          }
+        },
         icon: Icon(icon, size: 20, color: on ? onAccent : color),
         label: Text(label, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: on ? onAccent : color)),
         style: OutlinedButton.styleFrom(
@@ -279,7 +276,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
         stat(open, tr('עוד לא ענו', 'No answer'), textSecondary),
       ]),
       const SizedBox(height: spaceSm),
-      playersFill(have: yes, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b)),
+      playersFill(have: yes, max: bookingMaxPlayers(b), amount: bookingAmount(b)),
       const SizedBox(height: spaceSm),
       for (final e in roster.entries)
         Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import '../theme/colors.dart';
+import '../widgets/design/design.dart';
 import '../services/auth_service.dart';
 import '../services/catalog.dart';
 import '../services/lang.dart';
@@ -49,40 +49,6 @@ class _PlayerShellState extends State<PlayerShell> {
 
   void select(int tab) => setState(() { _tab = tab; _visit++; });
 
-  Widget _item(int i, String id, IconData icon, String label) {
-    final sel = _tab == i;
-    return Expanded(
-      child: Semantics(
-        identifier: id,
-        button: true,
-        selected: sel,
-        container: true,
-        child: InkWell(
-          onTap: () => select(i),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                decoration: BoxDecoration(
-                  color: sel ? accentGreen.withValues(alpha: 0.15) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(icon, size: 22, color: sel ? accentGreen : textSecondary),
-              ),
-              const SizedBox(height: 3),
-              Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? accentGreen : textSecondary)),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -90,9 +56,9 @@ class _PlayerShellState extends State<PlayerShell> {
       canPop: _tab == 0,
       onPopInvokedWithResult: (didPop, _) { if (!didPop) select(0); },
       child: Scaffold(
-        backgroundColor: bgColor,
         body: IndexedStack(index: _tab, children: [
-          const VenueSelectionScreen(),
+          // Off Home, its hero video stops (TickerMode off).
+          TickerMode(enabled: _tab == 0, child: const VenueSelectionScreen()),
           _tab != 1 ? const SizedBox.shrink()
             : isGuestUser ? GuestGate(title: tr('ההזמנות שלי', 'MY BOOKINGS'), message: tr('התחבר כדי לראות את ההזמנות שלך', 'Sign in to see your bookings'))
             : MyBookingsScreen(key: ValueKey('bookings$_visit')),
@@ -102,21 +68,16 @@ class _PlayerShellState extends State<PlayerShell> {
             : isGuestUser ? GuestGate(title: tr('פרופיל', 'PROFILE'), message: tr('התחבר כדי לראות ולערוך את הפרטים שלך', 'Sign in to see and edit your details'))
             : ProfileScreen(key: ValueKey('profile$_visit')),
         ]),
-        bottomNavigationBar: Container(
-          decoration: BoxDecoration(
-            color: cardColor,
-            border: Border(top: BorderSide(color: borderColor)),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Row(children: [
-              _item(0, 'tab_home', Icons.home_rounded, tr('בית', 'Home')),
-              _item(1, 'tab_bookings', Icons.calendar_month_rounded, tr('ההזמנות שלי', 'My bookings')),
-              _item(3, 'tab_join', Icons.group_add_rounded, tr('הצטרף', 'Join')),
-              if (anySchoolOpen()) _item(2, 'tab_school', Icons.school_rounded, tr('בית ספר', 'School')),
-              _item(4, 'tab_profile', Icons.person_rounded, tr('פרופיל', 'Profile')),
-            ]),
-          ),
+        bottomNavigationBar: AppBottomNav(
+          current: _tab,
+          onSelect: select,
+          items: [
+            AppNavItem(0, 'tab_home', Icons.home_outlined, tr('בית', 'Home')),
+            AppNavItem(1, 'tab_bookings', Icons.calendar_month_outlined, tr('ההזמנות שלי', 'My bookings')),
+            AppNavItem(3, 'tab_join', Icons.group_add_outlined, tr('הצטרף', 'Join')),
+            if (anySchoolOpen()) AppNavItem(2, 'tab_school', Icons.school_outlined, tr('בית ספר', 'School')),
+            AppNavItem(4, 'tab_profile', Icons.person_outline_rounded, tr('פרופיל', 'Profile')),
+          ],
         ),
       ),
     );
@@ -146,7 +107,6 @@ void openVenueBooking(BuildContext context, Map<String, dynamic> venue) {
   if (courts.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(tr('אין כרגע מגרשים להזמנה במקום הזה', 'No courts to book here right now')),
-      backgroundColor: colorWarning,
     ));
     return;
   }
