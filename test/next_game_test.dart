@@ -211,6 +211,48 @@ void main() {
     expect(tester.getTopRight(find.text('STADIUM')).dx, greaterThan(width - 60));
   });
 
+  test('hero height: 236 on phones, never above 260', () {
+    expect(heroHeightFor(390), kHeroHeight);
+    expect(heroHeightFor(1440), kHeroMaxHeight);
+  });
+
+  for (final wide in [false, true]) {
+    testWidgets('the hero stays dark in light mode${wide ? ', wide' : ''}', (tester) async {
+      final size = wide ? const Size(1280, 900) : const Size(390, 844);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: MediaQuery(
+          data: MediaQueryData(size: size, disableAnimations: true),
+          child: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: HomeLayout(
+            header: const HomeHeader(),
+            greeting: 'ערב טוב, יוסי',
+            line: 'בוא נמצא לך מגרש',
+            cards: [NoGameCard(onFind: () {})],
+            venuesTitle: 'מגרשים קרובים',
+          ))),
+        ),
+      ));
+      await tester.pump();
+      // White text on the dark video, also in light mode.
+      expect(tester.widget<Text>(find.text('ערב טוב, יוסי')).style?.color, AppColors.dark.textPrimary);
+      expect(tester.widget<Text>(find.text('STADIUM')).style?.color, AppColors.dark.textPrimary);
+      // A dark band with rounded bottom corners that ends above the card.
+      final clip = tester.widget<ClipRRect>(find.descendant(of: find.byType(HeroVideoBand), matching: find.byType(ClipRRect)).first);
+      expect(clip.borderRadius, const BorderRadius.vertical(bottom: Radius.circular(AppRadius.lg)));
+      final band = tester.getRect(find.byType(HeroVideoBand));
+      expect(band.height, wide ? kHeroMaxHeight : kHeroHeight);
+      expect(tester.getTopLeft(find.byType(NoGameCard)).dy, greaterThan(band.bottom));
+      // The hero text lines up with the content column (RTL: right edges).
+      expect(tester.getTopRight(find.text('ערב טוב, יוסי')).dx,
+        moreOrLessEquals(tester.getTopRight(find.byType(NoGameCard)).dx, epsilon: 0.5));
+      // One short line, clear of the middle of the video.
+      expect(tester.getSize(find.text('בוא נמצא לך מגרש')).height, lessThan(30));
+    });
+  }
+
   for (final light in [false, true]) {
     testWidgets('home layout on a phone, ${light ? 'light' : 'dark'}: poster, cards, venues', (tester) async {
       tester.view.physicalSize = const Size(390 * 3, 844 * 3);

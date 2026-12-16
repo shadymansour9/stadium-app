@@ -16,7 +16,7 @@ Goal: a premium, sporty, calm interface (think Strava / Nike Run Club dark mode)
 ## 2. Hard rules (DON'T)
 
 - ❌ No emojis anywhere in the UI (titles, buttons, empty states, snackbars).
-- ❌ No gradients, except: the subtle lime glow behind the logo on splash/login, and the dark overlay on the home hero video (section 8).
+- ❌ No gradients, except: the subtle lime glow behind the logo on splash/login, and the dark overlay on the home hero video (section 8; dark in both themes).
 - ❌ No drop shadows on cards. Use a 1px border + surface color instead.
 - ❌ No hardcoded colors, font sizes, paddings or radii in widgets. Always use theme tokens.
 - ❌ No default Material purple/blue, no default `ElevatedButton` look, no `Card` with elevation.
@@ -141,7 +141,11 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
 ## 8. Screen guidance
 
 - **Home (player):**
-  - **Hero video (top band only):** `assets/videos/stadium-hero.mp4` (real night-kick footage, silent, ~5.7 s loop) behind the header + greeting only, height ~250 px, `BoxFit.cover`, focus slightly right of center. Show `assets/videos/stadium-hero-poster.jpg` until the video is ready and on reduced motion. Overlay two gradients: top→bottom `bg`@70% → @25% (40%) → @60% (75%) → solid `bg` at the bottom, plus end→start `bg`@75% → transparent at 70% so the greeting stays readable. The video must fade fully into `bg` BEFORE the next-game card — the card and everything below sit on solid `bg`. Muted, looping, `playsInline` on web; pause when the hero scrolls out of view or the app is in the background.
+  - **Hero video (top band only):** `assets/videos/stadium-hero.mp4` (real night-kick footage, silent, ~5.7 s loop) behind the header + greeting only, `BoxFit.cover`, focus slightly right of center. Height 236 px on phones; wider screens may grow it but **cap it at ~260 px**. Show `assets/videos/stadium-hero-poster.jpg` until the video is ready and on reduced motion. Muted, looping, `playsInline` on web; pause when the hero scrolls out of view, the app is in the background or another tab covers Home.
+    - **Always dark, in both themes:** the overlays use the **dark** `bg` (#0E0F11), never the light one. Two gradients: top→bottom dark `bg`@70% → @25% (40%) → @60% (75%) → solid dark `bg` at the bottom, plus start→end dark `bg`@75% → transparent at 70% so the greeting stays readable. Greeting, wordmark and header icons on the hero use the **dark palette** (`textPrimary` white, `textSecondary` for the subtitle, round header buttons with a dark fill and `border`) in both themes.
+    - **Dark mode:** the video fades fully into `bg` BEFORE the next-game card — the card and everything below sit on solid `bg`.
+    - **Light mode:** the hero is a dark band with rounded bottom corners (radius `lg` 24) that ends above the first card (16 px gap) — no fade into the light background.
+    - **Text:** the header, greeting and subtitle align with the centered content column (same max width and 20 px padding as the cards), also on wide screens. The subtitle is one short line (e.g. "בוא נמצא לך מגרש"), max ~55% of the column width so it never runs over the ball; it truncates rather than wraps.
   - Greeting `h1` + one muted line, then the **next-game card**: label "המשחק הבא · בעוד X ימים", big `display` time, date · venue, players count `12/14` + avatar stack + "חסרים עוד N".
   - **RSVP on the card:** if the user hasn't answered → `warning` badge "ממתין לאישור שלך", the line "אתה מגיע למשחק?", and two buttons side by side: `PrimaryButton` "מגיע" + `SecondaryButton` "לא מגיע". After "מגיע" → accent badge with a check icon "אישרת הגעה" and buttons become `PrimaryButton` "לחדר המשחק" + `SecondaryButton` "שינוי". After "לא מגיע" → `danger` badge "לא מגיע" + the same two buttons. Uses the same attendance data as the match room.
   - Sports `AppChip`s → "מגרשים קרובים" list of `StadiumCard`s.

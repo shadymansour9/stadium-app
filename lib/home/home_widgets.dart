@@ -20,7 +20,7 @@ class HeaderCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
+    const c = kHeroColors; // on the hero: always the dark palette
     return SizedBox(width: AppSize.touch, height: AppSize.touch, child: Center(child: Container(
       width: 44,
       height: 44,
@@ -29,8 +29,7 @@ class HeaderCircle extends StatelessWidget {
         Icon(icon, size: AppSize.icon, color: c.textPrimary),
         if (dot)
           PositionedDirectional(top: 9, end: 10, child: Container(width: 8, height: 8,
-            // accentText: lime on a light band would vanish (DESIGN.md 6).
-            decoration: BoxDecoration(color: c.accentText, shape: BoxShape.circle, border: Border.all(color: c.bg, width: 1.5)))),
+            decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle, border: Border.all(color: c.bg, width: 1.5)))),
       ]),
     )));
   }
@@ -70,7 +69,7 @@ class HomeHeader extends StatelessWidget {
     Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: Semantics(
       identifier: 'home_screen', container: true, child: Text('STADIUM',
         maxLines: 1, overflow: TextOverflow.fade, softWrap: false, textDirection: TextDirection.ltr,
-        style: context.text.h2.copyWith(fontWeight: FontWeight.w700, letterSpacing: 2.4))))),
+        style: context.text.h2.copyWith(color: kHeroColors.textPrimary, fontWeight: FontWeight.w700, letterSpacing: 2.4))))),
     const SizedBox(width: AppSpace.s8),
     for (var i = 0; i < actions.length; i++) ...[
       if (i > 0) const SizedBox(width: AppSpace.s4),
@@ -320,16 +319,24 @@ class HomeLayout extends StatelessWidget {
       final cols = box.maxWidth < 700 ? 1 : box.maxWidth < 1100 ? 2 : 3;
       final tileW = (width - AppSpace.item * (cols - 1)) / cols;
       return ListView(controller: scroll, padding: EdgeInsets.zero, children: [
-        HeroVideoBand(scroll: scroll, child: SafeArea(bottom: false, child: _limit(Padding(
+        // The hero's text sits in the same centred column as the content
+        // below it, in white on the (always dark) video.
+        HeroVideoBand(scroll: scroll, height: heroHeightFor(box.maxWidth), child: SafeArea(bottom: false, child: _limit(Padding(
           padding: const EdgeInsetsDirectional.only(top: AppSpace.s12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             header,
             const SizedBox(height: AppSpace.s32),
-            Text(greeting, style: t.h1, maxLines: 1, overflow: TextOverflow.ellipsis),
+            Text(greeting, style: t.h1.copyWith(color: kHeroColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
             const SizedBox(height: AppSpace.s4),
-            Text(line, style: t.body.copyWith(color: context.colors.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
+            // One short line, clear of the ball in the middle of the video.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: width * 0.55 < 180 ? 180 : width * 0.55),
+              child: Text(line, style: t.body.copyWith(color: kHeroColors.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
           ]),
         )))),
+        // Light mode: the dark band ends above the first card.
+        if (context.isLight) const SizedBox(height: AppSpace.s16),
         _limit(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           for (var i = 0; i < cards.length; i++) ...[
             if (i > 0) const SizedBox(height: AppSpace.item),

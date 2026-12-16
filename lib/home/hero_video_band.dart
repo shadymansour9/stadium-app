@@ -13,7 +13,16 @@ const String kHeroVideo = 'assets/videos/stadium-hero.mp4';
 const String kHeroPoster = 'assets/videos/stadium-hero-poster.jpg';
 /// Slightly right of centre (the ball), a little above the middle.
 const Alignment kHeroFocus = Alignment(0.2, 0.1);
+/// Phones; wider screens grow it a little, up to [kHeroMaxHeight].
 const double kHeroHeight = 236;
+const double kHeroMaxHeight = 260;
+
+/// The band's height for a screen [width]: 236 on phones, at most 260.
+double heroHeightFor(double width) => (width * 0.6).clamp(kHeroHeight, kHeroMaxHeight);
+
+/// The hero is a night scene in both themes (DESIGN.md 8): its overlays,
+/// text and header buttons always use the dark palette.
+const AppColors kHeroColors = AppColors.dark;
 
 class HeroVideoBand extends StatefulWidget {
   /// The header and greeting drawn over the video.
@@ -117,38 +126,46 @@ class _HeroVideoBandState extends State<HeroVideoBand> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
-    final bg = context.colors.bg;
+    final bg = kHeroColors.bg;
+    final light = context.isLight;
     final v = _video;
     final showVideo = v != null && _ready && !_failed && !_reduceMotion;
     return Semantics(
       identifier: 'home_hero',
       container: true,
-      child: SizedBox(
-        height: widget.height,
-        child: Stack(fit: StackFit.expand, children: [
-          ExcludeSemantics(child: Image.asset(kHeroPoster, fit: BoxFit.cover, alignment: kHeroFocus, gaplessPlayback: true)),
-          if (showVideo)
-            ClipRect(child: FittedBox(
-              fit: BoxFit.cover,
-              alignment: kHeroFocus,
-              child: SizedBox(width: v.value.size.width, height: v.value.size.height, child: VideoPlayer(v)),
-            )),
-          // DESIGN.md 8: top -> bottom, fully bg before the next-game card.
-          DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [bg.withValues(alpha: 0.7), bg.withValues(alpha: 0.25), bg.withValues(alpha: 0.6), bg],
-            stops: const [0, 0.4, 0.75, 1],
-          ))),
-          // Darker behind the greeting (the start side), clear by 70%.
-          DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-            begin: AlignmentDirectional.centerStart,
-            end: AlignmentDirectional.centerEnd,
-            colors: [bg.withValues(alpha: 0.75), bg.withValues(alpha: 0)],
-            stops: const [0, 0.7],
-          ))),
-          widget.child,
-        ]),
+      // Dark mode: the band fades into bg. Light mode: a dark band with
+      // rounded bottom corners, ending above the cards (no fade into the
+      // light bg).
+      child: ClipRRect(
+        borderRadius: light ? const BorderRadius.vertical(bottom: Radius.circular(AppRadius.lg)) : BorderRadius.zero,
+        child: SizedBox(
+          height: widget.height,
+          child: Stack(fit: StackFit.expand, children: [
+            ColoredBox(color: bg),
+            ExcludeSemantics(child: Image.asset(kHeroPoster, fit: BoxFit.cover, alignment: kHeroFocus, gaplessPlayback: true)),
+            if (showVideo)
+              ClipRect(child: FittedBox(
+                fit: BoxFit.cover,
+                alignment: kHeroFocus,
+                child: SizedBox(width: v.value.size.width, height: v.value.size.height, child: VideoPlayer(v)),
+              )),
+            // DESIGN.md 8: top -> bottom, fully (dark) bg at the bottom.
+            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [bg.withValues(alpha: 0.7), bg.withValues(alpha: 0.25), bg.withValues(alpha: 0.6), bg],
+              stops: const [0, 0.4, 0.75, 1],
+            ))),
+            // Darker behind the greeting (the start side), clear by 70%.
+            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
+              colors: [bg.withValues(alpha: 0.75), bg.withValues(alpha: 0)],
+              stops: const [0, 0.7],
+            ))),
+            widget.child,
+          ]),
+        ),
       ),
     );
   }
