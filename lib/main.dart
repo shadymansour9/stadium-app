@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -6,7 +6,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'firebase_options.dart';
 import 'games/games_logic.dart';
+import 'theme/app_theme.dart';
 import 'theme/colors.dart';
+import 'screens/design_preview_screen.dart';
 import 'services/lang.dart';
 import 'services/navigation.dart';
 import 'services/push_service.dart';
@@ -65,11 +67,20 @@ class _StadiumAppState extends State<StadiumApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'STADIUM', debugShowCheckedModeBanner: false,
     scaffoldMessengerKey: appMessengerKey,
-    theme: appThemeData(),
+    theme: AppTheme.light(),
+    darkTheme: AppTheme.dark(),
+    themeMode: isLightMode ? ThemeMode.light : ThemeMode.dark,
+    // Debug builds only: #/design-preview opens the design system page
+    // straight away (the splash would navigate away from it).
+    // Every other route name (the app pushes widgets, not names) is the splash.
+    onGenerateInitialRoutes: (name) => [
+      MaterialPageRoute<void>(builder: (_) =>
+        kDebugMode && name == '/design-preview' ? const DesignPreviewScreen() : const SplashScreen()),
+    ],
+    onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => const SplashScreen()),
     builder: (context, child) => Directionality(
       textDirection: isHebrew ? TextDirection.rtl : TextDirection.ltr,
       child: child!,
     ),
-    home: const SplashScreen(),
   );
 }

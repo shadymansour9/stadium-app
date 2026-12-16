@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme/app_colors.dart';
 import '../theme/colors.dart';
 import '../theme/dimens.dart';
 import '../services/lang.dart';
@@ -84,7 +85,7 @@ class HomeHero extends StatelessWidget {
 
 /// The hero's lime: the brand accent of the dark look, also in light mode
 /// (the hero is always a night pitch).
-const Color kBrandLime = Color(0xFFD5FA42);
+const Color kBrandLime = TeamColors.a;
 
 /// A night pitch where the ball is passed around. Still when the device
 /// asks for less motion.
