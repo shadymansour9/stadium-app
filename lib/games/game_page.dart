@@ -1,4 +1,25 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'games_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/auth_service.dart';
+import '../services/catalog.dart';
+import '../services/contact_share.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/app_bars.dart';
+import '../widgets/court_info.dart';
+import '../widgets/design_widgets.dart';
+import 'community_courts.dart';
+import 'game_create.dart';
+import '../school/school_admin.dart';
 
 // ==================== PLAYER GAMES: THE GAME PAGE ====================
 // What the shared link opens (?game=CODE): the game, who's in, who waits,
@@ -86,7 +107,7 @@ Future<void> leavePlayerGame(String gameId, String uid, {bool byOrganizer = fals
   }).timeout(const Duration(seconds: 20)));
 }
 
-DateTime? _ts(dynamic v) => v is Timestamp ? v.toDate() : null;
+DateTime? ts(dynamic v) => v is Timestamp ? v.toDate() : null;
 
 class GameScreen extends StatelessWidget {
   final String code;
@@ -211,7 +232,7 @@ class _GameBodyState extends State<_GameBody> {
   }
 
   Future<void> _leave(String uid, {bool byOrganizer = false, String who = ''}) async {
-    if (!await _schoolConfirm(context,
+    if (!await schoolConfirm(context,
         byOrganizer ? tr('להוציא את $who מהמשחק?', 'Take $who out of the game?') : tr('לבטל את ההשתתפות?', 'Cancel your spot?'),
         tr('המקום יעבור לראשון ברשימת ההמתנה.', 'The spot goes to the first on the waitlist.'),
         byOrganizer ? tr('הוצא', 'Take out') : tr('בטל', 'Cancel'))) {
@@ -244,7 +265,7 @@ class _GameBodyState extends State<_GameBody> {
     final cash = g['payCash'] == true;
     final organizer = (g['organizerName'] as String?) ?? '';
     Widget method(String id, IconData icon, String label, Color color, VoidCallback onTap) =>
-        Expanded(child: _adminActionButton('game_pay_$id', icon, label, color, onTap));
+        Expanded(child: adminActionButton('game_pay_$id', icon, label, color, onTap));
     return Container(
       margin: const EdgeInsets.only(top: spaceSm),
       padding: const EdgeInsets.all(spaceSm),
@@ -253,7 +274,7 @@ class _GameBodyState extends State<_GameBody> {
         Row(children: [
           Expanded(child: Text(tr('לשלם ל$organizer: ₪$each', 'Pay $organizer: ₪$each'),
             style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-          _tag(switch (paid) {
+          schoolTag(switch (paid) {
             kPaidYes => tr('שולם ✓', 'Paid ✓'),
             kPaidClaimed => tr('ממתין לאישור המארגן', 'Waiting for the organizer'),
             _ => tr('לא שולם', 'Not paid'),
@@ -531,7 +552,7 @@ class _GameBodyState extends State<_GameBody> {
   }
 
   Future<void> _cancelGame() async {
-    if (!await _schoolConfirm(context, tr('לבטל את המשחק?', 'Cancel the game?'),
+    if (!await schoolConfirm(context, tr('לבטל את המשחק?', 'Cancel the game?'),
         tr('כל מי שנרשם יקבל הודעה.', 'Everyone signed up will be told.'), tr('בטל משחק', 'Cancel game'))) {
       return;
     }
@@ -554,8 +575,8 @@ class _GameBodyState extends State<_GameBody> {
           final g = gSnap.data?.data();
           if (g == null) return appLoading();
           final now = DateTime.now();
-          final start = _ts(g['startAt']) ?? now;
-          final opens = _ts(g['opensAt']);
+          final start = ts(g['startAt']) ?? now;
+          final opens = ts(g['opensAt']);
           final max = (g['maxPlayers'] as num?)?.toInt() ?? 0;
           final waitMax = (g['waitMax'] as num?)?.toInt() ?? 0;
           final confirmed = (g['confirmedCount'] as num?)?.toInt() ?? 0;
@@ -563,7 +584,7 @@ class _GameBodyState extends State<_GameBody> {
           final state = gameState(now: now, startAt: start, opensAt: opens, status: g['status'] as String? ?? kGameOpen,
             confirmed: confirmed, max: max, waiting: waiting, waitMax: waitMax);
           final players = {for (final d in pSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) d.id: d.data()};
-          int at(Map<String, dynamic> p) => _ts(p['joinedAt'])?.millisecondsSinceEpoch ?? (1 << 52);
+          int at(Map<String, dynamic> p) => ts(p['joinedAt'])?.millisecondsSinceEpoch ?? (1 << 52);
           final ins = players.entries.where((e) => e.value['status'] == kGpConfirmed).toList()
             ..sort((a, b) => at(a.value).compareTo(at(b.value)));
           final line = waitlistOrder({for (final e in players.entries) e.key: {...e.value, 'joinedAt': at(e.value)}});
@@ -599,13 +620,13 @@ class _GameBodyState extends State<_GameBody> {
                 )),
                 notRegisteredTag(),
               ]),
-              Text('${gameWhenLabel(start)}–${_two(end.hour)}:${_two(end.minute)} · ${sportLabel(g['sport'] as String? ?? kSportFootball)}',
+              Text('${gameWhenLabel(start)}–${twoDigits(end.hour)}:${twoDigits(end.minute)} · ${sportLabel(g['sport'] as String? ?? kSportFootball)}',
                 style: TextStyle(color: textSecondary, fontSize: 15)),
               if (((g['venueCity'] as String?) ?? '').isNotEmpty) Text(g['venueCity'] as String, style: TextStyle(color: textSecondary)),
               Text(tr('מארגן: ${g['organizerName'] ?? ''}', 'Organizer: ${g['organizerName'] ?? ''}'), style: TextStyle(color: textSecondary)),
               if (((g['notes'] as String?) ?? '').isNotEmpty) ...[
                 const SizedBox(height: spaceXs),
-                _adminHint(g['notes'] as String),
+                adminHint(g['notes'] as String),
               ],
               const SizedBox(height: spaceSm),
               FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -614,14 +635,14 @@ class _GameBodyState extends State<_GameBody> {
               ),
               const SizedBox(height: spaceMd),
               AdaptiveGrid(children: [
-                _adminStatTile('$confirmed/$max', tr('בפנים', 'In'), Icons.groups_rounded, accentGreen),
-                _adminStatTile('$waiting/$waitMax', tr('ברשימת המתנה', 'Waiting'), Icons.hourglass_top_rounded, colorInfo),
-                if (each > 0) _adminStatTile('₪$each', tr('לשחקן', 'Each'), Icons.payments_outlined, accentAmber),
+                adminStatTile('$confirmed/$max', tr('בפנים', 'In'), Icons.groups_rounded, accentGreen),
+                adminStatTile('$waiting/$waitMax', tr('ברשימת המתנה', 'Waiting'), Icons.hourglass_top_rounded, colorInfo),
+                if (each > 0) adminStatTile('₪$each', tr('לשחקן', 'Each'), Icons.payments_outlined, accentAmber),
               ]),
               const SizedBox(height: spaceMd),
               // What I can do now.
               if (state == GameState.cancelled)
-                _adminHint(tr('המשחק בוטל.', 'This game was cancelled.'))
+                adminHint(tr('המשחק בוטל.', 'This game was cancelled.'))
               else if (myStatus == kGpConfirmed || myStatus == kGpWaitlisted) ...[
                 Container(
                   padding: const EdgeInsets.all(spaceSm),
@@ -642,12 +663,12 @@ class _GameBodyState extends State<_GameBody> {
                     child: Text(tr('ביטול השתתפות', 'Cancel my spot'), style: TextStyle(color: colorError, fontWeight: FontWeight.w800)),
                   )),
               ] else if (state == GameState.notOpenYet)
-                _adminHint(tr('ההרשמה נפתחת ב${gameWhenLabel(opens!)}. שמור את הקישור וחזור אז.',
+                adminHint(tr('ההרשמה נפתחת ב${gameWhenLabel(opens!)}. שמור את הקישור וחזור אז.',
                     'Registration opens ${gameWhenLabel(opens)}. Keep the link and come back then.'))
               else if (state == GameState.started)
-                _adminHint(tr('המשחק כבר התחיל.', 'The game has started.'))
+                adminHint(tr('המשחק כבר התחיל.', 'The game has started.'))
               else if (state == GameState.full)
-                _adminHint(tr('המשחק מלא, וגם רשימת ההמתנה.', 'The game is full, and so is the waitlist.'))
+                adminHint(tr('המשחק מלא, וגם רשימת ההמתנה.', 'The game is full, and so is the waitlist.'))
               else if (widget.code.isEmpty && isGuestUser)
                 appPrimaryButton(label: tr('התחבר כדי להירשם', 'Sign in to join'), icon: Icons.login_rounded,
                   identifier: 'game_join_login', onPressed: () => requireAccount(context))
@@ -685,19 +706,19 @@ class _GameBodyState extends State<_GameBody> {
                   const SizedBox(height: spaceSm),
                 ],
                 Row(children: [
-                  Expanded(child: _adminActionButton('game_org_share', Icons.share_rounded, tr('שתף שוב', 'Share again'), colorInfo,
+                  Expanded(child: adminActionButton('game_org_share', Icons.share_rounded, tr('שתף שוב', 'Share again'), colorInfo,
                     () => navigateTo(context, GameShareScreen(code: widget.code)))),
                   const SizedBox(width: spaceXs),
                   if (state != GameState.cancelled && state != GameState.started)
-                    Expanded(child: _adminActionButton('game_org_cancel', Icons.cancel_outlined, tr('בטל משחק', 'Cancel game'), colorError, _cancelGame)),
+                    Expanded(child: adminActionButton('game_org_cancel', Icons.cancel_outlined, tr('בטל משחק', 'Cancel game'), colorError, _cancelGame)),
                 ]),
                 if (g['weekly'] != null && g['weeklyPending'] == true) ...[
                   const SizedBox(height: spaceXs),
-                  _adminHint(tr('משחק קבוע: אחרי המשחק ייווצר לבד המשחק של השבוע הבא, עם קישור חדש, ותקבל התראה לשלוח אותו.',
+                  adminHint(tr('משחק קבוע: אחרי המשחק ייווצר לבד המשחק של השבוע הבא, עם קישור חדש, ותקבל התראה לשלוח אותו.',
                       "Weekly: after the game, next week's game is made with a new link and you'll get a reminder to send it.")),
                   Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
                     onPressed: () async {
-                      if (!await _schoolConfirm(context, tr('להפסיק את המשחק הקבוע?', 'Stop the weekly game?'),
+                      if (!await schoolConfirm(context, tr('להפסיק את המשחק הקבוע?', 'Stop the weekly game?'),
                           tr('המשחק הזה נשאר, אבל לא ייווצר משחק לשבוע הבא.', "This game stays, but next week's won't be made."), tr('הפסק', 'Stop'))) {
                         return;
                       }
@@ -746,7 +767,7 @@ class MyGamesSection extends StatelessWidget {
           for (final d in mSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
             byId[d.id] = {...?byId[d.id], ...d.data(), 'gameId': d.id};
           }
-          DateTime at(Map<String, dynamic> g) => _ts(g['startAt']) ?? now;
+          DateTime at(Map<String, dynamic> g) => ts(g['startAt']) ?? now;
           bool ahead(Map<String, dynamic> g) => at(g).add(const Duration(hours: 3)).isAfter(now);
           final list = byId.values.where((g) => (g['myStatus'] != kGpCancelled || g['organizer'] == true) && ahead(g) == upcoming).toList()
             ..sort((a, b) => upcoming ? at(a).compareTo(at(b)) : at(b).compareTo(at(a)));
@@ -804,12 +825,12 @@ class MyGamesSection extends StatelessWidget {
             const SizedBox(width: spaceSm),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text((g['venueName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-              Text(gameWhenLabel(_ts(g['startAt']) ?? now), style: TextStyle(color: textSecondary, fontSize: 13)),
+              Text(gameWhenLabel(ts(g['startAt']) ?? now), style: TextStyle(color: textSecondary, fontSize: 13)),
             ])),
-            if (cancelled) _tag(tr('בוטל', 'Cancelled'), textSecondary)
-            else if (organizer) _tag(tr('מארגן', 'Organizer'), accentAmber)
-            else if (status == kGpWaitlisted) _tag(tr('בהמתנה', 'Waiting'), colorInfo)
-            else if (status == kGpConfirmed) _tag(tr('בפנים', 'In'), accentGreen),
+            if (cancelled) schoolTag(tr('בוטל', 'Cancelled'), textSecondary)
+            else if (organizer) schoolTag(tr('מארגן', 'Organizer'), accentAmber)
+            else if (status == kGpWaitlisted) schoolTag(tr('בהמתנה', 'Waiting'), colorInfo)
+            else if (status == kGpConfirmed) schoolTag(tr('בפנים', 'In'), accentGreen),
           ]),
         ),
       ),

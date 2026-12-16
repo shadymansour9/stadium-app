@@ -1,4 +1,18 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'school_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/design_widgets.dart';
+import 'school_admin.dart';
+import 'school_registrations.dart';
+import 'school_parent.dart';
 
 // ==================== KIDS SCHOOL: ATTENDANCE (optional) ====================
 // The venue admin or the group's coach can mark who came to a session. It is
@@ -12,9 +26,9 @@ Future<void> setAttendance({
   required DateTime day,
   required String regId,
   required bool present,
-}) => _withSeatRetry(() => _db.runTransaction((tx) async {
-  final sRef = _db.collection('school_sessions').doc(sessionId(groupId, day));
-  final rRef = _db.collection('school_registrations').doc(regId);
+}) => withSeatRetry(() => schoolDb.runTransaction((tx) async {
+  final sRef = schoolDb.collection('school_sessions').doc(sessionId(groupId, day));
+  final rRef = schoolDb.collection('school_registrations').doc(regId);
   final s = await tx.get(sRef);
   final r = (await tx.get(rRef)).data() ?? const {};
   final att = (s.data()?['attendance'] as Map?) ?? const {};
@@ -29,7 +43,7 @@ Future<void> setAttendance({
       tx.update(rRef, {'sessionsLeft': p.left, 'sessionsUsed': (used + (p.charged ? 1 : -1)).clamp(0, 1 << 30)});
     }
   }
-  final mark = {'markedBy': _uid, 'updatedAt': FieldValue.serverTimestamp()};
+  final mark = {'markedBy': currentUid, 'updatedAt': FieldValue.serverTimestamp()};
   if (s.exists) {
     tx.update(sRef, {'attendance.$regId': present, 'charged.$regId': nowCharged, ...mark});
   } else {
@@ -50,9 +64,9 @@ class SchoolAttendanceGroupsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('נוכחות', 'Attendance'), 'school_attendance_groups_screen'),
+      appBar: schoolAppBar(tr('נוכחות', 'Attendance'), 'school_attendance_groups_screen'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: _db.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
+        stream: schoolDb.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
         builder: (context, snap) {
           if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
           if (!snap.hasData) return appLoading();
@@ -71,7 +85,7 @@ class SchoolAttendanceGroupsScreen extends StatelessWidget {
           return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
             padding: const EdgeInsets.all(spaceMd),
             children: [
-              _adminHint(tr('לא חובה לסמן נוכחות. מי שמסמן — בכרטיסייה יורד אימון אוטומטית, וההורה רואה כמה נשארו.',
+              adminHint(tr('לא חובה לסמן נוכחות. מי שמסמן — בכרטיסייה יורד אימון אוטומטית, וההורה רואה כמה נשארו.',
                   "Marking attendance is optional. When you mark it, punch cards go down by one and parents see what's left.")),
               const SizedBox(height: spaceMd),
               AdaptiveGrid(children: [
@@ -117,7 +131,7 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
     );
     final now = DateTime.now();
     _day = _recent.isNotEmpty ? _recent.first : DateTime(now.year, now.month, now.day);
-    _regs = _db.collection('school_registrations')
+    _regs = schoolDb.collection('school_registrations')
         .where('venueId', isEqualTo: widget.venueId)
         .where('groupId', isEqualTo: widget.groupId)
         .snapshots();
@@ -156,11 +170,11 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
     final days = {..._recent, _day}.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar('${tr('נוכחות', 'Attendance')} · ${groupTitle(widget.group)}', 'school_attendance_screen'),
+      appBar: schoolAppBar('${tr('נוכחות', 'Attendance')} · ${groupTitle(widget.group)}', 'school_attendance_screen'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _regs,
         builder: (context, rSnap) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-          stream: _db.collection('school_sessions').doc(sessionId(widget.groupId, _day)).snapshots(),
+          stream: schoolDb.collection('school_sessions').doc(sessionId(widget.groupId, _day)).snapshots(),
           builder: (context, sSnap) {
             if (rSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
             if (!rSnap.hasData) return appLoading();
@@ -258,7 +272,7 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
                   Text(tr('עוד לא אושר', 'Not approved yet'), style: TextStyle(color: accentAmber, fontSize: 11, fontWeight: FontWeight.w700)),
               ])),
               if (punch)
-                _tag(left > 0 ? tr('נשארו $left', '$left left') : tr('הכרטיסייה נגמרה', 'Card used up'), left > 0 ? colorInfo : colorError),
+                schoolTag(left > 0 ? tr('נשארו $left', '$left left') : tr('הכרטיסייה נגמרה', 'Card used up'), left > 0 ? colorInfo : colorError),
             ]),
           ),
         ),
@@ -294,7 +308,7 @@ Future<void> editPunchCard(BuildContext context, String regId, Map<String, dynam
   )));
   if (ok != true) return;
   try {
-    await _db.collection('school_registrations').doc(regId).update({'sessionsLeft': left}).timeout(const Duration(seconds: 15));
+    await schoolDb.collection('school_registrations').doc(regId).update({'sessionsLeft': left}).timeout(const Duration(seconds: 15));
   } catch (e) {
     if (context.mounted) showAppError(context, e);
   }

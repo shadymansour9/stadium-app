@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:stadium_app/main.dart';
+import 'package:stadium_app/services/booking_logic.dart';
+import 'package:stadium_app/home/home_hero.dart';
+import 'package:stadium_app/home/match_room.dart';
+import 'package:stadium_app/home/price_split.dart';
 
 void main() {
   testWidgets('who is in: count, missing and share, also inside a dialog', (tester) async {

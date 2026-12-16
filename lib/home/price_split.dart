@@ -1,4 +1,10 @@
-part of '../main.dart';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import '../games/games_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../theme/text_styles.dart';
+import '../services/lang.dart';
 
 // ==================== PRICE PER PLAYER ====================
 // "₪400 for 14 players = ₪29 each": a calculator only, nobody is charged.

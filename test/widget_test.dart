@@ -12,7 +12,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:stadium_app/main.dart';
+import 'package:stadium_app/services/lang.dart';
+import 'package:stadium_app/services/navigation.dart';
+import 'package:stadium_app/services/booking_logic.dart';
+import 'package:stadium_app/widgets/design_widgets.dart';
+import 'package:stadium_app/screens/login_screen.dart';
 
 void main() {
   // ============================================================

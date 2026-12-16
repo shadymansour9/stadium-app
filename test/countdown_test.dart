@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:stadium_app/main.dart';
+import 'package:stadium_app/widgets/next_game_card.dart';
 
 Future<String> _textFor(WidgetTester tester, Duration fromNow, {int minutes = 120}) async {
   await tester.pumpWidget(MaterialApp(home: Scaffold(body: GameCountdown(

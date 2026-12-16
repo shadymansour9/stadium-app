@@ -1,0 +1,314 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../excel_report.dart';
+import 'booking_logic.dart';
+import 'contact_share.dart';
+import 'lang.dart';
+
+// ==================== CONFIG ====================
+/// Hard-coded fallback contact email shown on the Contact screen when the
+/// `app_config/contact` doc is missing, empty, or unreadable.
+const String kDefaultContactEmail = 'MANSOURSHADY69@gmail.com';
+
+/// Clubs and courts all come from the owner's screen (Firestore `venues` and
+/// `stadiums`, merged in by loadCatalog). Nothing is defined in code.
+final List<Map<String, dynamic>> allStadiums = [];
+
+final List<Map<String, dynamic>> venues = [];
+
+Map<String, dynamic>? venueForStadium(String stadiumId) {
+  for (final v in venues) {
+    if ((v['stadiumIds'] as List).contains(stadiumId)) return v;
+  }
+  return null;
+}
+
+/// A court the owner opened but whose admin hasn't set a price yet is not
+/// shown to players.
+bool courtIsReady(Map<String, dynamic> court) => court['pricePerHour'] is num || court['price'] is num;
+
+/// A court in its trial period (the owner's switch, 2026-12-14): a booking
+/// doesn't take the time from others, so a test booking nobody cancels
+/// blocks no one. Several groups may book the same time; the admin sees all.
+bool courtOpenBooking(Map<String, dynamic>? court) => court?['openBooking'] == true;
+
+/// Venues players can see: at least one court with a price.
+bool venueIsReady(Map<String, dynamic> venue) {
+  final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
+  return allStadiums.any((s) => ids.contains(s['id']) && courtIsReady(s));
+}
+
+Map<String, dynamic>? venueById(String id) {
+  try { return venues.firstWhere((v) => v['id'] == id); } catch (_) { return null; }
+}
+
+// ==================== SPORTS (padel / tennis) ====================
+// Sport lives on each court as the existing `type` field. A missing value
+// means Football, so the live football venues need no data migration.
+const String kSportFootball = 'Football';
+const String kSportPadel    = 'Padel';
+const String kSportTennis   = 'Tennis';
+
+/// Per-sport defaults. Football values mirror today's behaviour exactly
+/// (2h default slots, 60/90/120 options, 18-player display cap) so football
+/// screens stay identical; only padel/tennis read the other entries.
+const Map<String, Map<String, dynamic>> sportDefaults = {
+  kSportFootball: {'slotOptions': [60, 90, 120], 'defaultSlotMinutes': 120, 'maxPlayers': 15},
+  kSportPadel:    {'slotOptions': [60, 90, 120], 'defaultSlotMinutes': 90,  'maxPlayers': 4},
+  kSportTennis:   {'slotOptions': [60, 90, 120], 'defaultSlotMinutes': 60,  'maxPlayers': 4, 'singlesPlayers': 2},
+};
+
+/// Sport of a court map (from `allStadiums`). Missing/unknown → Football.
+String sportOf(Map<String, dynamic>? stadium) {
+  final t = stadium?['type'] as String?;
+  return (t == kSportPadel || t == kSportTennis) ? t! : kSportFootball;
+}
+
+bool isRacketSport(String sport) => sport == kSportPadel || sport == kSportTennis;
+
+/// How a court takes payment, as the court admin chose: 'cash' (at the
+/// court) and/or 'paybox'. Only the person who booked pays, for the whole
+/// booking; friends who join settle with them, not with the court.
+List<String> courtPayMethods(Map<String, dynamic>? court) => [
+  if (court?['payCash'] != false) 'cash',
+  if (court?['payPaybox'] == true && payboxLinkOf(court).isNotEmpty) 'paybox',
+];
+
+String payboxLinkOf(Map<String, dynamic>? court) => ((court?['payboxLink'] as String?) ?? '').trim();
+
+String payMethodLabel(String? m) => m == 'paybox' ? 'PayBox' : tr('מזומן במגרש', 'Cash at the court');
+
+/// Paid in full, as the court admin recorded it.
+bool bookingPaid(Map<String, dynamic> b) => bookingPayState(b) == 'paid';
+
+/// Opens the court's PayBox link (the one the admin pasted from the app).
+Future<void> openPaybox(BuildContext context, Map<String, dynamic>? court) {
+  final link = payboxLinkOf(court);
+  return openExternalLink(context, Uri.parse(link.startsWith('http') ? link : 'https://$link'));
+}
+
+/// Most players in one booking on this court: the court admin's setting,
+/// else 4 for padel/tennis and 15 for football.
+int courtMaxPlayers(Map<String, dynamic>? court) =>
+    (court?['maxPlayers'] as num?)?.toInt() ?? (sportDefaults[sportOf(court)]!['maxPlayers'] as int);
+
+/// Sports offered by a venue, derived from its courts.
+Set<String> sportsOfVenue(Map<String, dynamic> venue) {
+  final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
+  return allStadiums.where((s) => ids.contains(s['id'])).map(sportOf).toSet();
+}
+
+/// Primary sport of a venue (first non-football sport if any).
+String venueSport(Map<String, dynamic> venue) {
+  final s = sportsOfVenue(venue);
+  if (s.contains(kSportPadel)) return kSportPadel;
+  if (s.contains(kSportTennis)) return kSportTennis;
+  return kSportFootball;
+}
+
+/// Stable city key for a venue (English name, falls back to Hebrew), built
+/// from the existing region/regionEn fields. Missing → Nazareth, matching
+/// the fallback _VenueCard already uses for display.
+String venueCityKey(Map<String, dynamic> venue) =>
+    (venue['regionEn'] as String?) ?? (venue['region'] as String?) ?? 'Nazareth';
+
+/// Display name of a city key in the current language.
+String cityLabel(String key) {
+  for (final v in venues) {
+    if (venueCityKey(v) == key) {
+      return isHebrew ? ((v['region'] as String?) ?? key) : key;
+    }
+  }
+  return key;
+}
+
+IconData sportIcon(String sport) =>
+    sport == kSportFootball ? Icons.sports_soccer : Icons.sports_tennis;
+
+String sportLabel(String sport) {
+  switch (sport) {
+    case kSportPadel:  return tr('פאדל', 'Padel');
+    case kSportTennis: return tr('טניס', 'Tennis');
+    default:           return tr('כדורגל', 'Football');
+  }
+}
+
+/// "Court" wording for padel/tennis. For football returns [footballHe] /
+/// [footballEn] unchanged, so every existing football string is preserved.
+String courtWord(String sport, String footballHe, String footballEn, {bool plural = false}) {
+  switch (sport) {
+    case kSportPadel:  return tr(plural ? 'מגרשי פאדל' : 'מגרש פאדל', plural ? 'courts' : 'Court');
+    case kSportTennis: return tr(plural ? 'מגרשי טניס' : 'מגרש טניס', plural ? 'courts' : 'Court');
+    default:           return tr(footballHe, footballEn);
+  }
+}
+
+/// Build slots of [durationMinutes] between [open] and [close] ("HH:mm").
+/// Used only for racket-sport courts that define opening hours.
+List<Map<String, String>> buildSlotsBetween(String open, String close, int durationMinutes) {
+  final slots = <Map<String, String>>[];
+  var cursor = minutesOfTime(open);
+  var end = minutesOfTime(close);
+  if (end <= cursor) end += 24 * 60;
+  while (cursor + durationMinutes <= end) {
+    final m = cursor % (24 * 60);
+    final start = '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    slots.add({'start': start, 'end': addMinutes(start, durationMinutes)});
+    cursor += durationMinutes;
+  }
+  return slots;
+}
+
+/// Default day schedule for a court when no admin_schedule override exists.
+/// Football → the existing [defaultSlots] (unchanged).
+List<Map<String, String>> defaultSlotsForStadium(Map<String, dynamic>? stadium) {
+  final sport = sportOf(stadium);
+  if (!courtHasOwnHours(stadium)) return List.from(defaultSlots);
+  final mins = (stadium?['slotMinutes'] as int?) ?? (sportDefaults[sport]!['defaultSlotMinutes'] as int);
+  return buildSlotsBetween(
+    (stadium?['openTime'] as String?) ?? '08:00',
+    (stadium?['closeTime'] as String?) ?? '00:00',
+    mins,
+  );
+}
+
+/// The code-defined venues/courts, captured once so reloads start clean.
+List<Map<String, dynamic>>? _baseStadiums;
+List<Map<String, dynamic>>? _baseVenues;
+
+/// Courts the owner removed. Kept so they can be restored, and so their names
+/// stay reserved: availability is looked up by court name.
+final List<Map<String, dynamic>> hiddenCourts = [];
+
+/// Merges the `venues` and `stadiums` collections over the code-defined lists.
+/// A doc with the same id as a code-defined entry overrides it (active:false
+/// hides it). On any failure the current lists stay as they are, so the
+/// football venues keep working.
+Future<void> loadCatalog() async {
+  try {
+    final db = FirebaseFirestore.instance;
+    final results = await Future.wait([
+      db.collection('venues').get(),
+      db.collection('stadiums').get(),
+    ]).timeout(const Duration(seconds: 8));
+    applyCatalog(
+      [for (final d in results[0].docs) {...d.data(), 'id': d.id}],
+      [for (final d in results[1].docs) {...d.data(), 'id': d.id}],
+    );
+  } catch (_) {/* keep the current lists */}
+}
+
+void applyCatalog(List<Map<String, dynamic>> venueDocs, List<Map<String, dynamic>> courtDocs) {
+  _baseStadiums ??= List.of(allStadiums);
+  _baseVenues ??= List.of(venues);
+
+  final courts = <String, Map<String, dynamic>>{
+    for (final c in _baseStadiums!) c['id'] as String: Map<String, dynamic>.of(c),
+  };
+  for (final d in courtDocs) {
+    courts[d['id'] as String] = {...?courts[d['id']], ...d};
+  }
+
+  final clubs = <String, Map<String, dynamic>>{
+    for (final v in _baseVenues!)
+      v['id'] as String: {...v, 'stadiumIds': List<String>.from(v['stadiumIds'] as List)},
+  };
+  for (final d in venueDocs) {
+    final existing = clubs[d['id']];
+    clubs[d['id'] as String] = {...?existing, ...d, 'stadiumIds': existing?['stadiumIds'] ?? <String>[]};
+  }
+
+  for (final c in courts.values) {
+    final ids = clubs[c['venueId']]?['stadiumIds'] as List<String>?;
+    if (ids != null && !ids.contains(c['id'])) ids.add(c['id'] as String);
+  }
+
+  final hidden = courts.values.where((c) => c['active'] == false).toList();
+  final hiddenIds = hidden.map((c) => c['id']).toSet();
+  for (final c in hidden) {
+    for (final club in clubs.values) {
+      if ((club['stadiumIds'] as List<String>).contains(c['id'])) {
+        c['venueName'] = club['name'];
+        c['venueId'] ??= club['id'];
+      }
+    }
+  }
+  for (final club in clubs.values) {
+    (club['stadiumIds'] as List<String>).removeWhere(hiddenIds.contains);
+  }
+
+  allStadiums
+    ..clear()
+    ..addAll(courts.values.where((c) => c['active'] != false));
+  venues
+    ..clear()
+    ..addAll(clubs.values.where((v) => v['active'] != false && (v['stadiumIds'] as List).isNotEmpty));
+  hiddenCourts
+    ..clear()
+    ..addAll(hidden);
+}
+
+Map<String, dynamic>? stadiumById(String id) {
+  for (final s in allStadiums) {
+    if (s['id'] == id) return s;
+  }
+  return null;
+}
+
+/// Courts with their own opening hours and hourly price: padel, tennis and
+/// anything added from the owner's screen. The three original football courts
+/// have no openTime, so they keep the existing 2-hour schedule.
+bool courtHasOwnHours(Map<String, dynamic>? stadium) =>
+    isRacketSport(sportOf(stadium)) || stadium?['openTime'] != null;
+
+/// The single booking type offered on such a court.
+Map<String, dynamic> plainCourtType(Map<String, dynamic>? stadium) {
+  final sport = sportOf(stadium);
+  const he = {kSportPadel: 'מגרש פאדל', kSportTennis: 'מגרש טניס', kSportFootball: 'כדורגל'};
+  const en = {kSportPadel: 'Padel court', kSportTennis: 'Tennis court', kSportFootball: 'Football'};
+  return {
+    'name': he[sport], 'nameEn': en[sport],
+    'icon': isRacketSport(sport) ? 'tennis' : 'soccer', 'color': 'green',
+    'price': stadium?['price'], 'pricePerHour': stadium?['pricePerHour'],
+  };
+}
+
+// ==================== COURT PHOTOS, LOCATION, AMENITIES ====================
+
+/// What a court can have; the court admin ticks them in court settings.
+const Map<String, (String, String, IconData)> kAmenities = {
+  'parking':   ('חניה חינם', 'Free parking', Icons.local_parking_rounded),
+  'lockers':   ('חדרי הלבשה', 'Changing rooms', Icons.checkroom_rounded),
+  'showers':   ('מקלחות', 'Showers', Icons.shower_rounded),
+  'lights':    ('תאורת לילה', 'Floodlights', Icons.light_mode_rounded),
+  'turf':      ('דשא סינטטי', 'Artificial turf', Icons.grass_rounded),
+  'indoor':    ('מקורה', 'Indoor', Icons.roofing_rounded),
+  'equipment': ('ציוד להשאלה', 'Gear to borrow', Icons.sports_soccer_rounded),
+  'kiosk':     ('שתייה וקיוסק', 'Drinks & kiosk', Icons.local_cafe_rounded),
+};
+
+List<String> courtAmenities(Map<String, dynamic>? c) =>
+    ((c?['amenities'] as List?) ?? const []).cast<String>().where(kAmenities.containsKey).toList();
+
+String courtAddress(Map<String, dynamic>? c) => ((c?['address'] as String?) ?? '').trim();
+String courtMapsLink(Map<String, dynamic>? c) => ((c?['mapsLink'] as String?) ?? '').trim();
+bool courtHasLocation(Map<String, dynamic>? c) => courtAddress(c).isNotEmpty || courtMapsLink(c).isNotEmpty;
+
+Uri _fullUrl(String link) => Uri.parse(link.startsWith('http') ? link : 'https://$link');
+
+/// Waze: the admin's Waze link if they pasted one, else a search for the address.
+Uri wazeUri(Map<String, dynamic> c) {
+  final link = courtMapsLink(c);
+  if (link.contains('waze')) return _fullUrl(link);
+  final q = courtAddress(c).isNotEmpty ? courtAddress(c) : (c['name'] as String? ?? '');
+  return Uri.parse('https://waze.com/ul?q=${Uri.encodeComponent(q)}&navigate=yes');
+}
+
+/// Google Maps: the admin's Maps link if they pasted one, else a search.
+Uri googleMapsUri(Map<String, dynamic> c) {
+  final link = courtMapsLink(c);
+  if (link.isNotEmpty && !link.contains('waze')) return _fullUrl(link);
+  final q = courtAddress(c).isNotEmpty ? courtAddress(c) : (c['name'] as String? ?? '');
+  return Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(q)}');
+}

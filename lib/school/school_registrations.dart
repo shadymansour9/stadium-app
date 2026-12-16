@@ -1,4 +1,19 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'school_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/contact_share.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/design_widgets.dart';
+import 'school_admin.dart';
+import 'school_attendance.dart';
+import 'school_parent.dart';
+import 'school_payments.dart';
 
 // ==================== KIDS SCHOOL: SIGN-UPS (admin and coach) ====================
 // The venue admin and the group's coach approve or reject sign-ups and bring
@@ -12,7 +27,7 @@ class GroupFullError implements Exception {
       'The group is full. Add places or wait for one to open.');
 }
 
-Future<T> _withSeatRetry<T>(Future<T> Function() run) async {
+Future<T> withSeatRetry<T>(Future<T> Function() run) async {
   for (var i = 0; ; i++) {
     try {
       return await run();
@@ -24,28 +39,28 @@ Future<T> _withSeatRetry<T>(Future<T> Function() run) async {
 }
 
 /// Approve / reject / take out ([status] approved, rejected or cancelled).
-Future<void> decideRegistration(String regId, String status) => _withSeatRetry(() => _db.runTransaction((tx) async {
-  final rRef = _db.collection('school_registrations').doc(regId);
+Future<void> decideRegistration(String regId, String status) => withSeatRetry(() => schoolDb.runTransaction((tx) async {
+  final rRef = schoolDb.collection('school_registrations').doc(regId);
   final r = (await tx.get(rRef)).data() ?? const {};
-  final gRef = _db.collection('school_groups').doc(r['groupId'] as String);
+  final gRef = schoolDb.collection('school_groups').doc(r['groupId'] as String);
   final g = (await tx.get(gRef)).data() ?? const {};
   final was = r['holdsSeat'] == true;
   final now = holdsSeat(status);
   final seats = (g['seatCount'] as num?)?.toInt() ?? 0;
   if (now && !was && seats >= ((g['capacity'] as num?)?.toInt() ?? 0)) throw GroupFullError();
-  tx.update(rRef, {'status': status, 'holdsSeat': now, 'decidedAt': FieldValue.serverTimestamp(), 'decidedBy': _uid});
+  tx.update(rRef, {'status': status, 'holdsSeat': now, 'decidedAt': FieldValue.serverTimestamp(), 'decidedBy': currentUid});
   if (now != was) tx.update(gRef, {'seatCount': seats + (now ? 1 : -1), 'lastSeatReg': regId});
 }));
 
 /// Venue admin: moves a child to another group. With room there they keep a
 /// seat (a waiting child is approved); otherwise they wait in the new group.
 /// Returns the new status.
-Future<String> moveRegistration(String regId, String toGroupId) => _withSeatRetry(() => _db.runTransaction((tx) async {
-  final rRef = _db.collection('school_registrations').doc(regId);
+Future<String> moveRegistration(String regId, String toGroupId) => withSeatRetry(() => schoolDb.runTransaction((tx) async {
+  final rRef = schoolDb.collection('school_registrations').doc(regId);
   final r = (await tx.get(rRef)).data() ?? const {};
   final fromId = r['groupId'] as String;
-  final fromRef = _db.collection('school_groups').doc(fromId);
-  final toRef = _db.collection('school_groups').doc(toGroupId);
+  final fromRef = schoolDb.collection('school_groups').doc(fromId);
+  final toRef = schoolDb.collection('school_groups').doc(toGroupId);
   final from = (await tx.get(fromRef)).data() ?? const {};
   final to = (await tx.get(toRef)).data() ?? const {};
   final was = r['holdsSeat'] == true;
@@ -54,7 +69,7 @@ Future<String> moveRegistration(String regId, String toGroupId) => _withSeatRetr
   final status = room ? (was ? r['status'] as String : kRegApproved) : kRegWaitlisted;
   tx.update(rRef, {
     'groupId': toGroupId, 'movedFrom': fromId, 'status': status, 'holdsSeat': room,
-    'decidedAt': FieldValue.serverTimestamp(), 'decidedBy': _uid,
+    'decidedAt': FieldValue.serverTimestamp(), 'decidedBy': currentUid,
   });
   if (was) tx.update(fromRef, {'seatCount': (((from['seatCount'] as num?)?.toInt() ?? 1) - 1).clamp(0, 1 << 30), 'lastSeatReg': regId});
   if (room) tx.update(toRef, {'seatCount': toSeats + 1, 'lastSeatReg': regId});
@@ -62,7 +77,7 @@ Future<String> moveRegistration(String regId, String toGroupId) => _withSeatRetr
 }));
 
 /// Live union of several queries (a coach reads one query per group).
-Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _mergeQueries(List<Query<Map<String, dynamic>>> queries) {
+Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> mergeQueries(List<Query<Map<String, dynamic>>> queries) {
   if (queries.isEmpty) return Stream.value(const []);
   final latest = <int, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{};
   final subs = <StreamSubscription>[];
@@ -109,18 +124,18 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
   @override
   void initState() {
     super.initState();
-    final col = _db.collection('school_registrations');
+    final col = schoolDb.collection('school_registrations');
     _regs = _isCoach
-        ? _mergeQueries([for (final g in widget.coachGroupIds!) col.where('groupId', isEqualTo: g)])
+        ? mergeQueries([for (final g in widget.coachGroupIds!) col.where('groupId', isEqualTo: g)])
         : col.where('venueId', isEqualTo: widget.venueId).snapshots().map((s) => s.docs);
-    _groups = _db.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _groups = schoolDb.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('הרשמות', 'Sign-ups'), 'school_registrations_screen'),
+      appBar: schoolAppBar(tr('הרשמות', 'Sign-ups'), 'school_registrations_screen'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _groups,
         builder: (context, gSnap) => StreamBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
@@ -212,11 +227,11 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
               Expanded(child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
                 if (_tab == kRegWaitlisted)
                   for (final e in freed)
-                    Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: _adminHint(tr(
+                    Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: adminHint(tr(
                       'ב${groupTitle(e.value)} יש מקום פנוי ו-${perGroup[e.key]} ממתינים. אשר את הראשון ברשימה כדי לתת לו את המקום.',
                       '${groupTitle(e.value)} has a free place and ${perGroup[e.key]} waiting. Approve the first in line to give them the place.'))),
                 if (_tab == 'unpaid' && shown.isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: _adminHint(tr(
+                  Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: adminHint(tr(
                     '${shown.length} לא שילמו עדיין, סה"כ ₪${unpaidTotal.round()}. במנוי חודשי נבדק החודש הנוכחי.',
                     "${shown.length} haven't paid yet, ₪${unpaidTotal.round()} in all. Monthly plans: this month."))),
                 if (shown.isEmpty)
@@ -293,7 +308,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
   Future<void> _approve() => _run(() => decideRegistration(widget.id, kRegApproved), tr('$_child אושר ✓', '$_child approved ✓'));
 
   Future<void> _reject() async {
-    if (!await _schoolConfirm(context, tr('לדחות את ההרשמה?', 'Reject this sign-up?'),
+    if (!await schoolConfirm(context, tr('לדחות את ההרשמה?', 'Reject this sign-up?'),
         tr('$_child לא ייכנס לקבוצה וההורה יקבל הודעה.', "$_child won't join the group and the parent is told."), tr('דחה', 'Reject'))) {
       return;
     }
@@ -301,7 +316,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
   }
 
   Future<void> _remove() async {
-    if (!await _schoolConfirm(context, tr('להוציא מהקבוצה?', 'Take out of the group?'),
+    if (!await schoolConfirm(context, tr('להוציא מהקבוצה?', 'Take out of the group?'),
         tr('המקום של $_child יתפנה וההורה יקבל הודעה.', "$_child's place opens up and the parent is told."), tr('הוצא', 'Take out'))) {
       return;
     }
@@ -332,7 +347,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
               title: Text(groupTitle(e.value), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
               subtitle: Text([groupWhenLabel(e.value), if (!fits) tr('לא השנתון של הילד', "not the child's birth year")].join(' · '),
                 style: TextStyle(color: fits ? textSecondary : colorWarning, fontSize: 12)),
-              trailing: _tag(places.$1, places.$2),
+              trailing: schoolTag(places.$1, places.$2),
             );
           }),
       ])),
@@ -340,7 +355,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
     if (to == null || !mounted) return;
     final target = widget.groups[to]!;
     final full = ((target['seatCount'] as num?) ?? 0) >= ((target['capacity'] as num?) ?? 0);
-    if (full && !await _schoolConfirm(context, tr('הקבוצה מלאה', 'That group is full'),
+    if (full && !await schoolConfirm(context, tr('הקבוצה מלאה', 'That group is full'),
         tr('$_child ייכנס לרשימת ההמתנה של ${groupTitle(target)} ויפנה את המקום שלו כאן.',
            "$_child joins the ${groupTitle(target)} waitlist and gives up their place here."), tr('העבר', 'Move'))) {
       return;
@@ -351,7 +366,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
   Future<void> _showMedical() async {
     String notes = '';
     try {
-      final d = await _db.collection('school_registrations').doc(widget.id).collection('private').doc('medical').get();
+      final d = await schoolDb.collection('school_registrations').doc(widget.id).collection('private').doc('medical').get();
       notes = ((d.data()?['notes'] as String?) ?? '').trim();
     } catch (e) {
       if (mounted) showAppError(context, e);
@@ -384,7 +399,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
     final open = status == kRegPending || status == kRegWaitlisted;
 
     Widget action(String id, IconData icon, String label, Color color, VoidCallback onTap) =>
-        Expanded(child: _adminActionButton('${id}_${widget.id}', icon, label, color, _busy ? () {} : onTap));
+        Expanded(child: adminActionButton('${id}_${widget.id}', icon, label, color, _busy ? () {} : onTap));
 
     return Semantics(
       identifier: 'school_reg_${widget.id}',
@@ -401,14 +416,14 @@ class _RegistrationCardState extends State<_RegistrationCard> {
             ],
             Expanded(child: Text('$_child${year == null ? '' : '  ·  $year'}', maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-            _tag(st.$1, st.$2),
+            schoolTag(st.$1, st.$2),
           ]),
           const SizedBox(height: 4),
           Text('${g == null ? tr('קבוצה שנמחקה', 'Deleted group') : groupTitle(g)}  ·  ${r['planName'] ?? ''} ₪${(r['price'] as num?)?.round() ?? 0}',
             style: TextStyle(color: textSecondary, fontSize: 13)),
           if (!widget.isCoach && (status == kRegApproved || status == kRegPending))
             Row(children: [
-              _tag(paymentStateLabel(r).$1, paymentStateLabel(r).$2),
+              schoolTag(paymentStateLabel(r).$1, paymentStateLabel(r).$2),
               Semantics(identifier: 'school_reg_pay_${widget.id}', button: true, container: true, child: TextButton.icon(
                 onPressed: () => openPaymentSheet(context, widget.id, r),
                 icon: Icon(Icons.payments_outlined, size: 18, color: accentGreen),
@@ -417,7 +432,7 @@ class _RegistrationCardState extends State<_RegistrationCard> {
             ]),
           if (r['planType'] == kPlanPunch && status != kRegWaitlisted)
             Row(children: [
-              _tag(tr('נשארו ${(r['sessionsLeft'] as num?)?.toInt() ?? 0} אימונים', '${(r['sessionsLeft'] as num?)?.toInt() ?? 0} sessions left'),
+              schoolTag(tr('נשארו ${(r['sessionsLeft'] as num?)?.toInt() ?? 0} אימונים', '${(r['sessionsLeft'] as num?)?.toInt() ?? 0} sessions left'),
                 ((r['sessionsLeft'] as num?) ?? 0) > 0 ? colorInfo : colorError),
               if (!widget.isCoach && (status == kRegApproved || status == kRegPending))
                 Semantics(identifier: 'school_reg_punch_${widget.id}', button: true, container: true, child: TextButton(

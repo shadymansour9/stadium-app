@@ -1,4 +1,14 @@
-part of '../main.dart';
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'school_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../services/lang.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/admin_widgets.dart';
+import '../widgets/design_widgets.dart';
+import 'school_admin.dart';
 
 // ==================== KIDS SCHOOL: SUMMARY (venue admin) ====================
 // The school at a glance: how many signed up, waiting, who owes money, the
@@ -16,16 +26,16 @@ class _SchoolSummaryScreenState extends State<SchoolSummaryScreen> {
   @override
   void initState() {
     super.initState();
-    _regs = _db.collection('school_registrations').where('venueId', isEqualTo: widget.venueId).snapshots();
-    _groups = _db.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots();
-    _sessions = _db.collection('school_sessions').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _regs = schoolDb.collection('school_registrations').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _groups = schoolDb.collection('school_groups').where('venueId', isEqualTo: widget.venueId).snapshots();
+    _sessions = schoolDb.collection('school_sessions').where('venueId', isEqualTo: widget.venueId).snapshots();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: bgColor,
-      appBar: _schoolAppBar(tr('סיכום בית הספר', 'School summary'), 'school_summary_screen'),
+      appBar: schoolAppBar(tr('סיכום בית הספר', 'School summary'), 'school_summary_screen'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _groups,
         builder: (context, gSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -55,15 +65,15 @@ class _SchoolSummaryScreenState extends State<SchoolSummaryScreen> {
                 padding: const EdgeInsets.all(spaceMd),
                 children: [
                   AdaptiveGrid(children: [
-                    _adminStatTile('${count(kRegApproved)}', tr('ילדים רשומים', 'Children signed up'), Icons.groups_rounded, accentGreen),
-                    _adminStatTile('${count(kRegPending)}', tr('ממתינים לאישור', 'Waiting for approval'), Icons.hourglass_top_rounded, accentAmber),
-                    _adminStatTile('${count(kRegWaitlisted)}', tr('ברשימת המתנה', 'On the waitlist'), Icons.format_list_numbered_rounded, colorInfo),
-                    _adminStatTile(unpaid.isEmpty ? '0' : '${unpaid.length} · ₪${owed.round()}', tr('לא שילמו', "Didn't pay"), Icons.money_off_rounded, colorError),
-                    _adminStatTile('$newThisWeek', tr('נרשמו ב-7 הימים האחרונים', 'Signed up in the last 7 days'), Icons.person_add_alt_1_rounded, accentTeal),
-                    _adminStatTile('₪${paidThisMonth.round()}', tr('נגבה החודש (מנויים חודשיים)', 'Paid this month (monthly plans)'), Icons.payments_outlined, accentGreen),
+                    adminStatTile('${count(kRegApproved)}', tr('ילדים רשומים', 'Children signed up'), Icons.groups_rounded, accentGreen),
+                    adminStatTile('${count(kRegPending)}', tr('ממתינים לאישור', 'Waiting for approval'), Icons.hourglass_top_rounded, accentAmber),
+                    adminStatTile('${count(kRegWaitlisted)}', tr('ברשימת המתנה', 'On the waitlist'), Icons.format_list_numbered_rounded, colorInfo),
+                    adminStatTile(unpaid.isEmpty ? '0' : '${unpaid.length} · ₪${owed.round()}', tr('לא שילמו', "Didn't pay"), Icons.money_off_rounded, colorError),
+                    adminStatTile('$newThisWeek', tr('נרשמו ב-7 הימים האחרונים', 'Signed up in the last 7 days'), Icons.person_add_alt_1_rounded, accentTeal),
+                    adminStatTile('₪${paidThisMonth.round()}', tr('נגבה החודש (מנויים חודשיים)', 'Paid this month (monthly plans)'), Icons.payments_outlined, accentGreen),
                   ]),
                   const SizedBox(height: spaceSm),
-                  _adminHint(tr('כל בוקר ב-07:00 הדוח היומי במייל כולל גם את בית הספר, ובכל יום ראשון ב-08:00 מגיע סיכום שבועי.',
+                  adminHint(tr('כל בוקר ב-07:00 הדוח היומי במייל כולל גם את בית הספר, ובכל יום ראשון ב-08:00 מגיע סיכום שבועי.',
                       'The 07:00 daily email includes the school, and a weekly summary arrives every Sunday at 08:00.')),
                   const SizedBox(height: spaceLg),
                   choiceLabel(tr('לפי קבוצה', 'By group')),

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stadium_app/israel_cities.dart';
-import 'package:stadium_app/main.dart';
+import 'package:stadium_app/services/lang.dart';
 
 void main() {
   group('cleanPersonName', () {

@@ -1,4 +1,25 @@
-part of '../main.dart';
+import 'dart:async';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../games/games_logic.dart';
+import '../theme/colors.dart';
+import '../theme/dimens.dart';
+import '../theme/text_styles.dart';
+import '../services/booking_logic.dart';
+import '../services/catalog.dart';
+import '../services/contact_share.dart';
+import '../services/errors.dart';
+import '../services/lang.dart';
+import '../widgets/adaptive_grid.dart';
+import '../widgets/app_bars.dart';
+import '../widgets/booking_share_panel.dart';
+import '../widgets/court_info.dart';
+import '../widgets/design_widgets.dart';
+import '../widgets/next_game_card.dart';
+import 'home_hero.dart';
+import 'price_split.dart';
 
 // ==================== MATCH ROOM ====================
 // Everything a group needs around one booking: who's coming, the teams
