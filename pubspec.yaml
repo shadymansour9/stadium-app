@@ -48,6 +48,8 @@ dependencies:
   url_launcher: ^6.3.2
   google_sign_in: ^7.2.0
   image: ^4.3.0
+  video_player: ^2.10.1
+  google_fonts: ^6.3.2
 
 dev_dependencies:
   flutter_test:
@@ -73,6 +75,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/logo.png
+    - assets/videos/
+    # Rubik (SIL Open Font License, assets/google_fonts/OFL.txt), bundled for google_fonts.
+    - assets/google_fonts/
   # Oswald (SIL Open Font License, assets/fonts/OFL-Oswald.txt): big numbers.
   fonts:
     - family: Oswald

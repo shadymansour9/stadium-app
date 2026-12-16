@@ -1,0 +1,174 @@
+# STADIUM — Design System: "Night Match"
+
+Every UI change in this app MUST follow this file. If something here conflicts with existing code, this file wins.
+Goal: a premium, sporty, calm interface (think Strava / Nike Run Club dark mode) — not a generic "AI-made" Material app.
+
+---
+
+## 1. Principles
+
+1. **Floodlit pitch at night** — dark, quiet surfaces; one bright lime accent used sparingly for what matters (free slots, primary action, "you").
+2. **Numbers are heroes** — times, prices, player counts and dates are large, bold, tabular. Labels are small and muted.
+3. **Calm by default, loud on purpose** — at most ONE lime element that draws the eye per screen section.
+4. **Consistency over decoration** — same spacing, radius, and component everywhere. No one-off styles.
+5. **RTL-first** — Hebrew is the main language; every layout must look correct in RTL and LTR.
+
+## 2. Hard rules (DON'T)
+
+- ❌ No emojis anywhere in the UI (titles, buttons, empty states, snackbars).
+- ❌ No gradients, except: the subtle lime glow behind the logo on splash/login, and the dark overlay on the home hero video (section 8).
+- ❌ No drop shadows on cards. Use a 1px border + surface color instead.
+- ❌ No hardcoded colors, font sizes, paddings or radii in widgets. Always use theme tokens.
+- ❌ No default Material purple/blue, no default `ElevatedButton` look, no `Card` with elevation.
+- ❌ No more than 2 font weights in one component.
+- ❌ No centered long text. Body text aligns to the start (right in Hebrew).
+
+---
+
+## 3. Colors
+
+Implement as a `ThemeExtension<AppColors>` + a full `ColorScheme`, for both dark and light.
+
+### Dark (default)
+| Token | Hex | Use |
+|---|---|---|
+| `bg` | `#0E0F11` | Scaffold background |
+| `surface` | `#17191D` | Cards, sheets, inputs |
+| `surfaceRaised` | `#1F2227` | Pressed/selected surface, dialogs |
+| `border` | `#262A30` | 1px card/input borders, dividers |
+| `textPrimary` | `#F5F6F7` | Titles, numbers, main text |
+| `textSecondary` | `#8B9098` | Labels, meta info |
+| `textDisabled` | `#4A4F57` | Disabled text, booked slots |
+| `accent` | `#C8F169` | Primary buttons, free slots, active tab, highlights |
+| `onAccent` | `#0E0F11` | Text/icons on accent |
+| `accentSoft` | `#C8F169` @ 12% | Selected chip bg, badge bg |
+| `warning` | `#F5B841` | Pending, payment due |
+| `danger` | `#FF5C5C` | Cancel, errors, no-show |
+| `info` | `#6CB4FF` | Neutral info, links in body text |
+
+### Light
+| Token | Hex |
+|---|---|
+| `bg` | `#F5F6F3` |
+| `surface` | `#FFFFFF` |
+| `surfaceRaised` | `#EEF0EC` |
+| `border` | `#E3E5E0` |
+| `textPrimary` | `#0E0F11` |
+| `textSecondary` | `#5F656D` |
+| `textDisabled` | `#A9AEB4` |
+| `accent` | `#C8F169` (fills only) |
+| `accentText` | `#4D7C0F` (accent-colored text/icons on light bg) |
+| `onAccent` | `#0E0F11` |
+| `warning` | `#C98A0B` |
+| `danger` | `#E03E3E` |
+| `info` | `#2F7DD1` |
+
+Team colors (same in both themes): **Team A** `#C8F169` (accent), **Team B** `#6CB4FF`, **Team C (bench)** `#B39DFF`. Text on team-colored circles is always `#0E0F11`.
+
+Status semantics (same in both themes): **free = accent**, **mine = accent outline**, **booked = textDisabled**, **pending = warning**, **cancelled/error = danger**.
+
+---
+
+## 4. Typography
+
+Font: **Rubik** via `google_fonts` (supports Hebrew + Latin). One family for the whole app.
+Use `FontFeature.tabularFigures()` for every time, price, score and count.
+
+| Token | Size / Line height | Weight | Use |
+|---|---|---|---|
+| `display` | 32 / 38 | 700 | Big numbers (time on booking, countdown) |
+| `h1` | 24 / 30 | 700 | Screen titles |
+| `h2` | 18 / 24 | 600 | Section titles, card titles |
+| `body` | 15 / 22 | 400 | Main text |
+| `bodyStrong` | 15 / 22 | 600 | Emphasized body, list titles |
+| `label` | 13 / 18 | 500 | Meta info, chips, field labels |
+| `caption` | 11 / 14 | 500 | Badges, tiny meta. English caption may be uppercase + letterSpacing 0.8; Hebrew never uses letterSpacing |
+| `button` | 15 / 20 | 600 | Buttons |
+
+---
+
+## 5. Spacing, radius, borders
+
+- **Spacing scale:** 4, 8, 12, 16, 20, 24, 32, 48. Nothing else.
+- **Screen padding:** 20 horizontal. **Between sections:** 32. **Inside cards:** 16. **Between list items:** 12.
+- **Radius:** `sm` 10 (chips, badges, slot pills), `md` 16 (cards, inputs, buttons), `lg` 24 (bottom sheets, dialogs), `full` (avatars, dots).
+- **Borders:** 1px `border` on cards and inputs. Selected state = 1.5px `accent` border.
+- **Elevation:** always 0. Depth comes from `surface` vs `bg` vs `surfaceRaised`.
+- **Touch targets:** min 48×48.
+
+---
+
+## 6. Components
+
+Build these once in `lib/widgets/design/` and use them everywhere.
+
+- **`PrimaryButton`** — full width, height 52, radius md, `accent` fill, `onAccent` text (button style). Loading = small spinner in `onAccent`, same size. Disabled = `surfaceRaised` + `textDisabled`.
+- **`SecondaryButton`** — height 52, transparent, 1px `border`, `textPrimary`.
+- **`GhostButton` / text link** — no border, `accent` (dark) / `accentText` (light).
+- **`DangerButton`** — like Secondary but `danger` text and border. Never a red fill.
+- **`StadiumCard`** — `surface`, 1px `border`, radius md, padding 16, no shadow. Optional `onTap` with `surfaceRaised` pressed state.
+- **`SlotPill`** (time slot) — height 44, radius sm, time in `bodyStrong` + tabular.
+  - free: `surface` + 1px `accent` border + small 6px accent dot
+  - selected: `accent` fill + `onAccent` text
+  - booked: `bg` fill + `textDisabled`, line-through not used
+  - mine: 1.5px `accent` border + "שלך / Yours" caption
+- **`AppChip` (filters, sport type)** — height 36, radius full, unselected `surface` + border; selected `accentSoft` bg + `accent` text.
+- **`StatusBadge`** — caption text, radius sm, padding 4×8, bg = status color @ 14%, text = status color.
+- **`AppTextField`** — height 52, `surface`, 1px `border`, radius md, label above field (label style, `textSecondary`), focus = 1.5px `accent` border. Errors in `danger` label under the field.
+- **`AppTopBar`** — `bg` background, no elevation, no divider, title `h2` aligned to start. Icons `textSecondary` 22px.
+- **Bottom navigation** — `bg` with 1px top `border`; active icon + label `accent`, inactive `textSecondary`; no indicator pill.
+- **`SectionHeader`** — `h2` title + optional ghost action at the end ("הכל / See all").
+- **`EmptyState`** — 48px outline icon in `textSecondary`, `h2` title, `body` subtitle, optional PrimaryButton. No emojis, no illustrations with colors.
+- **Loading** — skeleton blocks in `surfaceRaised` with a slow shimmer, matching the final layout. No full-screen spinners except splash.
+- **Bottom sheets / dialogs** — `surface`, radius lg on top corners, 4×36 grab handle in `border`.
+- **Avatars** — circle, initials in `bodyStrong` on `surfaceRaised` when there's no photo.
+
+Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent set. Directional icons (arrows, chevrons) must flip in RTL.
+
+---
+
+## 7. Motion
+
+- Durations: 150ms (press, toggle), 250ms (page/sheet), easing `Curves.easeOutCubic`.
+- Selecting a slot: quick scale 0.97 → 1 + color fade.
+- No bouncing, no confetti, no looping animations except the home hero video (section 8) and the small ball passing between players on the match-room pitch.
+- Respect reduced motion: when the OS asks for reduced motion, show the poster image instead of the video and stop the ball.
+
+---
+
+## 8. Screen guidance
+
+- **Home (player):**
+  - **Hero video (top band only):** `assets/videos/stadium-hero.mp4` (real night-kick footage, silent, ~5.7 s loop) behind the header + greeting only, height ~250 px, `BoxFit.cover`, focus slightly right of center. Show `assets/videos/stadium-hero-poster.jpg` until the video is ready and on reduced motion. Overlay two gradients: top→bottom `bg`@70% → @25% (40%) → @60% (75%) → solid `bg` at the bottom, plus end→start `bg`@75% → transparent at 70% so the greeting stays readable. The video must fade fully into `bg` BEFORE the next-game card — the card and everything below sit on solid `bg`. Muted, looping, `playsInline` on web; pause when the hero scrolls out of view or the app is in the background.
+  - Greeting `h1` + one muted line, then the **next-game card**: label "המשחק הבא · בעוד X ימים", big `display` time, date · venue, players count `12/14` + avatar stack + "חסרים עוד N".
+  - **RSVP on the card:** if the user hasn't answered → `warning` badge "ממתין לאישור שלך", the line "אתה מגיע למשחק?", and two buttons side by side: `PrimaryButton` "מגיע" + `SecondaryButton` "לא מגיע". After "מגיע" → accent badge with a check icon "אישרת הגעה" and buttons become `PrimaryButton` "לחדר המשחק" + `SecondaryButton` "שינוי". After "לא מגיע" → `danger` badge "לא מגיע" + the same two buttons. Uses the same attendance data as the match room.
+  - Sports `AppChip`s → "מגרשים קרובים" list of `StadiumCard`s.
+- **Venue / booking:** venue photo (radius md, 16:9) → name `h1` + city `label` → date strip (7 days, selected = accent fill) → grid of `SlotPill`s (3 columns) → sticky bottom bar on `surface` with price (`display` small/`h1`) + PrimaryButton.
+- **My bookings:** segmented control (Upcoming / Past) → cards: date column at start (day number in `h1`, month in `caption`), details, `StatusBadge` at end.
+- **Match room:**
+  - Header card: big time, date · venue, `StatusBadge` "מאושר · בעוד X ימים", join code (tabular, letter-spaced) with copy.
+  - RSVP segmented control: מגיע / אולי / לא מגיע (selected = accent fill).
+  - **Teams — usually 3 teams:** section title "קבוצות" + "N שחקנים · 3 קבוצות", and a team-size selector `AppChip`s: חמישיות (5) / שישיות (6) / שביעיות (7).
+  - **Pitch lineup:** a drawn pitch (`#15301F`, white lines at 22% opacity, faint vertical stripes), height ~280. Team A (accent) on the right half, Team B (blue) on the left half, mirrored. Each player = 34 px circle with initial + name label (11 px, on a dark 55% pill). Formations per half: 5 = GK, 2 DEF, 2 FWD; 6 = GK, 2 DEF, 1 MID, 2 FWD; 7 = GK, 3 DEF, 2 MID, 1 FWD. MVP = white 3 px ring + small accent tag "MVP · name" in the pitch corner. Legend above the pitch: Team A · "על המגרש" · Team B.
+  - **Bench card:** `StadiumCard` "קבוצה ג׳ · על הספסל" with purple dot, caption "עולה נגד המנצחת", and a row of purple player circles.
+  - Footer: `PrimaryButton` "הזמן חברים".
+- **Admin:** same components, denser: list rows height 56, tables use `label` text, stats cards show one big number (`display`) + caption.
+
+---
+
+## 9. Implementation notes (Flutter)
+
+- `lib/theme/app_colors.dart` — `AppColors extends ThemeExtension<AppColors>` with dark + light instances.
+- `lib/theme/app_text.dart` — text styles built on `GoogleFonts.rubik`.
+- `lib/theme/app_dimens.dart` — `AppSpace`, `AppRadius` constants.
+- `lib/theme/app_theme.dart` — `AppTheme.dark()` / `AppTheme.light()` returning full `ThemeData` (useMaterial3: true, scaffoldBackgroundColor, colorScheme, textTheme, inputDecorationTheme, filledButtonTheme, outlinedButtonTheme, chipTheme, bottomSheetTheme, dialogTheme, navigationBarTheme, dividerTheme, snackBarTheme). Components should look right even with plain Material widgets.
+- Access tokens with `context.colors` / `context.text` extension getters.
+- Replace existing tokens (`bgColor`, `textPrimary`, `textSecondary`, `kDarkPalettes`, ...) by mapping them to the new tokens first, then removing the old names.
+- Use `EdgeInsetsDirectional`, `AlignmentDirectional`, `start/end` — never `left/right`.
+
+---
+
+## 10. Reference & assets
+
+- Visual reference of Home, Booking and Match room: `design/night-match-reference.png`. Match it closely (layout, spacing, sizes, colors). Names, venues and numbers in it are sample data.
+- Hero video: `assets/videos/stadium-hero.mp4` + `assets/videos/stadium-hero-poster.jpg` (stock footage from Mixkit; already compressed, no audio). Package: `video_player`.
