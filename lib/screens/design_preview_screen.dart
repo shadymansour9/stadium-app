@@ -3,6 +3,7 @@ import '../services/lang.dart';
 import '../theme/colors.dart' show toggleAppTheme;
 import '../widgets/design/design.dart';
 import 'booking_preview_screen.dart';
+import '../dev/app_screens.dart';
 import 'home_preview_screen.dart';
 import 'match_preview_screen.dart';
 
@@ -16,6 +17,7 @@ import 'match_preview_screen.dart';
 /// home-guest, booking, match and its variants; add /en for English).
 Widget designPreviewFor(String name) {
   final page = Uri.parse(name).pathSegments;
+  if (page.length > 2 && page[1] == 'app') return AppScreenPreview(name: page[2]);
   if (page.length > 1 && page[1].startsWith('home')) return HomePreviewScreen(variant: page[1]);
   if (page.length > 1 && page[1] == 'booking') return const BookingPreviewScreen();
   if (page.length > 1 && page[1].startsWith('match')) return MatchPreviewScreen(variant: page[1]);

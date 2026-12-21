@@ -4,6 +4,7 @@ import 'package:flutter/semantics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dev/emulators.dart';
 import 'firebase_options.dart';
 import 'games/games_logic.dart';
 import 'theme/app_theme.dart';
@@ -12,6 +13,7 @@ import 'screens/design_preview_screen.dart';
 import 'services/lang.dart';
 import 'services/navigation.dart';
 import 'services/push_service.dart';
+import 'services/roles.dart';
 import 'screens/splash_screen.dart';
 
 void main() async {
@@ -39,7 +41,8 @@ void main() async {
     if (kDebugMode && Uri.base.fragment.startsWith('/design-preview') && Uri.base.fragment.endsWith('/en')) isHebrew = false;
     seenWelcome = prefs.getBool('seenWelcome') ?? false;
   } catch (_) {/* keep the default look */}
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(options: kUseEmulators
+    ? emulatorOptions(DefaultFirebaseOptions.currentPlatform) : DefaultFirebaseOptions.currentPlatform);
 
   // Offline persistence — must be set before any Firestore call.
   // Reads are served from local cache when offline, and writes are queued
@@ -51,6 +54,8 @@ void main() async {
     persistenceEnabled: !kIsWeb,
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
   );
+
+  if (kUseEmulators) await connectEmulators(ownerEmail: kOwnerEmail);
 
   // Push notifications: tokens are saved once someone signed in (see
   // syncPushToken); here only notifications arriving while the app is open.
