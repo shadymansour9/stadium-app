@@ -30,12 +30,21 @@ String bookingPayState(Map<String, dynamic> b) {
   return paid > 0 ? 'partial' : 'unpaid';
 }
 
-/// Start of a booking ("d/m" + "HH:MM - HH:MM"); January seen in December is next year.
+/// Start of a booking ("d/m" + "HH:MM - HH:MM"), or null if it can't be read.
 DateTime? reportBookingStart(Map<String, dynamic> b, DateTime now) {
   try {
     final d = (b['date'] as String).split('/');
     final t = (b['time'] as String).split('-').first.trim().split(':');
     var start = DateTime(now.year, int.parse(d[1]), int.parse(d[0]), int.parse(t[0]), int.parse(t[1]));
+    // The date has no year. A game is played after it was booked, so the
+    // booking's own date settles it (a December game seen in January too).
+    final made = DateTime.tryParse(b['createdAt'] is String ? b['createdAt'] as String : '');
+    if (made != null) {
+      final from = DateTime(made.year, made.month, made.day);
+      start = DateTime(made.year, start.month, start.day, start.hour, start.minute);
+      return start.isBefore(from) ? DateTime(made.year + 1, start.month, start.day, start.hour, start.minute) : start;
+    }
+    // Without it: "2/1" seen in late December means next year.
     if (start.isBefore(now.subtract(const Duration(days: 180)))) {
       start = DateTime(now.year + 1, start.month, start.day, start.hour, start.minute);
     }

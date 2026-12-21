@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/errors.dart';
@@ -11,12 +10,11 @@ import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../services/roles.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
 import '../widgets/app_bars.dart';
-import '../widgets/design_widgets.dart';
 import 'add_court_screen.dart';
 import 'admin_stadium_tab.dart';
 import 'app_contact_config_screen.dart';
+import '../widgets/design/design.dart';
 
 class CourtsAdminTab extends StatefulWidget {
   const CourtsAdminTab({super.key});
@@ -43,21 +41,20 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
   void _toast(String msg, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg), backgroundColor: error ? colorError : accentGreen),
+      SnackBar(content: Text(msg), backgroundColor: error ? colorError : null),
     );
   }
 
   Future<bool> _confirm(String title, String body, String action) async {
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Text(title, style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-      content: Text(body, style: TextStyle(color: textSecondary)),
+      title: Text(title),
+      content: Text(body),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
         Semantics(
           identifier: 'courts_confirm_button',
           container: true,
-          child: TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold))),
+          child: TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(action, style: TextStyle(color: colorError))),
         ),
       ],
     ));
@@ -68,12 +65,11 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
     final ctrl = TextEditingController();
     final formKey = GlobalKey<FormState>();
     final email = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Text('${tr('אדמין ל', 'Admin for ')}${court['name']}', style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-      content: Form(key: formKey, child: appTextField(
+      title: Text('${tr('אדמין ל', 'Admin for ')}${court['name']}'),
+      content: Form(key: formKey, child: AppTextField(
         controller: ctrl,
         label: tr('מייל האדמין', 'Admin email'),
-        icon: Icons.alternate_email,
+        prefixIcon: Icons.alternate_email_rounded,
         keyboardType: TextInputType.emailAddress,
         validator: validateAdminEmail,
       )),
@@ -84,7 +80,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
           container: true,
           child: TextButton(
             onPressed: () { if (formKey.currentState!.validate()) Navigator.pop(ctx, ctrl.text.trim().toLowerCase()); },
-            child: Text(tr('שמור', 'Save'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold)),
+            child: Text(tr('שמור', 'Save')),
           ),
         ),
       ],
@@ -162,22 +158,18 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
   /// new sport's default.
   Future<void> _changeSport(Map<String, dynamic> court) async {
     final current = sportOf(court);
-    final picked = await showDialog<String>(context: context, builder: (dctx) => SimpleDialog(
-      backgroundColor: cardColor,
-      title: Text(tr('סוג הספורט של ${court['name']}', 'Sport of ${court['name']}'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-      children: [
+    final picked = await showAppSheet<String>(context,
+      title: tr('סוג הספורט של ${court['name']}', 'Sport of ${court['name']}'),
+      builder: (sheet) => RowGroup(children: [
         for (final sp in const [kSportFootball, kSportPadel, kSportTennis])
-          Semantics(identifier: 'court_sport_pick_$sp', container: true, button: true, child: SimpleDialogOption(
-            onPressed: () => Navigator.pop(dctx, sp),
-            child: Row(children: [
-              Icon(sportIcon(sp), color: sp == current ? accentGreen : textSecondary),
-              const SizedBox(width: 10),
-              Expanded(child: Text(sportLabel(sp), style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: sp == current ? FontWeight.w900 : FontWeight.w600))),
-              if (sp == current) Icon(Icons.check, color: accentGreen),
-            ]),
-          )),
-      ],
-    ));
+          AppRow(
+            semanticsId: 'court_sport_pick_$sp',
+            icon: sportIcon(sp),
+            title: sportLabel(sp),
+            trailing: sp == current ? Icon(Icons.check_rounded, color: accentGreen) : const SizedBox.shrink(),
+            onTap: () => Navigator.pop(sheet, sp),
+          ),
+      ]));
     if (picked == null || picked == current) return;
     try {
       await _courtsCol.doc(court['id'] as String).set({'type': picked, 'maxPlayers': FieldValue.delete()}, SetOptions(merge: true));
@@ -202,8 +194,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
 
   void _openSchedule(Map<String, dynamic> court) {
     navigateTo(context, Scaffold(
-      backgroundColor: bgColor,
-      appBar: AdminAppBar(title: Text(court['name'] as String, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+      appBar: AdminAppBar(title: Text(court['name'] as String)),
       body: AdminStadiumTab(
         stadiumName: court['name'] as String,
         stadiumId: court['id'] as String,
@@ -218,130 +209,98 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
         _ => tr('$n הזמנות החודש', '$n bookings this month'),
       };
 
-  Widget _statusChip(String text, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-    decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(radiusSm)),
-    child: Text(text, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800)),
-  );
-
   Widget _courtCard(Map<String, dynamic> court, List<String> admins) {
+    final c = context.colors;
+    final t = context.text;
     final id = court['id'] as String;
     final sport = sportOf(court);
+    final ready = courtIsReady(court);
     final details = [
       sportLabel(sport),
-      if (court['pricePerHour'] != null) '₪${court['pricePerHour']}/${tr('שעה', 'h')}',
-      if (court['openTime'] != null) '${court['openTime']}-${court['closeTime']}',
-      if (court['slotMinutes'] != null) '${court['slotMinutes']} ${tr('דק׳', 'min')}',
-    ].join(' • ');
-    return Semantics(
-      identifier: 'court_card_$id',
-      container: true,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: spaceSm),
-        padding: const EdgeInsets.all(spaceMd),
-        decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: borderColor)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(sportIcon(sport), color: accentGreen, size: 20),
-            const SizedBox(width: 8),
-            Expanded(child: Text(court['name'] as String, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 15))),
-            Semantics(
-              identifier: 'court_sport_$id',
-              container: true,
-              button: true,
-              child: TextButton.icon(
-                onPressed: () => _changeSport(court),
-                icon: Icon(Icons.edit_outlined, size: 15, color: accentGreen),
-                label: Text(tr('שנה ספורט', 'Change sport'), style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w700)),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 4),
-          Text(details, style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: 6),
-          Semantics(
-            identifier: 'court_status_$id',
-            container: true,
-            child: Wrap(spacing: 6, runSpacing: 6, children: [
-              _statusChip(
-                courtIsReady(court) ? tr('מחיר נקבע ✓', 'Price set ✓') : tr('המנהל עוד לא קבע מחיר', 'No price yet'),
-                courtIsReady(court) ? accentGreen : colorWarning,
-              ),
-              if (_monthCount != null)
-                _statusChip(monthBookingsLabel(_monthCount![court['name']] ?? 0), colorInfo),
-            ]),
+      if (court['pricePerHour'] != null) tr('₪${court['pricePerHour']} לשעה', '₪${court['pricePerHour']} an hour'),
+      if (court['openTime'] != null) '\u2066${court['openTime']}–${court['closeTime']}\u2069',
+      if (court['slotMinutes'] != null) tr('${court['slotMinutes']}\u00A0דק׳', '${court['slotMinutes']}\u00A0min'),
+    ].join(' · ');
+    return StadiumCard(
+      semanticsId: 'court_card_$id',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(court['name'] as String, style: t.h2),
+            Text(details, style: t.label.tabular),
+          ])),
+          IconButton(
+            tooltip: tr('פעולות', 'Actions'),
+            icon: const Icon(Icons.more_vert_rounded, size: AppSize.icon),
+            onPressed: () => _courtMenu(court, admins),
           ),
-          const SizedBox(height: spaceXs),
-          Semantics(
-            identifier: 'court_open_booking_$id',
-            container: true,
-            child: Row(children: [
-              Icon(Icons.lock_open_rounded, size: 18, color: courtOpenBooking(court) ? accentAmber : textSecondary),
-              const SizedBox(width: 8),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tr('תקופת ניסיון: הזמנה לא חוסמת', 'Trial period: bookings don\u2019t block'),
-                  style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800, fontSize: 13)),
-                Text(tr('השעה נשארת פנויה לאחרים, וכמה קבוצות יכולות להזמין אותה', 'The time stays free for others; several groups can book it'),
-                  style: TextStyle(color: textSecondary, fontSize: 11)),
-              ])),
-              Switch(
-                value: courtOpenBooking(court),
-                activeColor: accentAmber,
-                onChanged: (v) => _setOpenBooking(court, v),
-              ),
-            ]),
-          ),
-          const SizedBox(height: spaceSm),
-          Text(tr('אדמינים', 'Admins'), style: TextStyle(color: textSecondary, fontSize: 11, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            if (admins.isEmpty)
-              Text(tr('אין אדמין', 'No admin'), style: TextStyle(color: colorWarning, fontSize: 12, fontWeight: FontWeight.w700)),
-            for (final email in admins)
-              InputChip(
-                label: Text(email, style: TextStyle(color: textPrimary, fontSize: 12)),
-                backgroundColor: bgSecondary,
-                side: BorderSide(color: borderColor),
-                deleteIconColor: textSecondary,
-                onDeleted: () => _removeAdmin(email, court),
-              ),
-            Semantics(
-              identifier: 'court_add_admin_$id',
-              container: true,
-              button: true,
-              child: TextButton.icon(
-                onPressed: () => _addAdmin(court),
-                icon: Icon(Icons.person_add_alt_1, size: 16, color: accentGreen),
-                label: Text(tr('הוסף אדמין', 'Add admin'), style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w700)),
-              ),
-            ),
-          ]),
-          const SizedBox(height: 4),
-          Row(children: [
-            Expanded(child: Semantics(
-              identifier: 'court_schedule_$id',
-              container: true,
-              button: true,
-              child: TextButton.icon(
-                onPressed: () => _openSchedule(court),
-                icon: Icon(Icons.calendar_month_outlined, size: 16, color: textSecondary),
-                label: Text(tr('לוח זמנים', 'Schedule'), style: TextStyle(color: textSecondary, fontSize: 12)),
-              ),
-            )),
-            Expanded(child: Semantics(
-              identifier: 'court_remove_$id',
-              container: true,
-              button: true,
-              child: TextButton.icon(
-                onPressed: () => _removeCourt(court, admins),
-                icon: const Icon(Icons.delete_outline, size: 16, color: Colors.red),
-                label: Text(tr('הסר מגרש', 'Remove court'), style: const TextStyle(color: Colors.red, fontSize: 12)),
-              ),
-            )),
-          ]),
         ]),
-      ),
+        const SizedBox(height: AppSpace.s8),
+        Semantics(
+          identifier: 'court_status_$id',
+          container: true,
+          child: Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+            StatusBadge(
+              label: ready ? tr('מחיר נקבע', 'Price set') : tr('המנהל עוד לא קבע מחיר', 'No price yet'),
+              tone: ready ? StatusTone.accent : StatusTone.warning,
+              icon: ready ? Icons.check_rounded : null,
+            ),
+            if (_monthCount != null)
+              StatusBadge(label: monthBookingsLabel(_monthCount![court['name']] ?? 0), tone: StatusTone.neutral),
+          ]),
+        ),
+        const SizedBox(height: AppSpace.s12),
+        const Divider(height: 1),
+        const SizedBox(height: AppSpace.s12),
+        Semantics(
+          identifier: 'court_open_booking_$id',
+          container: true,
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('תקופת ניסיון: הזמנה לא חוסמת', 'Trial period: bookings don\u2019t block'), style: t.bodyStrong),
+              Text(tr('השעה נשארת פנויה לאחרים, וכמה קבוצות יכולות להזמין אותה', 'The time stays free for others; several groups can book it'),
+                style: t.label),
+            ])),
+            const SizedBox(width: AppSpace.s8),
+            Switch(value: courtOpenBooking(court), onChanged: (v) => _setOpenBooking(court, v)),
+          ]),
+        ),
+        const SizedBox(height: AppSpace.s12),
+        Text(tr('מנהלי המגרש', 'Court admins'), style: t.label),
+        if (admins.isEmpty) Text(tr('עוד אין מנהל', 'No admin yet'), style: t.body.copyWith(color: c.warning)),
+        for (final email in admins)
+          Row(children: [
+            Expanded(child: Text(email, style: t.body, textDirection: TextDirection.ltr, textAlign: isHebrew ? TextAlign.right : TextAlign.left,
+              maxLines: 1, overflow: TextOverflow.ellipsis)),
+            IconButton(
+              tooltip: tr('הסר מנהל', 'Remove the admin'),
+              icon: Icon(Icons.close_rounded, size: 18, color: c.textSecondary),
+              onPressed: () => _removeAdmin(email, court),
+            ),
+          ]),
+        const SizedBox(height: AppSpace.s8),
+        Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+          CompactButton(semanticsId: 'court_schedule_$id', icon: Icons.calendar_month_outlined, label: tr('לוח זמנים', 'Schedule'),
+            onPressed: () => _openSchedule(court)),
+          CompactButton(semanticsId: 'court_add_admin_$id', icon: Icons.person_add_alt_1_outlined, label: tr('הוסף מנהל', 'Add an admin'),
+            onPressed: () => _addAdmin(court)),
+        ]),
+      ]),
     );
+  }
+
+  /// What's done rarely: fix the sport, take the court off the app.
+  Future<void> _courtMenu(Map<String, dynamic> court, List<String> admins) async {
+    final id = court['id'] as String;
+    final pick = await showAppSheet<String>(context, title: court['name'] as String, builder: (sheet) => RowGroup(children: [
+      AppRow(semanticsId: 'court_sport_$id', icon: sportIcon(sportOf(court)), title: tr('שנה ספורט', 'Change the sport'),
+        subtitle: sportLabel(sportOf(court)), onTap: () => Navigator.pop(sheet, 'sport')),
+      AppRow(semanticsId: 'court_remove_$id', icon: Icons.delete_outline_rounded, title: tr('הסר מגרש', 'Remove the court'),
+        danger: true, onTap: () => Navigator.pop(sheet, 'remove')),
+    ]));
+    if (!mounted) return;
+    if (pick == 'sport') await _changeSport(court);
+    if (pick == 'remove') await _removeCourt(court, admins);
   }
 
   /// Venue admins: an appointment lists courts (stadiumIds); the kids school
@@ -367,13 +326,13 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
       stream: _adminsCol.snapshots(),
       builder: (ctx, snap) {
         if (snap.hasError) {
-          return appEmptyState(
-            icon: Icons.lock_outline,
+          return EmptyState(
+            icon: Icons.lock_outline_rounded,
             title: tr('אין הרשאה לטעון אדמינים', 'Could not load admins'),
             subtitle: tr('ודא שהמייל שלך מאומת', 'Make sure your email is verified'),
           );
         }
-        if (!snap.hasData) return appLoading();
+        if (!snap.hasData) return const SkeletonList();
         _syncAdminVenues(snap.data!.docs);
         final adminsByCourt = <String, List<String>>{};
         for (final d in snap.data!.docs) {
@@ -398,110 +357,70 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
           }
         }
         _monthCount = bookSnap.hasData ? monthCount : null;
-        return ListView(padding: const EdgeInsets.all(spaceMd), children: [
-          appPrimaryButton(
-            label: tr('הוסף מגרש', 'Add Court'),
-            icon: Icons.add_circle_outline,
-            identifier: 'courts_add_button',
+        return PageList(maxWidth: AppSize.wide, top: AppSpace.s12, children: [
+          ButtonWidth(child: PrimaryButton(
+            label: tr('הוסף מגרש', 'Add a court'),
+            icon: Icons.add_rounded,
+            semanticsId: 'courts_add_button',
             onPressed: () async {
               await navigateTo(context, AddCourtScreen(adminsByCourt: adminsByCourt));
               await _reload();
             },
-          ),
-          const SizedBox(height: spaceMd),
+          )),
           for (final v in venues) ...[
-            Padding(
-              padding: const EdgeInsets.only(top: spaceSm),
-              child: Row(children: [
-                Icon(Icons.storefront_outlined, color: accentGreen, size: 22),
-                const SizedBox(width: 8),
-                Flexible(child: Text(v['name'] as String,
-                  style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w900))),
-                const SizedBox(width: 8),
-                Icon(Icons.place_outlined, color: textSecondary, size: 15),
-                const SizedBox(width: 2),
-                Text('${isHebrew ? v['region'] : v['regionEn'] ?? v['region']}',
-                  style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
-              ]),
-            ),
-            Semantics(
-              identifier: 'venue_school_switch_${v['id']}',
-              container: true,
-              child: SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: v['hasTraining'] == true,
-                activeColor: colorInfo,
-                secondary: Icon(Icons.school_outlined, color: colorInfo),
-                title: Text(tr('יש בית ספר לילדים', 'Has a kids school'),
-                  style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w700)),
-                subtitle: Text(tr('המקום יופיע בלשונית "בית ספר" ומנהל המגרש יוכל לפתוח קבוצות',
-                    'Shows in the School tab; the court admin can open groups'),
-                  style: TextStyle(color: textSecondary, fontSize: 11)),
-                onChanged: (val) async {
-                  try {
-                    await FirebaseFirestore.instance.collection('venues').doc(v['id'] as String)
-                        .set({'hasTraining': val}, SetOptions(merge: true));
-                    await _reload();
-                  } catch (e) {
-                    if (mounted) showAppError(context, e);
-                  }
-                },
-              ),
-            ),
-            const SizedBox(height: spaceXs),
+            const SizedBox(height: AppSpace.section),
+            SectionHeader(title: v['name'] as String, subtitle: '${isHebrew ? v['region'] : v['regionEn'] ?? v['region']}'),
+            const SizedBox(height: AppSpace.item),
+            RowGroup(children: [SwitchRow(
+              semanticsId: 'venue_school_switch_${v['id']}',
+              icon: Icons.school_outlined,
+              value: v['hasTraining'] == true,
+              title: tr('יש בית ספר לילדים', 'Has a kids school'),
+              subtitle: tr('המקום יופיע בלשונית "בית ספר" ומנהל המגרש יוכל לפתוח קבוצות',
+                  'Shows in the School tab; the court admin can open groups'),
+              onChanged: (val) async {
+                try {
+                  await FirebaseFirestore.instance.collection('venues').doc(v['id'] as String)
+                      .set({'hasTraining': val}, SetOptions(merge: true));
+                  await _reload();
+                } catch (e) {
+                  if (mounted) showAppError(context, e);
+                }
+              },
+            )]),
+            const SizedBox(height: AppSpace.item),
             AdaptiveGrid(children: [
               for (final id in (v['stadiumIds'] as List).cast<String>())
                 if (stadiumById(id) != null) _courtCard(stadiumById(id)!, adminsByCourt[id] ?? const []),
             ]),
-            const SizedBox(height: spaceSm),
           ],
           if (hiddenCourts.isNotEmpty) ...[
-            secTitle(tr('מגרשים שהוסרו', 'REMOVED COURTS')),
-            const SizedBox(height: spaceXs),
-            for (final c in hiddenCourts)
-              Semantics(
-                identifier: 'court_hidden_${c['id']}',
-                container: true,
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: spaceXs),
-                  padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: spaceXs),
-                  decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: borderColor)),
-                  child: Row(children: [
-                    Expanded(child: Text('${c['name']}${c['venueName'] != null ? ' • ${c['venueName']}' : ''}', style: TextStyle(color: textSecondary, fontSize: 13))),
-                    Semantics(
-                      identifier: 'court_restore_${c['id']}',
-                      container: true,
-                      button: true,
-                      child: TextButton(onPressed: () => _restoreCourt(c), child: Text(tr('החזר', 'Restore'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w700))),
-                    ),
-                  ]),
-                ),
+            const SizedBox(height: AppSpace.section),
+            SectionHeader(title: tr('מגרשים שהוסרו', 'Removed courts')),
+            const SizedBox(height: AppSpace.item),
+            RowGroup(children: [
+              for (final c in hiddenCourts) AppRow(
+                semanticsId: 'court_hidden_${c['id']}',
+                title: c['name'] as String,
+                subtitle: c['venueName'] as String?,
+                trailing: GhostButton(semanticsId: 'court_restore_${c['id']}', label: tr('החזר', 'Restore'), onPressed: () => _restoreCourt(c)),
               ),
+            ]),
           ],
-          const SizedBox(height: spaceLg),
-          Divider(color: borderColor),
-          Row(children: [
-            Expanded(child: Semantics(
-              identifier: 'owner_export_all',
-              container: true,
-              button: true,
-              child: TextButton.icon(
-                onPressed: allBookings.isEmpty ? null : () => exportToCSV(context, allBookings, 'all_bookings'),
-                icon: Icon(Icons.download_outlined, size: 18, color: textSecondary),
-                label: Text(tr('כל ההזמנות לאקסל', 'All bookings to Excel'), style: TextStyle(color: textSecondary, fontSize: 12)),
-              ),
-            )),
-            Expanded(child: Semantics(
-              identifier: 'owner_contact_info',
-              container: true,
-              button: true,
-              child: TextButton.icon(
-                onPressed: () => navigateTo(context, const AppContactConfigScreen()),
-                icon: Icon(Icons.contact_support_outlined, size: 18, color: textSecondary),
-                label: Text(tr('פרטי קשר של האפליקציה', 'App contact info'), style: TextStyle(color: textSecondary, fontSize: 12)),
-              ),
-            )),
+          const SizedBox(height: AppSpace.section),
+          RowGroup(children: [
+            AppRow(
+              semanticsId: 'owner_export_all',
+              icon: Icons.download_outlined,
+              title: tr('כל ההזמנות לאקסל', 'All bookings to Excel'),
+              onTap: allBookings.isEmpty ? null : () => exportToCSV(context, allBookings, 'all_bookings'),
+            ),
+            AppRow(
+              semanticsId: 'owner_contact_info',
+              icon: Icons.contact_support_outlined,
+              title: tr('פרטי קשר של האפליקציה', 'App contact info'),
+              onTap: () => navigateTo(context, const AppContactConfigScreen()),
+            ),
           ]),
         ]);
           },

@@ -2,15 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/court_photos.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
-import '../widgets/admin_widgets.dart';
 import '../widgets/court_info.dart';
-import '../widgets/design_widgets.dart';
+import '../widgets/design/design.dart';
 
 /// Court settings: add / remove photos (saved right away).
 class CourtPhotosEditor extends StatefulWidget {
@@ -98,42 +96,33 @@ class _CourtPhotosEditorState extends State<CourtPhotosEditor> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const Padding(padding: EdgeInsets.all(spaceMd), child: Center(child: CircularProgressIndicator()));
+    if (_loading) return const Skeleton.card(height: 160);
     final canAdd = _thumbs.length < kMaxCourtPhotos && !_busy;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       GridView.count(
-        crossAxisCount: 2,
+        crossAxisCount: MediaQuery.of(context).size.width >= 1000 ? 4 : 2,
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: spaceSm,
-        crossAxisSpacing: spaceSm,
+        mainAxisSpacing: AppSpace.s12,
+        crossAxisSpacing: AppSpace.s12,
         childAspectRatio: 4 / 3,
         children: [
           for (var i = 0; i < _thumbs.length; i++)
             Semantics(identifier: 'court_photo_$i', container: true, child: ClipRRect(
-              borderRadius: BorderRadius.circular(radiusMd),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               child: Stack(fit: StackFit.expand, children: [
                 courtPhoto(_thumbs[i]),
                 if (i == 0)
-                  PositionedDirectional(top: 6, start: 6, child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: accentGreen, borderRadius: BorderRadius.circular(10)),
-                    child: Text(tr('תמונה ראשית', 'Cover'), style: TextStyle(color: onAccent, fontSize: 11, fontWeight: FontWeight.w800)),
-                  ))
+                  PositionedDirectional(top: AppSpace.s8, start: AppSpace.s8, child: _tag(tr('תמונה ראשית', 'Cover'),
+                    fill: context.colors.accent, fg: context.colors.onAccent))
                 else
-                  PositionedDirectional(top: 4, start: 4, child: Material(
-                    color: Colors.black54, shape: const StadiumBorder(),
-                    child: InkWell(
-                      customBorder: const StadiumBorder(),
-                      onTap: _busy ? null : () => _makeFirst(i),
-                      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        child: Text(tr('הפוך לראשית', 'Make cover'), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700))),
-                    ),
-                  )),
-                PositionedDirectional(top: 4, end: 4, child: Material(
-                  color: Colors.black54, shape: const CircleBorder(),
+                  PositionedDirectional(top: AppSpace.s8, start: AppSpace.s8, child: _tag(tr('הפוך לראשית', 'Make cover'),
+                    fill: _onPhoto, fg: Colors.white, onTap: _busy ? null : () => _makeFirst(i))),
+                PositionedDirectional(top: AppSpace.s4, end: AppSpace.s4, child: Material(
+                  color: _onPhoto, shape: const CircleBorder(),
                   child: IconButton(
                     visualDensity: VisualDensity.compact,
+                    tooltip: tr('הסר תמונה', 'Remove the photo'),
                     onPressed: _busy ? null : () => _remove(i),
                     icon: const Icon(Icons.close_rounded, color: Colors.white, size: 18),
                   ),
@@ -142,31 +131,47 @@ class _CourtPhotosEditorState extends State<CourtPhotosEditor> {
             )),
           if (_thumbs.length < kMaxCourtPhotos)
             Semantics(identifier: 'court_photo_add', button: true, container: true, child: InkWell(
-              borderRadius: BorderRadius.circular(radiusMd),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               onTap: canAdd ? _add : null,
               child: Container(
                 decoration: BoxDecoration(
-                  color: accentGreen.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(radiusMd),
-                  border: Border.all(color: accentGreen.withValues(alpha: 0.5)),
+                  color: context.colors.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(color: context.colors.border),
                 ),
                 child: Center(child: _busy
                     ? const CircularProgressIndicator()
                     : Column(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.add_a_photo_outlined, color: accentGreen, size: 30),
-                        const SizedBox(height: 6),
-                        Text(tr('הוסף תמונה', 'Add photo'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+                        Icon(Icons.add_a_photo_outlined, color: context.colors.textSecondary, size: AppSize.icon),
+                        const SizedBox(height: AppSpace.s8),
+                        Text(tr('הוסף תמונה', 'Add a photo'), style: context.text.label),
                       ])),
               ),
             )),
         ],
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: AppSpace.s8),
       Text(tr('עד $kMaxCourtPhotos תמונות. הראשונה מופיעה בכרטיס המגרש בדף הבית. התמונות נשמרות מיד.',
               'Up to $kMaxCourtPhotos photos. The first shows on the Home card. Photos save right away.'),
-        style: TextStyle(color: textSecondary, fontSize: 12)),
+        style: uiText.label),
     ]);
   }
+
+  /// Over a photo: dark at 60% in both themes, so white stays readable.
+  static final Color _onPhoto = AppColors.dark.bg.withValues(alpha: 0.6);
+
+  Widget _tag(String text, {required Color fill, required Color fg, VoidCallback? onTap}) => Material(
+    color: fill,
+    borderRadius: BorderRadius.circular(AppRadius.sm),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.s8, vertical: AppSpace.s4),
+        child: Text(text, style: context.text.caption.copyWith(color: fg)),
+      ),
+    ),
+  );
 }
 
 /// Court admin sets the hourly price, opening hours and booking length.
@@ -225,26 +230,14 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
   }
 
   Widget _timeDropdown(String label, String id, String value, List<String> items, ValueChanged<String> onChanged) =>
-      Semantics(
-        identifier: id,
-        container: true,
-        child: DropdownButtonFormField<String>(
-          value: value,
-          items: [for (final t in items) DropdownMenuItem(value: t, child: Text(t, textDirection: TextDirection.ltr))],
-          isExpanded: true,
-          dropdownColor: cardColor,
-          style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
-          decoration: InputDecoration(
-            labelText: label,
-            labelStyle: TextStyle(color: textSecondary),
-            filled: true,
-            fillColor: cardColor,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-          ),
-          onChanged: (v) { if (v != null) onChanged(v); },
-        ),
-      );
+      AppDropdown<String>(label: label, semanticsId: id, value: value, options: [for (final t in items) (t, t)],
+        onChanged: (v) { if (v != null) onChanged(v); });
+
+  /// The line under a field that explains it.
+  Widget _help(String text) => Padding(
+    padding: const EdgeInsetsDirectional.only(top: AppSpace.s8),
+    child: Text(text, style: context.text.label),
+  );
 
   Future<void> _save() async {
     setState(() => _error = '');
@@ -281,8 +274,7 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
       }).timeout(const Duration(seconds: 15));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('נשמר ✓', 'Saved ✓')),
-        backgroundColor: accentGreen,
+        content: Text(tr('נשמר', 'Saved')),
       ));
       Navigator.pop(context, true);
     } catch (e) {
@@ -296,192 +288,153 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
   Widget build(BuildContext context) {
     final options = (sportDefaults[sportOf(widget.court)]!['slotOptions'] as List).cast<int>();
     final price = int.tryParse(_priceCtrl.text.trim());
+    const gap = SizedBox(height: AppSpace.s24);
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AppBar(
-        backgroundColor: bgColor,
-        foregroundColor: textPrimary,
-        title: Semantics(identifier: 'court_settings_screen', container: true,
-          child: Text('${tr('הגדרות', 'Settings')} — ${widget.court['name']}', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+      appBar: AppTopBar(
+        title: '',
+        titleWidget: Semantics(identifier: 'court_settings_screen', container: true,
+          child: Text('${tr('הגדרות', 'Settings')} · ${widget.court['name']}', style: context.text.h2, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        maxWidth: AppSize.wide,
       ),
       // Phone: one column. Computer: two columns side by side.
       body: LayoutBuilder(builder: (context, box) {
         final wide = box.maxWidth >= 1000;
         final colA = <Widget>[
-          choiceLabel(tr('טלפון של המגרש', "Court's phone")),
-          appTextField(
+          AppTextField(
             controller: _phoneCtrl,
             label: tr('טלפון ליצירת קשר', 'Contact phone'),
-            icon: Icons.phone_outlined,
+            prefixIcon: Icons.phone_outlined,
             keyboardType: TextInputType.phone,
-            identifier: 'court_settings_phone',
+            semanticsId: 'court_settings_phone',
           ),
-          const SizedBox(height: 4),
-          Text(tr('שחקן שכבר הזמין היום ורוצה עוד שעה יתבקש להתקשר למספר הזה.',
-                  'A player who already booked today and wants another time is asked to call this number.'),
-            style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('מחיר לשעה', 'Price per hour')),
-          appTextField(
+          _help(tr('שחקן שכבר הזמין היום ורוצה עוד שעה יתבקש להתקשר למספר הזה.',
+                  'A player who already booked today and wants another time is asked to call this number.')),
+          gap,
+          AppTextField(
             controller: _priceCtrl,
             label: tr('מחיר לשעה (₪)', 'Price per hour (₪)'),
-            icon: Icons.payments_outlined,
+            prefixIcon: Icons.payments_outlined,
             keyboardType: TextInputType.number,
-            identifier: 'court_settings_price',
+            semanticsId: 'court_settings_price',
+            onChanged: (_) => setState(() {}),
             validator: (v) {
               final n = int.tryParse((v ?? '').trim());
               return (n == null || n <= 0) ? tr('כתוב מחיר במספרים, למשל 300', 'Enter a number, e.g. 300') : null;
             },
           ),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('כמה זמן כל הזמנה?', 'How long is each booking?')),
-          Semantics(identifier: 'court_settings_slot', container: true, child: choiceRow<int>(
+          gap,
+          FieldLabel(tr('כמה זמן כל הזמנה?', 'How long is each booking?')),
+          Semantics(identifier: 'court_settings_slot', container: true, child: AppChoice<int>(
             [for (final m in options) (m, slotLengthLabel(m))],
             _slotMinutes,
             (m) => setState(() => _slotMinutes = m),
           )),
-          if (price != null && price > 0) ...[
-            const SizedBox(height: 6),
-            Text(tr('מחיר להזמנה של ${slotLengthLabel(_slotMinutes)}: ₪${priceForSlot(price, _slotMinutes)}',
-                    'Price for ${slotLengthLabel(_slotMinutes)}: ₪${priceForSlot(price, _slotMinutes)}'),
-              style: TextStyle(color: accentGreen, fontSize: 13, fontWeight: FontWeight.w700)),
+          if (price != null && price > 0)
+            _help(tr('מחיר להזמנה של ${slotLengthLabel(_slotMinutes)}: ₪${priceForSlot(price, _slotMinutes)}',
+                    'Price for ${slotLengthLabel(_slotMinutes)}: ₪${priceForSlot(price, _slotMinutes)}')),
+          gap,
+          FieldLabel(tr('איך משלמים לך?', 'How do players pay you?')),
+          RowGroup(children: [
+            SwitchRow(
+              icon: Icons.payments_outlined,
+              title: tr('מזומן במגרש', 'Cash at the court'),
+              value: _payCash,
+              onChanged: (v) => setState(() => _payCash = v),
+              semanticsId: 'court_settings_pay_cash',
+            ),
+            SwitchRow(
+              icon: Icons.phone_iphone_rounded,
+              title: 'PayBox',
+              subtitle: tr('השחקן משלם מראש בקישור שלך', 'The player pays ahead with your link'),
+              value: _payPaybox,
+              onChanged: (v) => setState(() => _payPaybox = v),
+              semanticsId: 'court_settings_pay_paybox',
+            ),
+          ]),
+          if (_payPaybox) ...[
+            const SizedBox(height: AppSpace.item),
+            AppTextField(
+              controller: _payboxCtrl,
+              label: tr('קישור התשלום שלך מ-PayBox', 'Your PayBox payment link'),
+              prefixIcon: Icons.link_rounded,
+              keyboardType: TextInputType.url,
+              forceLtr: true,
+              semanticsId: 'court_settings_paybox_link',
+            ),
           ],
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('איך משלמים לך?', 'How do players pay you?')),
-          Container(
-            decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-            child: Column(children: [
-              Semantics(identifier: 'court_settings_pay_cash', container: true, child: SwitchListTile(
-                value: _payCash,
-                activeColor: accentGreen,
-                onChanged: (v) => setState(() => _payCash = v),
-                secondary: Icon(Icons.payments_outlined, color: accentGreen),
-                title: Text(tr('מזומן במגרש', 'Cash at the court'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-              )),
-              Divider(height: 1, color: borderColor),
-              Semantics(identifier: 'court_settings_pay_paybox', container: true, child: SwitchListTile(
-                value: _payPaybox,
-                activeColor: accentGreen,
-                onChanged: (v) => setState(() => _payPaybox = v),
-                secondary: Icon(Icons.phone_iphone, color: const Color(0xFF00A3E0)),
-                title: Text('PayBox', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-                subtitle: Text(tr('השחקן משלם מראש בקישור שלך', 'The player pays ahead with your link'),
-                  style: TextStyle(color: textSecondary, fontSize: 12)),
-              )),
-              if (_payPaybox)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(spaceSm, 0, spaceSm, spaceSm),
-                  child: appTextField(
-                    controller: _payboxCtrl,
-                    label: tr('קישור התשלום שלך מ-PayBox', 'Your PayBox payment link'),
-                    icon: Icons.link,
-                    keyboardType: TextInputType.url,
-                    identifier: 'court_settings_paybox_link',
-                  ),
-                ),
-            ]),
+          _help(tr('רק מי שמזמין משלם על כל ההזמנה. חברים שמצטרפים מתחשבנים איתו, לא איתך. כשהכסף אצלך, סמן "שולם" בהזמנה.',
+                  'Only the person who books pays, for the whole booking. Friends who join settle with them, not you. When you have the money, mark the booking "paid".')),
+          gap,
+          FieldLabel(tr('כמה שחקנים בהזמנה אחת?', 'How many players per booking?')),
+          AppStepper(
+            value: _maxPlayers,
+            min: 2,
+            max: 30,
+            label: (n) => tr('$n שחקנים', '$n players'),
+            onChanged: (n) => setState(() => _maxPlayers = n),
+            semanticsId: 'court_settings_players',
           ),
-          const SizedBox(height: 4),
-          Text(tr('רק מי שמזמין משלם על כל ההזמנה. חברים שמצטרפים מתחשבנים איתו, לא איתך. כשהכסף אצלך, סמן "שולם" בהזמנה.',
-                  'Only the person who books pays, for the whole booking. Friends who join settle with them, not you. When you have the money, mark the booking "paid".'),
-            style: TextStyle(color: textSecondary, fontSize: 12, height: 1.4)),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('כמה שחקנים בהזמנה אחת?', 'How many players per booking?')),
-          Semantics(identifier: 'court_settings_players', container: true, child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 6),
-            decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-            child: Row(children: [
-              IconButton(
-                onPressed: _maxPlayers > 2 ? () => setState(() => _maxPlayers--) : null,
-                icon: Icon(Icons.remove_circle_outline, color: _maxPlayers > 2 ? accentGreen : textTertiary, size: 30),
-              ),
-              Expanded(child: Text(tr('$_maxPlayers שחקנים', '$_maxPlayers players'), textAlign: TextAlign.center,
-                style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900))),
-              IconButton(
-                onPressed: _maxPlayers < 30 ? () => setState(() => _maxPlayers++) : null,
-                icon: Icon(Icons.add_circle_outline, color: _maxPlayers < 30 ? accentGreen : textTertiary, size: 30),
-              ),
-            ]),
-          )),
-          const SizedBox(height: 4),
-          Text(tr('ההזמנה מתמלאת כשמגיעים למספר הזה. ברירת מחדל: פאדל וטניס 4, כדורגל 15.',
-                  'A booking is full at this number. Default: padel and tennis 4, football 15.'),
-            style: TextStyle(color: textSecondary, fontSize: 12)),
+          _help(tr('ההזמנה מתמלאת כשמגיעים למספר הזה. ברירת מחדל: פאדל וטניס 4, כדורגל 15.',
+                  'A booking is full at this number. Default: padel and tennis 4, football 15.')),
         ];
         final colB = <Widget>[
-          choiceLabel(tr('שעות פתיחה', 'Opening hours')),
           Row(children: [
             Expanded(child: _timeDropdown(tr('פותחים ב-', 'Opens at'), 'court_settings_open', _open,
               kCourtTimes.where((t) => t != '00:00').toList(), (t) => setState(() => _open = t))),
-            const SizedBox(width: spaceSm),
+            const SizedBox(width: AppSpace.item),
             Expanded(child: _timeDropdown(tr('סוגרים ב-', 'Closes at'), 'court_settings_close', _close,
               kCourtTimes, (t) => setState(() => _close = t))),
           ]),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('איפה המגרש?', 'Where is the court?')),
-          appTextField(
+          gap,
+          AppTextField(
             controller: _addressCtrl,
-            label: tr('כתובת, למשל: פאולוס השישי 12, נצרת', 'Address, e.g. 12 Main St, Nazareth'),
-            icon: Icons.place_outlined,
-            identifier: 'court_settings_address',
+            label: tr('כתובת', 'Address'),
+            hint: tr('למשל: פאולוס השישי 12, נצרת', 'e.g. 12 Main St, Nazareth'),
+            prefixIcon: Icons.place_outlined,
+            semanticsId: 'court_settings_address',
           ),
-          const SizedBox(height: spaceSm),
-          appTextField(
+          const SizedBox(height: AppSpace.s16),
+          AppTextField(
             controller: _mapsCtrl,
             label: tr('קישור מ-Waze או Google Maps (לא חובה)', 'Waze or Google Maps link (optional)'),
-            icon: Icons.link,
+            prefixIcon: Icons.link_rounded,
             keyboardType: TextInputType.url,
-            identifier: 'court_settings_maps',
+            forceLtr: true,
+            semanticsId: 'court_settings_maps',
           ),
-          const SizedBox(height: 4),
-          Text(tr('השחקנים יקבלו כפתור "נווט" ב-Waze וב-Google Maps.', 'Players get a "Navigate" button for Waze and Google Maps.'),
-            style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('מה יש במגרש?', 'What does the court have?')),
-          Semantics(identifier: 'court_settings_amenities', container: true, child: Wrap(spacing: 8, runSpacing: 8, children: [
+          _help(tr('השחקנים יקבלו כפתור "נווט" ב-Waze וב-Google Maps.', 'Players get a "Navigate" button for Waze and Google Maps.')),
+          gap,
+          FieldLabel(tr('מה יש במגרש?', 'What does the court have?')),
+          Semantics(identifier: 'court_settings_amenities', container: true, child: Wrap(spacing: AppSpace.s8, children: [
             for (final e in kAmenities.entries)
-              FilterChip(
+              AppChip(
+                label: tr(e.value.$1, e.value.$2),
+                icon: e.value.$3,
                 selected: _amenities.contains(e.key),
-                onSelected: (v) => setState(() => v ? _amenities.add(e.key) : _amenities.remove(e.key)),
-                avatar: Icon(e.value.$3, size: 16, color: _amenities.contains(e.key) ? onAccent : accentGreen),
-                label: Text(tr(e.value.$1, e.value.$2)),
-                showCheckmark: false,
-                selectedColor: accentGreen,
-                backgroundColor: cardColor,
-                labelStyle: TextStyle(color: _amenities.contains(e.key) ? onAccent : textPrimary, fontWeight: FontWeight.w700),
-                side: BorderSide(color: _amenities.contains(e.key) ? accentGreen : borderColor),
+                onTap: () => setState(() => _amenities.contains(e.key) ? _amenities.remove(e.key) : _amenities.add(e.key)),
               ),
           ])),
         ];
-        return Center(child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: wide ? 1100 : 520),
-          child: Form(key: _formKey, child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
-            if (wide)
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: colA)),
-                const SizedBox(width: spaceXl),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: colB)),
-              ])
-            else ...[...colA, const SizedBox(height: spaceLg), ...colB],
+        return Form(key: _formKey, child: PageList(maxWidth: wide ? AppSize.wide : AppSize.column, top: AppSpace.s16, children: [
+          if (wide)
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: colA)),
+              const SizedBox(width: AppSpace.s32),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: colB)),
+            ])
+          else ...[...colA, gap, ...colB],
+          gap,
           if (_error.isNotEmpty) ...[
-            const SizedBox(height: spaceSm),
-            Text(_error, style: TextStyle(color: colorError, fontWeight: FontWeight.w700)),
+            AppNotice(text: _error, tone: StatusTone.danger, icon: Icons.error_outline_rounded),
+            const SizedBox(height: AppSpace.item),
           ],
-          const SizedBox(height: spaceLg),
-          appPrimaryButton(
-            label: _saving ? tr('שומר...', 'Saving...') : tr('שמור', 'Save'),
-            icon: _saving ? null : Icons.check_rounded,
-            onPressed: _saving ? null : _save,
-            identifier: 'court_settings_save',
-          ),
-          const SizedBox(height: spaceSm),
-          adminHint(tr('שינוי אורך ההזמנה או השעות לא משנה הזמנות שכבר נקבעו.', "Changing the length or hours doesn't change existing bookings.")),
-          const SizedBox(height: spaceXl),
-          choiceLabel(tr('תמונות המגרש', 'Court photos')),
+          ButtonWidth(child: PrimaryButton(label: tr('שמור', 'Save'), loading: _saving, onPressed: _save, semanticsId: 'court_settings_save')),
+          _help(tr('שינוי אורך ההזמנה או השעות לא משנה הזמנות שכבר נקבעו.', "Changing the length or hours doesn't change existing bookings.")),
+          const SizedBox(height: AppSpace.section),
+          SectionHeader(title: tr('תמונות המגרש', 'Court photos')),
+          const SizedBox(height: AppSpace.item),
           CourtPhotosEditor(courtId: widget.court['id'] as String),
-          const SizedBox(height: spaceXl),
-          ])),
-        ));
+        ]));
       }),
     );
   }

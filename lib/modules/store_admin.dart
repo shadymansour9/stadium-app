@@ -8,18 +8,16 @@ import 'package:image/image.dart' as img;
 import '../school/school_logic.dart';
 import 'crm_logic.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/contact_share.dart';
 import '../services/court_photos.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
 import '../widgets/court_info.dart';
-import '../widgets/design_widgets.dart';
 import '../school/school_admin.dart';
 import '../school/school_payments.dart';
+import '../widgets/design/design.dart';
 
 // ==================== STORE: venue admin ====================
 // Orders (new / ready / picked up / cancelled, payment), products (photo,
@@ -43,6 +41,14 @@ String storeCategoryLabel(String c) => switch (c) {
   _ => tr('אחר', 'Other'),
 };
 
+/// Shown when a product has no photo.
+IconData storeCategoryIcon(String c) => switch (c) {
+  'apparel' => Icons.checkroom_rounded,
+  'equipment' => Icons.sports_soccer_rounded,
+  'drinks' => Icons.local_cafe_outlined,
+  _ => Icons.shopping_bag_outlined,
+};
+
 (String, Color) orderStatusLabel(String s) => switch (s) {
   kOrderPlacing => (tr('בטיפול...', 'Placing...'), textSecondary),
   kOrderNew => (tr('חדשה', 'New'), accentAmber),
@@ -61,7 +67,7 @@ String orderRejectReason(Map<String, dynamic> o) => switch (o['reason'] as Strin
 
 /// "2× Shirt M, 1× Cap".
 String orderItemsLabel(Map<String, dynamic> o) => ((o['items'] as List?) ?? const [])
-    .map((i) => '${i['qty']}× ${i['name'] ?? ''}${((i['size'] as String?) ?? '').isNotEmpty ? ' ${i['size']}' : ''}')
+    .map((i) => '\u2068${i['qty']}× ${i['name'] ?? ''}${((i['size'] as String?) ?? '').isNotEmpty ? ' ${i['size']}' : ''}\u2069')
     .join(', ');
 
 /// Product photo: picked, shrunk and uploaded to store/{venueId}/products/.
@@ -94,55 +100,51 @@ class StoreAdminHome extends StatefulWidget {
 
 class _StoreAdminHomeState extends State<StoreAdminHome> {
   String _tab = 'orders';
-  late final Stream<QuerySnapshot<Map<String, dynamic>>> _orders, _products;
+  // Orders and Revenue listen separately: when both share one live query, the
+  // tab opened second never gets the first value and loads forever.
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _orders, _revenue, _products;
 
   @override
   void initState() {
     super.initState();
-    _orders = schoolDb.collection('store_orders').where('venueId', isEqualTo: widget.venueId).snapshots();
+    final orders = schoolDb.collection('store_orders').where('venueId', isEqualTo: widget.venueId);
+    _orders = orders.snapshots();
+    _revenue = orders.snapshots();
     _products = schoolDb.collection('store_products').where('venueId', isEqualTo: widget.venueId).snapshots();
   }
 
   Widget _tabChip(String id, IconData icon, String label) => Padding(
-    padding: const EdgeInsetsDirectional.only(end: 8),
-    child: Semantics(identifier: 'store_tab_$id', button: true, selected: _tab == id, container: true, child: ChoiceChip(
-      selected: _tab == id,
-      onSelected: (_) => setState(() => _tab = id),
-      avatar: Icon(icon, size: 18, color: _tab == id ? onAccent : accentGreen),
-      label: Text(label),
-      showCheckmark: false,
-      selectedColor: accentGreen,
-      backgroundColor: cardColor,
-      labelStyle: TextStyle(color: _tab == id ? onAccent : textPrimary, fontWeight: FontWeight.w800),
-      side: BorderSide(color: _tab == id ? accentGreen : borderColor),
-    )),
+    padding: const EdgeInsetsDirectional.only(end: AppSpace.s8),
+    child: AppChip(semanticsId: 'store_tab_$id', label: label, icon: icon, selected: _tab == id, onTap: () => setState(() => _tab = id)),
   );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: bgColor,
-      floatingActionButton: _tab == 'products' && !widget.readOnly
-          ? Semantics(identifier: 'store_product_add', button: true, container: true, child: FloatingActionButton.extended(
-              backgroundColor: accentGreen,
-              foregroundColor: onAccent,
+      bottomNavigationBar: _tab == 'products' && !widget.readOnly
+          ? AppBottomBar(child: PrimaryButton(
+              label: tr('מוצר חדש', 'New product'),
+              icon: Icons.add_rounded,
+              semanticsId: 'store_product_add',
               onPressed: () => navigateTo(context, StoreProductEditScreen(venueId: widget.venueId)),
-              icon: const Icon(Icons.add_rounded),
-              label: Text(tr('מוצר חדש', 'New product'), style: const TextStyle(fontWeight: FontWeight.w900)),
             ))
           : null,
       body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
-          child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-            _tabChip('orders', Icons.receipt_long_rounded, tr('הזמנות', 'Orders')),
-            _tabChip('products', Icons.checkroom_rounded, tr('מוצרים', 'Products')),
-            _tabChip('revenue', Icons.bar_chart_rounded, tr('הכנסות', 'Revenue')),
-          ])),
-        ),
+        Center(heightFactor: 1, child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppSize.wide),
+          child: SizedBox(height: AppSize.touch, child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
+            children: [
+              _tabChip('orders', Icons.receipt_long_outlined, tr('הזמנות', 'Orders')),
+              _tabChip('products', Icons.checkroom_rounded, tr('מוצרים', 'Products')),
+              _tabChip('revenue', Icons.bar_chart_outlined, tr('הכנסות', 'Revenue')),
+            ],
+          )),
+        )),
         Expanded(child: switch (_tab) {
           'products' => _ProductsList(stream: _products, venueId: widget.venueId, readOnly: widget.readOnly),
-          'revenue' => _StoreRevenue(stream: _orders),
+          'revenue' => _StoreRevenue(stream: _revenue),
           _ => _OrdersList(stream: _orders, readOnly: widget.readOnly),
         }),
       ]),
@@ -167,8 +169,8 @@ class _OrdersListState extends State<_OrdersList> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: widget.stream,
       builder: (context, snap) {
-        if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
-        if (!snap.hasData) return appLoading();
+        if (snap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
+        if (!snap.hasData) return const SkeletonList();
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
         final all = snap.data!.docs.where((d) => d.data()['status'] != kOrderPlacing && d.data()['status'] != kOrderRejected).toList()
@@ -182,30 +184,18 @@ class _OrdersListState extends State<_OrdersList> {
         ];
         final f = filters.firstWhere((x) => x.$1 == _filter);
         final shown = all.where((d) => f.$3(d.data())).toList();
-        return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
-          padding: const EdgeInsets.all(spaceMd),
-          children: [
+        return PageList(maxWidth: AppSize.wide, top: AppSpace.s16, children: [
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final x in filters)
-                Semantics(identifier: 'store_orders_${x.$1}', button: true, selected: _filter == x.$1, container: true, child: ChoiceChip(
-                  selected: _filter == x.$1,
-                  onSelected: (_) => setState(() => _filter = x.$1),
-                  label: Text('${x.$2} (${all.where((d) => x.$3(d.data())).length})'),
-                  showCheckmark: false,
-                  selectedColor: accentGreen,
-                  backgroundColor: cardColor,
-                  labelStyle: TextStyle(color: _filter == x.$1 ? onAccent : textPrimary, fontWeight: FontWeight.w800),
-                  side: BorderSide(color: _filter == x.$1 ? accentGreen : borderColor),
-                )),
+                AppChip(semanticsId: 'store_orders_${x.$1}', label: '${x.$2} (${all.where((d) => x.$3(d.data())).length})', selected: _filter == x.$1, onTap: () => setState(() => _filter = x.$1)),
             ]),
-            const SizedBox(height: spaceSm),
+            const SizedBox(height: AppSpace.s12),
             if (shown.isEmpty)
-              Padding(padding: const EdgeInsets.only(top: spaceXl), child: appEmptyState(icon: Icons.inbox_outlined, title: tr('אין הזמנות כאן', 'No orders here')))
+              Padding(padding: const EdgeInsetsDirectional.only(top: AppSpace.s32), child: EmptyState(icon: Icons.inbox_outlined, title: tr('אין הזמנות כאן', 'No orders here')))
             else
               AdaptiveGrid(children: [for (final d in shown) _OrderCard(id: d.id, order: d.data(), readOnly: widget.readOnly)]),
-            const SizedBox(height: spaceXl),
-          ],
-        )));
+            const SizedBox(height: AppSpace.s32),
+          ]);
       },
     );
   }
@@ -252,60 +242,52 @@ class _OrderCardState extends State<_OrderCard> {
     final t = orderTime(o);
     final phone = (o['phone'] as String?) ?? '';
     final open = status == kOrderNew || status == kOrderReady;
-    Widget action(String id, IconData icon, String label, Color color, VoidCallback onTap) =>
-        Expanded(child: adminActionButton('${id}_${widget.id}', icon, label, color, _busy ? () {} : onTap));
-    return Semantics(
-      identifier: 'store_order_${widget.id}',
-      container: true,
-      child: Container(
-        padding: const EdgeInsets.all(spaceMd),
-        decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusXl), border: Border.all(color: borderColor)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    Widget action(String id, String label, Color color, VoidCallback onTap) =>
+        Expanded(child: CompactButton(semanticsId: '${id}_${widget.id}', label: label, danger: color == colorError, onPressed: _busy ? () {} : onTap));
+    return StadiumCard(semanticsId: 'store_order_${widget.id}', child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text((o['userName'] as String?) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
+              style: uiText.bodyStrong)),
             schoolTag(st.$1, st.$2),
           ]),
           Text([
             if (t != null) '${t.day}/${t.month} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}',
             if (phone.isNotEmpty) phone,
-          ].join(' · '), style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: spaceXs),
-          Text(orderItemsLabel(o), style: TextStyle(color: textPrimary, fontSize: 14, height: 1.4)),
+          ].join(' · '), style: uiText.label),
+          const SizedBox(height: AppSpace.s8),
+          Text(orderItemsLabel(o), style: uiText.body),
           if (((o['note'] as String?) ?? '').isNotEmpty)
-            Text('"${o['note']}"', style: TextStyle(color: textSecondary, fontSize: 13, fontStyle: FontStyle.italic)),
-          const SizedBox(height: spaceXs),
+            Text('"${o['note']}"', style: uiText.label),
+          const SizedBox(height: AppSpace.s8),
           Row(children: [
-            Text('₪${((o['total'] as num?) ?? 0).round()}', style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w900)),
-            const SizedBox(width: spaceXs),
+            Text('₪${((o['total'] as num?) ?? 0).round()}', style: uiText.h2),
+            const SizedBox(width: AppSpace.s8),
             if (status != kOrderCancelled) schoolTag(pay.$1, pay.$2),
             const Spacer(),
             if (phone.isNotEmpty) ...[
-              IconButton(visualDensity: VisualDensity.compact, tooltip: tr('התקשר', 'Call'),
-                onPressed: () => openExternalLink(context, Uri.parse('tel:$phone')), icon: Icon(Icons.phone_rounded, size: 20, color: accentGreen)),
-              IconButton(visualDensity: VisualDensity.compact, tooltip: 'WhatsApp',
+              IconButton(tooltip: tr('התקשר', 'Call'),
+                onPressed: () => openExternalLink(context, Uri.parse('tel:$phone')), icon: Icon(Icons.phone_outlined, size: 20, color: context.colors.textSecondary)),
+              IconButton(tooltip: 'WhatsApp',
                 onPressed: () => openExternalLink(context, waLink(phone, tr('היי {name}, ההזמנה שלך מהחנות מוכנה לאיסוף', 'Hi {name}, your store order is ready to pick up'), name: (o['userName'] as String?) ?? '')),
-                icon: const Icon(Icons.chat_rounded, size: 20, color: Color(0xFF25D366))),
+                icon: const BrandLogo(Brand.whatsapp, size: 20)),
             ],
           ]),
           if (!widget.readOnly && (open || status == kOrderPicked)) ...[
-            const SizedBox(height: spaceXs),
+            const SizedBox(height: AppSpace.s8),
             Row(children: [
-              if (status == kOrderNew) action('store_order_ready', Icons.check_rounded, tr('מוכנה', 'Ready'), accentGreen, () => _set(kOrderReady)),
-              if (status == kOrderReady) action('store_order_picked', Icons.shopping_bag_rounded, tr('נאספה', 'Picked up'), accentGreen, () => _set(kOrderPicked)),
+              if (status == kOrderNew) action('store_order_ready', tr('מוכנה', 'Ready'), accentGreen, () => _set(kOrderReady)),
+              if (status == kOrderReady) action('store_order_picked', tr('נאספה', 'Picked up'), accentGreen, () => _set(kOrderPicked)),
               if (open || o['paymentStatus'] != kPayPaid) ...[
-                const SizedBox(width: spaceXs),
-                action('store_order_pay', Icons.payments_outlined, tr('תשלום', 'Payment'), colorInfo, () => openPaymentSheetFor(context, _ref)),
+                const SizedBox(width: AppSpace.s8),
+                action('store_order_pay', tr('תשלום', 'Payment'), colorInfo, () => openPaymentSheetFor(context, _ref)),
               ],
               if (open) ...[
-                const SizedBox(width: spaceXs),
-                action('store_order_cancel', Icons.close_rounded, tr('בטל', 'Cancel'), colorError, () => _set(kOrderCancelled)),
+                const SizedBox(width: AppSpace.s8),
+                action('store_order_cancel', tr('בטל', 'Cancel'), colorError, () => _set(kOrderCancelled)),
               ],
             ]),
           ],
-        ]),
-      ),
-    );
+        ]));
   }
 }
 
@@ -320,7 +302,7 @@ class _StoreRevenue extends StatelessWidget {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: stream,
       builder: (context, snap) {
-        if (!snap.hasData) return appLoading();
+        if (!snap.hasData) return const SkeletonList();
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
         final orders = snap.data!.docs.map((d) => d.data()).where(orderCounts).toList();
@@ -334,17 +316,18 @@ class _StoreRevenue extends StatelessWidget {
         final monthPaid = sumWhere((t) => t.year == now.year && t.month == now.month, paidOnly: true);
         final unpaid = orders.where((o) => o['paymentStatus'] != kPayPaid).fold<num>(0, (total, o) => total + paymentState(o, now).due);
         final days = [for (var i = 0; i < 14; i++) today.subtract(Duration(days: i))];
-        return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
-          padding: const EdgeInsets.all(spaceMd),
-          children: [
-            AdaptiveGrid(children: [
-              adminStatTile('₪${todayTotal.round()}', tr('היום', 'Today'), Icons.today_rounded, accentGreen),
-              adminStatTile('₪${monthTotal.round()}', tr('החודש', 'This month'), Icons.calendar_month_rounded, accentTeal),
-              adminStatTile('₪${monthPaid.round()}', tr('נגבה החודש', 'Collected this month'), Icons.payments_rounded, colorInfo),
-              adminStatTile('₪${unpaid.round()}', tr('עוד לא שולם', 'Still unpaid'), Icons.money_off_rounded, colorError),
+        return PageList(maxWidth: AppSize.wide, top: AppSpace.s16, children: [
+            AdaptiveGrid(equalHeights: true, minItemWidth: 160, maxColumns: 4, children: [
+              for (final (value, label, tone) in [
+                ('₪${todayTotal.round()}', tr('היום', 'Today'), StatusTone.neutral),
+                ('₪${monthTotal.round()}', tr('החודש', 'This month'), StatusTone.neutral),
+                ('₪${monthPaid.round()}', tr('נגבה החודש', 'Collected this month'), StatusTone.neutral),
+                ('₪${unpaid.round()}', tr('עוד לא שולם', 'Still unpaid'), unpaid > 0 ? StatusTone.danger : StatusTone.neutral),
+              ])
+                StatTile(value: value, label: label, tone: tone),
             ]),
-            const SizedBox(height: spaceLg),
-            choiceLabel(tr('לפי יום (14 ימים)', 'By day (14 days)')),
+            const SizedBox(height: AppSpace.s24),
+            FieldLabel(tr('לפי יום (14 ימים)', 'By day (14 days)')),
             for (final d in days)
               Builder(builder: (_) {
                 final next = d.add(const Duration(days: 1));
@@ -354,19 +337,18 @@ class _StoreRevenue extends StatelessWidget {
                   return t != null && !t.isBefore(d) && t.isBefore(next);
                 }).length;
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
+                  padding: const EdgeInsetsDirectional.only(bottom: AppSpace.s4),
                   child: Row(children: [
-                    SizedBox(width: 90, child: Text('${dayShort(d.weekday)} ${d.day}/${d.month}', style: TextStyle(color: textSecondary))),
-                    Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(
+                    SizedBox(width: 90, child: Text('${dayShort(d.weekday)} ${d.day}/${d.month}', style: uiText.body.copyWith(color: textSecondary))),
+                    Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(AppRadius.sm), child: LinearProgressIndicator(
                       value: monthTotal <= 0 ? 0 : (total / (monthTotal > 0 ? monthTotal : 1)).clamp(0.0, 1.0).toDouble(),
                       minHeight: 10, backgroundColor: borderColor, color: accentGreen))),
                     SizedBox(width: 110, child: Text(count == 0 ? '—' : tr('₪${total.round()} · $count', '₪${total.round()} · $count'),
-                      textAlign: TextAlign.end, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w700))),
+                      textAlign: TextAlign.end, style: uiText.bodyStrong)),
                   ]),
                 );
               }),
-          ],
-        )));
+          ]);
       },
     );
   }
@@ -396,53 +378,35 @@ class _ProductsList extends StatelessWidget {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: stream,
       builder: (context, snap) {
-        if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
-        if (!snap.hasData) return appLoading();
+        if (snap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
+        if (!snap.hasData) return const SkeletonList();
         final docs = snap.data!.docs.toList()
           ..sort((a, b) => ((a.data()['name'] as String?) ?? '').compareTo((b.data()['name'] as String?) ?? ''));
         if (docs.isEmpty) {
-          return appEmptyState(icon: Icons.checkroom_rounded, title: tr('עוד אין מוצרים', 'No products yet'),
+          return EmptyState(icon: Icons.checkroom_rounded, title: tr('עוד אין מוצרים', 'No products yet'),
             subtitle: tr('הוסף חולצה או גופייה עם תמונה, מחיר ומידות.', 'Add a shirt or tank top with a photo, price and sizes.'));
         }
-        return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
-          padding: const EdgeInsets.fromLTRB(spaceMd, spaceMd, spaceMd, 96),
-          children: [
+        return PageList(maxWidth: AppSize.wide, top: AppSpace.s16, children: [
             AdaptiveGrid(children: [
               for (final d in docs)
-                Semantics(identifier: 'store_product_${d.id}', button: true, container: true, child: Material(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(radiusXl),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(radiusXl),
-                    onTap: readOnly ? null : () => navigateTo(context, StoreProductEditScreen(venueId: venueId, id: d.id, data: d.data())),
-                    child: Opacity(
-                      opacity: d.data()['active'] == false ? 0.55 : 1,
-                      child: Container(
-                        padding: const EdgeInsets.all(spaceSm),
-                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusXl), border: Border.all(color: borderColor)),
-                        child: Row(children: [
-                          ClipRRect(borderRadius: BorderRadius.circular(radiusMd), child: SizedBox(width: 64, height: 64,
+                Opacity(opacity: d.data()['active'] == false ? 0.55 : 1, child: StadiumCard(semanticsId: 'store_product_${d.id}', onTap: readOnly ? null : () => navigateTo(context, StoreProductEditScreen(venueId: venueId, id: d.id, data: d.data())), padding: const EdgeInsetsDirectional.all(AppSpace.s12), child: Row(children: [
+                          ClipRRect(borderRadius: BorderRadius.circular(AppRadius.md), child: SizedBox(width: 64, height: 64,
                             child: ((d.data()['photoUrl'] as String?) ?? '').isEmpty
-                                ? Container(color: bgSecondary, child: Icon(Icons.checkroom_rounded, color: textTertiary))
+                                ? ColoredBox(color: context.colors.surfaceRaised, child: Icon(storeCategoryIcon(d.data()['category'] as String? ?? ''), color: context.colors.textSecondary))
                                 : courtPhoto(d.data()['photoUrl'] as String))),
-                          const SizedBox(width: spaceSm),
+                          const SizedBox(width: AppSpace.s12),
                           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text((d.data()['name'] as String?) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w900)),
+                              style: uiText.bodyStrong),
                             Text('₪${((d.data()['price'] as num?) ?? 0).round()} · ${storeCategoryLabel(d.data()['category'] as String? ?? '')}',
-                              style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800, fontSize: 13)),
+                              style: uiText.label),
                             Text(stockLabel(d.data()), maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: d.data()['trackStock'] == true && totalStock(d.data()) == 0 ? colorError : textSecondary, fontSize: 12)),
+                              style: uiText.label.copyWith(color: d.data()['trackStock'] == true && totalStock(d.data()) == 0 ? colorError : textSecondary)),
                             if (d.data()['active'] == false) schoolTag(tr('לא פעיל', 'Inactive'), textSecondary),
                           ])),
-                        ]),
-                      ),
-                    ),
-                  ),
-                )),
+                        ]))),
             ]),
-          ],
-        )));
+          ]);
       },
     );
   }
@@ -497,9 +461,8 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
   Future<void> _addSize() async {
     final ctrl = TextEditingController();
     final v = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Text(tr('מידה', 'Size'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-      content: appTextField(controller: ctrl, label: tr('למשל 10-12 או 42', 'e.g. 10-12 or 42'), identifier: 'store_size_new', onSubmitted: (x) => Navigator.pop(ctx, x)),
+      title: Text(tr('מידה', 'Size')),
+      content: AppTextField(controller: ctrl, label: tr('למשל 10-12 או 42', 'e.g. 10-12 or 42'), semanticsId: 'store_size_new', onSubmitted: (x) => Navigator.pop(ctx, x)),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: Text(tr('הוסף', 'Add')))],
     ));
     ctrl.dispose();
@@ -560,14 +523,19 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
   Widget build(BuildContext context) {
     final stockKeys = _sizes.isEmpty ? ['_'] : _sizes;
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: schoolAppBar(_isNew ? tr('מוצר חדש', 'New product') : tr('עריכת מוצר', 'Edit product'), 'store_product_edit_screen'),
-      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: Form(
-        key: _formKey,
-        child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
-          Center(child: Semantics(identifier: 'store_product_photo', button: true, container: true, child: InkWell(
-            borderRadius: BorderRadius.circular(radiusLg),
-            onTap: _uploading ? null : () async {
+      appBar: schoolAppBar(_isNew ? tr('מוצר חדש', 'New product') : tr('עריכת מוצר', 'Edit product'), 'store_product_edit_screen', maxWidth: 560),
+      body: Form(key: _formKey, child: PageList(maxWidth: 560, top: AppSpace.s16, children: [
+          if (_photoUrl.isNotEmpty) ...[
+            Center(child: ClipRRect(borderRadius: BorderRadius.circular(AppRadius.md),
+              child: SizedBox.square(dimension: 160, child: courtPhoto(_photoUrl)))),
+            const SizedBox(height: AppSpace.s8),
+          ],
+          Center(child: CompactButton(
+            semanticsId: 'store_product_photo',
+            icon: Icons.add_a_photo_outlined,
+            label: _uploading ? tr('מעלה תמונה...', 'Uploading...')
+                : _photoUrl.isEmpty ? tr('הוסף תמונה', 'Add a photo') : tr('החלף תמונה', 'Change the photo'),
+            onPressed: _uploading ? null : () async {
               setState(() => _uploading = true);
               try {
                 final url = await pickStorePhoto(widget.venueId);
@@ -577,51 +545,30 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
               }
               if (mounted) setState(() => _uploading = false);
             },
-            child: ClipRRect(borderRadius: BorderRadius.circular(radiusLg), child: Container(
-              width: 160, height: 160, color: bgSecondary,
-              child: _uploading ? Center(child: CircularProgressIndicator(color: accentGreen))
-                  : _photoUrl.isEmpty ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Icon(Icons.add_a_photo_rounded, color: textSecondary, size: 36),
-                      const SizedBox(height: 6),
-                      Text(tr('תמונה', 'Photo'), style: TextStyle(color: textSecondary)),
-                    ])
-                  : courtPhoto(_photoUrl),
-            )),
-          ))),
-          const SizedBox(height: spaceMd),
-          appTextField(controller: _name, label: tr('שם המוצר, למשל חולצת המועדון', 'Name, e.g. club shirt'), icon: Icons.checkroom_rounded,
-            identifier: 'store_product_name', validator: (v) => (v ?? '').trim().isEmpty ? tr('כתוב שם', 'Enter a name') : null),
-          const SizedBox(height: spaceSm),
-          appTextField(controller: _price, label: tr('מחיר (₪)', 'Price (₪)'), icon: Icons.payments_outlined, keyboardType: TextInputType.number,
-            identifier: 'store_product_price', validator: (v) {
+          )),
+          const SizedBox(height: AppSpace.s16),
+          AppTextField(controller: _name, label: tr('שם המוצר, למשל חולצת המועדון', 'Name, e.g. club shirt'), prefixIcon: Icons.checkroom_rounded,
+            semanticsId: 'store_product_name', validator: (v) => (v ?? '').trim().isEmpty ? tr('כתוב שם', 'Enter a name') : null),
+          const SizedBox(height: AppSpace.s12),
+          AppTextField(controller: _price, label: tr('מחיר (₪)', 'Price (₪)'), prefixIcon: Icons.payments_outlined, keyboardType: TextInputType.number,
+            semanticsId: 'store_product_price', validator: (v) {
               final n = int.tryParse((v ?? '').trim());
               return n == null || n < 0 ? tr('כתוב מחיר במספרים', 'Enter a number') : null;
             }),
-          const SizedBox(height: spaceSm),
+          const SizedBox(height: AppSpace.s12),
           schoolMultiline(_desc, tr('תיאור (לא חובה): בד, צבע...', 'Description (optional): fabric, colour...'), 'store_product_desc'),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('סוג', 'Category')),
+          const SizedBox(height: AppSpace.s24),
+          FieldLabel(tr('סוג', 'Category')),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final c in kStoreCategories)
-              ChoiceChip(
-                selected: _category == c,
-                onSelected: (_) => setState(() => _category = c),
-                label: Text(storeCategoryLabel(c)),
-                showCheckmark: false,
-                selectedColor: accentGreen,
-                backgroundColor: cardColor,
-                labelStyle: TextStyle(color: _category == c ? onAccent : textPrimary, fontWeight: FontWeight.w800),
-                side: BorderSide(color: _category == c ? accentGreen : borderColor),
-              ),
+              AppChip(label: storeCategoryLabel(c), selected: _category == c, onTap: () => setState(() => _category = c)),
           ]),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('מידות (בלי מידות = מידה אחת)', 'Sizes (none = one size)')),
+          const SizedBox(height: AppSpace.s24),
+          FieldLabel(tr('מידות (בלי מידות = מידה אחת)', 'Sizes (none = one size)')),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final s in {...kSizePresets, ..._sizes})
-              FilterChip(
-                selected: _sizes.contains(s),
-                onSelected: (v) => setState(() {
-                  if (v) {
+              AppChip(label: s, selected: _sizes.contains(s), onTap: () => setState(() {
+                  if (!_sizes.contains(s)) {
                     _sizes.add(s);
                     _sizes.sort((a, b) {
                       final ia = kSizePresets.indexOf(a), ib = kSizePresets.indexOf(b);
@@ -630,54 +577,35 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
                   } else {
                     _sizes.remove(s);
                   }
-                }),
-                label: Text(s),
-                showCheckmark: false,
-                selectedColor: accentGreen,
-                backgroundColor: cardColor,
-                labelStyle: TextStyle(color: _sizes.contains(s) ? onAccent : textPrimary, fontWeight: FontWeight.w800),
-                side: BorderSide(color: _sizes.contains(s) ? accentGreen : borderColor),
-              ),
-            ActionChip(onPressed: _addSize, avatar: Icon(Icons.add_rounded, size: 18, color: accentGreen), label: Text(tr('אחרת', 'Other')),
-              backgroundColor: cardColor, side: BorderSide(color: accentGreen.withValues(alpha: 0.6)),
-              labelStyle: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+                })),
+            AppChip(label: tr('אחרת', 'Other'), icon: Icons.add_rounded, onTap: _addSize),
           ]),
-          const SizedBox(height: spaceLg),
+          const SizedBox(height: AppSpace.s24),
           schoolSwitch('store_product_track', _track, (v) => setState(() => _track = v),
             tr('לנהל מלאי', 'Track stock'), tr('כשנגמר, אי אפשר להזמין את המידה הזו', "When it runs out, that size can't be ordered")),
           if (_track) ...[
-            const SizedBox(height: spaceSm),
+            const SizedBox(height: AppSpace.s12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final k in stockKeys)
-                SizedBox(width: 110, child: appTextField(
+                SizedBox(width: 110, child: AppTextField(
                   controller: _stockCtrl(k),
                   label: k == '_' ? tr('כמה במלאי', 'In stock') : tr('מידה $k', 'Size $k'),
                   keyboardType: TextInputType.number,
-                  identifier: 'store_stock_$k',
+                  semanticsId: 'store_stock_$k',
                 )),
             ]),
           ],
-          const SizedBox(height: spaceLg),
+          const SizedBox(height: AppSpace.s24),
           schoolSwitch('store_product_active', _active, (v) => setState(() => _active = v),
             tr('פעיל', 'Active'), tr('מוצר לא פעיל לא מוצג בחנות', "An inactive product isn't shown in the store")),
-          const SizedBox(height: spaceLg),
-          appPrimaryButton(
-            label: _busy ? tr('שומר...', 'Saving...') : tr('שמור', 'Save'),
-            icon: _busy ? null : Icons.check_rounded,
-            onPressed: _busy || _uploading ? null : _save,
-            identifier: 'store_product_save',
-          ),
+          const SizedBox(height: AppSpace.s24),
+          PrimaryButton(label: tr('שמור', 'Save'), loading: _busy, semanticsId: 'store_product_save', onPressed: _uploading ? null : _save),
           if (!_isNew) ...[
-            const SizedBox(height: spaceSm),
-            Semantics(identifier: 'store_product_delete', button: true, container: true, child: TextButton.icon(
-              onPressed: _busy ? null : _delete,
-              icon: Icon(Icons.delete_outline, color: colorError),
-              label: Text(tr('מחק מוצר', 'Delete product'), style: TextStyle(color: colorError, fontWeight: FontWeight.w800)),
-            )),
+            const SizedBox(height: AppSpace.s12),
+            DangerButton(semanticsId: 'store_product_delete', label: tr('מחק מוצר', 'Delete product'), icon: Icons.delete_outline_rounded, onPressed: _busy ? null : _delete),
           ],
-          const SizedBox(height: spaceXl),
-        ]),
-      ))),
+          const SizedBox(height: AppSpace.s32),
+        ])),
     );
   }
 }

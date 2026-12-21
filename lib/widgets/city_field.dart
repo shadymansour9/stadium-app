@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import '../israel_cities.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/lang.dart';
+import 'design/design.dart';
 
 /// City input that suggests Israeli cities from the first letter typed
 /// (Hebrew or English). Only listed cities pass validation.
@@ -48,9 +47,14 @@ class _CityFieldState extends State<CityField> {
       displayStringForOption: _name,
       onSelected: (c) => widget.onPicked?.call(c),
       fieldViewBuilder: (context, controller, focusNode, onSubmit) {
-        final field = TextFormField(
+        return AppTextField(
           controller: controller,
           focusNode: focusNode,
+          label: widget.label,
+          hint: tr('הקלד את תחילת השם ובחר מהרשימה', 'Type the start and pick from the list'),
+          prefixIcon: Icons.location_city_outlined,
+          forceLtr: widget.english,
+          semanticsId: widget.identifier,
           // Only cities from the list: free text like "kika nazareth" can't
           // be matched to courts later.
           validator: (v) {
@@ -70,34 +74,18 @@ class _CityFieldState extends State<CityField> {
             }
             focusNode.unfocus();
           },
-          textDirection: widget.english ? TextDirection.ltr : null,
-          style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w500),
-          decoration: InputDecoration(
-            labelText: widget.label,
-            hintText: tr('הקלד את תחילת השם ובחר מהרשימה', 'Type the start and pick from the list'),
-            prefixIcon: Icon(Icons.location_city_outlined, color: textSecondary, size: 20),
-            labelStyle: TextStyle(color: textSecondary, fontSize: 13),
-            hintStyle: TextStyle(color: textTertiary, fontSize: 13),
-            filled: true,
-            fillColor: cardColor,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: accentGreen, width: 2)),
-            errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: colorError)),
-          ),
-          onFieldSubmitted: (_) => onSubmit(),
+          onSubmitted: (_) => onSubmit(),
         );
-        return widget.identifier == null
-            ? field
-            : Semantics(identifier: widget.identifier, container: true, child: field);
       },
       optionsViewBuilder: (context, onSelected, options) => Align(
         alignment: AlignmentDirectional.topStart,
         child: Material(
-          color: cardColor,
-          elevation: 6,
-          borderRadius: BorderRadius.circular(radiusMd),
+          color: context.colors.surfaceRaised,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            side: BorderSide(color: context.colors.border),
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 260, maxWidth: 420),
             child: ListView(
@@ -107,9 +95,9 @@ class _CityFieldState extends State<CityField> {
                 for (final c in options)
                   ListTile(
                     dense: true,
-                    leading: Icon(Icons.place_outlined, color: accentGreen, size: 18),
-                    title: Text(_name(c), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w600)),
-                    subtitle: Text(widget.english ? c.$1 : c.$2, style: TextStyle(color: textTertiary, fontSize: 11)),
+                    leading: Icon(Icons.place_outlined, color: context.colors.textSecondary, size: AppSize.icon),
+                    title: Text(_name(c), style: context.text.bodyStrong),
+                    subtitle: Text(widget.english ? c.$1 : c.$2, style: context.text.caption),
                     onTap: () => onSelected(c),
                   ),
               ],

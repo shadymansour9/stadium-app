@@ -3,16 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'license.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/catalog.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/design_widgets.dart';
 import '../school/school_admin.dart';
 import 'crm_screens.dart';
+import '../widgets/design/design.dart';
 
 // ==================== OWNER: PLANS & PAID MODULES ====================
 // The app owner sells CRM / Store / Kids school per venue: switches, plan
@@ -26,9 +24,9 @@ String moduleLabel(String m) => switch (m) {
 };
 
 IconData moduleIcon(String m) => switch (m) {
-  kModCrm => Icons.people_alt_rounded,
-  kModStore => Icons.storefront_rounded,
-  _ => Icons.school_rounded,
+  kModCrm => Icons.people_alt_outlined,
+  kModStore => Icons.storefront_outlined,
+  _ => Icons.school_outlined,
 };
 
 (String, Color) licenseStatusLabel(Map<String, dynamic> lic, DateTime now) {
@@ -59,37 +57,41 @@ class _OwnerLicensesViewState extends State<OwnerLicensesView> {
       builder: (context, vSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _licenses,
         builder: (context, lSnap) {
-          if (vSnap.hasError || lSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
-          if (!vSnap.hasData || !lSnap.hasData) return appLoading();
+          if (vSnap.hasError || lSnap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
+          if (!vSnap.hasData || !lSnap.hasData) return const SkeletonList();
           final now = DateTime.now();
           final venuesList = [for (final d in vSnap.data!.docs) {...d.data(), 'id': d.id}]
             ..sort((a, b) => ((a['name'] as String?) ?? '').compareTo((b['name'] as String?) ?? ''));
           final licenses = {for (final d in lSnap.data!.docs) d.id: d.data()};
           final sum = licenseSummary(venues: venuesList, licenses: licenses, now: now);
           final byId = {for (final v in venuesList) v['id'] as String: v};
-          return ListView(padding: const EdgeInsets.all(spaceMd), children: [
-            AdaptiveGrid(children: [
-              adminStatTile('₪${sum.monthlyRevenue.round()}', tr('הכנסה צפויה לחודש (פעילים)', 'Expected monthly revenue (active)'), Icons.payments_rounded, accentGreen),
-              adminStatTile('${venuesList.where((v) => licenseOf(v)['status'] == kLicActive).length}', tr('מקומות משלמים', 'Paying venues'), Icons.verified_rounded, accentTeal),
-              adminStatTile('${venuesList.where((v) => licenseOf(v)['status'] == kLicTrial).length}', tr('בתקופת ניסיון', 'On a trial'), Icons.hourglass_top_rounded, colorInfo),
-              adminStatTile('${sum.trialsEnding.length}', tr('ניסיון נגמר בשבוע הקרוב', 'Trials ending this week'), Icons.alarm_rounded, colorWarning),
+          int count(String status) => venuesList.where((v) => licenseOf(v)['status'] == status).length;
+          return PageList(maxWidth: AppSize.wide, top: AppSpace.s12, children: [
+            AdaptiveGrid(equalHeights: true, minItemWidth: 160, maxColumns: 4, children: [
+              for (final (value, label, warn) in [
+                ('₪${sum.monthlyRevenue.round()}', tr('הכנסה צפויה לחודש', 'Expected this month'), false),
+                ('${count(kLicActive)}', tr('מקומות משלמים', 'Paying venues'), false),
+                ('${count(kLicTrial)}', tr('בתקופת ניסיון', 'On a trial'), false),
+                ('${sum.trialsEnding.length}', tr('ניסיון נגמר השבוע', 'Trials ending soon'), sum.trialsEnding.isNotEmpty),
+              ])
+                StatTile(value: value, label: label, tone: warn ? StatusTone.warning : StatusTone.neutral),
             ]),
+            const SizedBox(height: AppSpace.item),
             if (sum.trialsEnding.isNotEmpty) ...[
-              const SizedBox(height: spaceSm),
-              adminHint(tr('כדאי להתקשר: ${sum.trialsEnding.map((id) => byId[id]?['name'] ?? id).join(', ')}',
+              AppNotice(text: tr('כדאי להתקשר: ${sum.trialsEnding.map((id) => byId[id]?['name'] ?? id).join(', ')}',
                   'Worth a call: ${sum.trialsEnding.map((id) => byId[id]?['name'] ?? id).join(', ')}')),
+              const SizedBox(height: AppSpace.item),
             ],
-            const SizedBox(height: spaceSm),
-            Wrap(spacing: 8, runSpacing: 8, children: [
+            Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
               for (final e in sum.perPlan.entries)
-                schoolTag('${e.key.isEmpty ? tr('ללא חבילה', 'No plan') : e.key}: ${e.value}', textSecondary),
+                StatusBadge(label: '${e.key.isEmpty ? tr('ללא חבילה', 'No plan') : e.key}: ${e.value}', tone: StatusTone.neutral),
             ]),
-            const SizedBox(height: spaceLg),
-            choiceLabel(tr('המקומות', 'Venues')),
+            const SizedBox(height: AppSpace.section),
+            SectionHeader(title: tr('המקומות', 'Venues')),
+            const SizedBox(height: AppSpace.item),
             AdaptiveGrid(children: [
               for (final v in venuesList) _VenueLicenseCard(venue: v, paid: licenses[v['id']] ?? const {}),
             ]),
-            const SizedBox(height: spaceXl),
           ]);
         },
       ),
@@ -104,57 +106,47 @@ class _VenueLicenseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.text;
     final lic = licenseOf(venue);
     final st = licenseStatusLabel(lic, DateTime.now());
     final mods = (lic['modules'] as Map?) ?? const {};
     final price = (paid['monthlyPrice'] as num?)?.round();
     final plan = ((paid['plan'] as String?) ?? '').trim();
-    return Semantics(
-      identifier: 'owner_license_${venue['id']}',
-      button: true,
-      container: true,
-      child: Material(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(radiusXl),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radiusXl),
-          onTap: () => navigateTo(context, OwnerLicenseEditScreen(venue: venue, paid: paid)),
-          child: Container(
-            padding: const EdgeInsets.all(spaceMd),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusXl), border: Border.all(color: borderColor)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text((venue['name'] as String?) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-                schoolTag(st.$1, st.$2),
-              ]),
-              const SizedBox(height: 4),
-              Text([
-                if (plan.isNotEmpty) plan,
-                if (price != null && price > 0) tr('₪$price לחודש', '₪$price/month'),
-                if ((venue['city'] as String?)?.isNotEmpty == true) venue['city'] as String,
-              ].join(' · '), style: TextStyle(color: textSecondary, fontSize: 13)),
-              const SizedBox(height: spaceXs),
-              Row(children: [
-                Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: [
-                  for (final m in kPaidModules)
-                    schoolTag('${mods[m] == true ? '✓' : '✗'} ${moduleLabel(m)}', mods[m] == true ? accentGreen : textTertiary),
-                ])),
-                // The owner sees any venue's customer cards.
-                Semantics(identifier: 'owner_crm_${venue['id']}', button: true, container: true, child: TextButton.icon(
-                  onPressed: () => navigateTo(context, Scaffold(
-                    backgroundColor: bgColor,
-                    appBar: schoolAppBar(tr('לקוחות · ${venue['name'] ?? ''}', 'Customers · ${venue['name'] ?? ''}'), 'owner_crm_screen'),
-                    body: CrmHome(venueId: venue['id'] as String),
-                  )),
-                  icon: Icon(Icons.people_alt_rounded, size: 18, color: colorInfo),
-                  label: Text(tr('לקוחות', 'Customers'), style: TextStyle(color: colorInfo, fontWeight: FontWeight.w800)),
-                )),
-              ]),
-            ]),
+    final line = [
+      if (plan.isNotEmpty) plan,
+      if (price != null && price > 0) tr('₪$price לחודש', '₪$price a month'),
+      if ((venue['city'] as String?)?.isNotEmpty == true) venue['city'] as String,
+    ].join(' · ');
+    return StadiumCard(
+      semanticsId: 'owner_license_${venue['id']}',
+      onTap: () => navigateTo(context, OwnerLicenseEditScreen(venue: venue, paid: paid)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text((venue['name'] as String?) ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.h2)),
+          schoolTag(st.$1, st.$2),
+        ]),
+        if (line.isNotEmpty) Text(line, style: t.label.tabular),
+        const SizedBox(height: AppSpace.s12),
+        Row(children: [
+          Expanded(child: Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+            for (final m in kPaidModules) StatusBadge(
+              label: moduleLabel(m),
+              tone: mods[m] == true ? StatusTone.accent : StatusTone.neutral,
+              icon: mods[m] == true ? Icons.check_rounded : Icons.lock_outline_rounded,
+            ),
+          ])),
+          // The owner sees any venue's customer cards.
+          CompactButton(
+            semanticsId: 'owner_crm_${venue['id']}',
+            icon: Icons.people_alt_outlined,
+            label: tr('לקוחות', 'Customers'),
+            onPressed: () => navigateTo(context, Scaffold(
+              appBar: schoolAppBar(tr('לקוחות · ${venue['name'] ?? ''}', 'Customers · ${venue['name'] ?? ''}'), 'owner_crm_screen'),
+              body: CrmHome(venueId: venue['id'] as String),
+            )),
           ),
-        ),
-      ),
+        ]),
+      ]),
     );
   }
 }
@@ -203,7 +195,6 @@ class _OwnerLicenseEditScreenState extends State<OwnerLicenseEditScreen> {
       initialDate: _trialEnds ?? now.add(const Duration(days: 30)),
       firstDate: DateTime(now.year - 1),
       lastDate: DateTime(now.year + 2),
-      builder: (_, child) => Theme(data: appThemeData(), child: child!),
     );
     if (picked != null) setState(() => _trialEnds = DateTime(picked.year, picked.month, picked.day, 23, 59));
   }
@@ -245,66 +236,53 @@ class _OwnerLicenseEditScreenState extends State<OwnerLicenseEditScreen> {
     final previewLic = {'modules': _mods, 'status': _status, if (_trialEnds != null) 'trialEnds': Timestamp.fromDate(_trialEnds!)};
     final live = licenseLive(previewLic, now);
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: schoolAppBar((widget.venue['name'] as String?) ?? '', 'owner_license_edit_screen'),
-      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: ListView(
-        padding: const EdgeInsets.all(spaceMd),
-        children: [
-          choiceLabel(tr('מה המקום קנה', 'What the venue bought')),
-          for (final m in kPaidModules) ...[
-            schoolSwitch('owner_license_mod_$m', _mods[m]!, (v) => setState(() => _mods[m] = v),
-              moduleLabel(m),
-              _mods[m]! ? (live ? tr('פתוח למנהל המגרש', 'Open to the venue admin') : tr('קריאה בלבד (מושהה / הניסיון נגמר)', 'Read-only (suspended / trial over)'))
-                  : tr('נעול: המנהל רואה "זמין בחבילת Pro"', 'Locked: the admin sees "Available in Pro"')),
-            const SizedBox(height: spaceXs),
-          ],
-          const SizedBox(height: spaceMd),
-          choiceLabel(tr('מצב', 'Status')),
-          Semantics(identifier: 'owner_license_status', container: true, child: choiceRow<String>(
-            [(kLicTrial, tr('ניסיון', 'Trial')), (kLicActive, tr('פעיל', 'Active')), (kLicSuspended, tr('מושהה', 'Suspended'))],
-            _status,
-            (s) => setState(() => _status = s),
-          )),
-          if (_status == kLicTrial) ...[
-            const SizedBox(height: spaceSm),
-            Semantics(identifier: 'owner_license_trial_end', button: true, container: true, child: InkWell(
-              borderRadius: BorderRadius.circular(radiusMd),
-              onTap: _pickTrialEnd,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 14),
-                decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-                child: Row(children: [
-                  Icon(Icons.event_rounded, size: 18, color: textSecondary),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(_trialEnds == null ? tr('הניסיון נגמר ב... (בחר תאריך)', 'Trial ends on... (pick a date)')
-                      : tr('הניסיון נגמר ב-${_trialEnds!.day}/${_trialEnds!.month}/${_trialEnds!.year}', 'Trial ends ${_trialEnds!.day}/${_trialEnds!.month}/${_trialEnds!.year}'),
-                    style: TextStyle(color: textPrimary, fontWeight: FontWeight.w700))),
-                ]),
-              ),
-            )),
-          ],
-          const SizedBox(height: 4),
-          Text(tr('כשהניסיון נגמר או שהמקום מושהה, שום דבר לא נמחק: המנהל רואה את הנתונים אבל לא יכול לשנות.',
-              "When the trial ends or the venue is suspended nothing is deleted: the admin sees the data but can't change it."),
-            style: TextStyle(color: textSecondary, fontSize: 12, height: 1.4)),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('חבילה ומחיר (רק אתה רואה)', 'Plan and price (only you see this)')),
-          appTextField(controller: _plan, label: tr('שם החבילה, למשל Pro', 'Plan name, e.g. Pro'), icon: Icons.workspace_premium_outlined, identifier: 'owner_license_plan'),
-          const SizedBox(height: spaceSm),
-          appTextField(controller: _price, label: tr('מחיר לחודש (₪)', 'Monthly price (₪)'), icon: Icons.payments_outlined,
-            keyboardType: TextInputType.number, identifier: 'owner_license_price'),
-          const SizedBox(height: spaceSm),
-          schoolMultiline(_notes, tr('הערות פנימיות', 'Internal notes'), 'owner_license_notes'),
-          const SizedBox(height: spaceLg),
-          appPrimaryButton(
-            label: _busy ? tr('שומר...', 'Saving...') : tr('שמור', 'Save'),
-            icon: _busy ? null : Icons.check_rounded,
-            onPressed: _busy ? null : _save,
-            identifier: 'owner_license_save',
+      appBar: schoolAppBar((widget.venue['name'] as String?) ?? '', 'owner_license_edit_screen', maxWidth: 560),
+      body: PageList(maxWidth: 560, top: AppSpace.s16, children: [
+        FieldLabel(tr('מה המקום קנה', 'What the venue bought')),
+        RowGroup(children: [
+          for (final m in kPaidModules) SwitchRow(
+            semanticsId: 'owner_license_mod_$m',
+            icon: moduleIcon(m),
+            value: _mods[m]!,
+            onChanged: (v) => setState(() => _mods[m] = v),
+            title: moduleLabel(m),
+            subtitle: _mods[m]! ? (live ? tr('פתוח למנהל המגרש', 'Open to the venue admin') : tr('קריאה בלבד (מושהה או שהניסיון נגמר)', 'Read-only (suspended or trial over)'))
+                : tr('נעול: המנהל רואה "זמין בחבילת Pro"', 'Locked: the admin sees "Available in Pro"'),
           ),
-          const SizedBox(height: spaceXl),
+        ]),
+        const SizedBox(height: AppSpace.s24),
+        FieldLabel(tr('מצב', 'Status')),
+        Semantics(identifier: 'owner_license_status', container: true, child: AppChoice<String>(
+          [(kLicTrial, tr('ניסיון', 'Trial')), (kLicActive, tr('פעיל', 'Active')), (kLicSuspended, tr('מושהה', 'Suspended'))],
+          _status,
+          (s) => setState(() => _status = s),
+        )),
+        if (_status == kLicTrial) ...[
+          const SizedBox(height: AppSpace.item),
+          RowGroup(children: [AppRow(
+            semanticsId: 'owner_license_trial_end',
+            icon: Icons.event_outlined,
+            title: _trialEnds == null ? tr('הניסיון נגמר ב... (בחר תאריך)', 'Trial ends on... (pick a date)')
+                : tr('הניסיון נגמר ב-${_trialEnds!.day}/${_trialEnds!.month}/${_trialEnds!.year}', 'Trial ends ${_trialEnds!.day}/${_trialEnds!.month}/${_trialEnds!.year}'),
+            onTap: _pickTrialEnd,
+          )]),
         ],
-      ))),
+        const SizedBox(height: AppSpace.s8),
+        Text(tr('כשהניסיון נגמר או שהמקום מושהה, שום דבר לא נמחק: המנהל רואה את הנתונים אבל לא יכול לשנות.',
+            "When the trial ends or the venue is suspended nothing is deleted: the admin sees the data but can't change it."),
+          style: context.text.label),
+        const SizedBox(height: AppSpace.section),
+        SectionHeader(title: tr('חבילה ומחיר', 'Plan and price'), subtitle: tr('רק אתה רואה', 'Only you see this')),
+        const SizedBox(height: AppSpace.item),
+        AppTextField(controller: _plan, label: tr('שם החבילה, למשל Pro', 'Plan name, e.g. Pro'), prefixIcon: Icons.workspace_premium_outlined, semanticsId: 'owner_license_plan'),
+        const SizedBox(height: AppSpace.s16),
+        AppTextField(controller: _price, label: tr('מחיר לחודש (₪)', 'Monthly price (₪)'), prefixIcon: Icons.payments_outlined,
+          keyboardType: TextInputType.number, semanticsId: 'owner_license_price'),
+        const SizedBox(height: AppSpace.s16),
+        schoolMultiline(_notes, tr('הערות פנימיות', 'Internal notes'), 'owner_license_notes'),
+        const SizedBox(height: AppSpace.s24),
+        PrimaryButton(label: tr('שמור', 'Save'), loading: _busy, onPressed: _save, semanticsId: 'owner_license_save'),
+      ]),
     );
   }
 }

@@ -3,12 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'school_logic.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/lang.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/design_widgets.dart';
 import 'school_admin.dart';
+import '../widgets/design/design.dart';
 
 // ==================== KIDS SCHOOL: SUMMARY (venue admin) ====================
 // The school at a glance: how many signed up, waiting, who owes money, the
@@ -34,7 +32,6 @@ class _SchoolSummaryScreenState extends State<SchoolSummaryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: bgColor,
       appBar: schoolAppBar(tr('סיכום בית הספר', 'School summary'), 'school_summary_screen'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _groups,
@@ -43,8 +40,8 @@ class _SchoolSummaryScreenState extends State<SchoolSummaryScreen> {
           builder: (context, rSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _sessions,
             builder: (context, sSnap) {
-              if (gSnap.hasError || rSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
-              if (!gSnap.hasData || !rSnap.hasData) return appLoading();
+              if (gSnap.hasError || rSnap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
+              if (!gSnap.hasData || !rSnap.hasData) return const SkeletonList();
               final now = DateTime.now();
               final groups = {for (final g in gSnap.data!.docs) g.id: g.data()};
               final regs = rSnap.data!.docs.map((d) => d.data()).where((r) => groups.containsKey(r['groupId'])).toList();
@@ -61,31 +58,31 @@ class _SchoolSummaryScreenState extends State<SchoolSummaryScreen> {
               final active = groups.entries.where((e) => e.value['active'] != false).toList()
                 ..sort((a, b) => ((b.value['birthYearFrom'] as int?) ?? 0).compareTo((a.value['birthYearFrom'] as int?) ?? 0));
 
-              return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
-                padding: const EdgeInsets.all(spaceMd),
-                children: [
-                  AdaptiveGrid(children: [
-                    adminStatTile('${count(kRegApproved)}', tr('ילדים רשומים', 'Children signed up'), Icons.groups_rounded, accentGreen),
-                    adminStatTile('${count(kRegPending)}', tr('ממתינים לאישור', 'Waiting for approval'), Icons.hourglass_top_rounded, accentAmber),
-                    adminStatTile('${count(kRegWaitlisted)}', tr('ברשימת המתנה', 'On the waitlist'), Icons.format_list_numbered_rounded, colorInfo),
-                    adminStatTile(unpaid.isEmpty ? '0' : '${unpaid.length} · ₪${owed.round()}', tr('לא שילמו', "Didn't pay"), Icons.money_off_rounded, colorError),
-                    adminStatTile('$newThisWeek', tr('נרשמו ב-7 הימים האחרונים', 'Signed up in the last 7 days'), Icons.person_add_alt_1_rounded, accentTeal),
-                    adminStatTile('₪${paidThisMonth.round()}', tr('נגבה החודש (מנויים חודשיים)', 'Paid this month (monthly plans)'), Icons.payments_outlined, accentGreen),
+              return PageList(maxWidth: AppSize.wide, top: AppSpace.s16, children: [
+                  AdaptiveGrid(equalHeights: true, minItemWidth: 160, maxColumns: 3, children: [
+                    for (final (value, label, tone) in [
+                      ('${count(kRegApproved)}', tr('ילדים רשומים', 'Children signed up'), StatusTone.neutral),
+                      ('${count(kRegPending)}', tr('ממתינים לאישור', 'Waiting for approval'), count(kRegPending) > 0 ? StatusTone.warning : StatusTone.neutral),
+                      ('${count(kRegWaitlisted)}', tr('ברשימת המתנה', 'On the waitlist'), StatusTone.neutral),
+                      (unpaid.isEmpty ? '0' : '${unpaid.length} · ₪${owed.round()}', tr('לא שילמו', "Didn't pay"), unpaid.isEmpty ? StatusTone.neutral : StatusTone.danger),
+                      ('$newThisWeek', tr('נרשמו ב-7 הימים האחרונים', 'Signed up in the last 7 days'), StatusTone.neutral),
+                      ('₪${paidThisMonth.round()}', tr('נגבה החודש (מנויים חודשיים)', 'Paid this month (monthly plans)'), StatusTone.neutral),
+                    ])
+                      StatTile(value: value, label: label, tone: tone),
                   ]),
-                  const SizedBox(height: spaceSm),
-                  adminHint(tr('כל בוקר ב-07:00 הדוח היומי במייל כולל גם את בית הספר, ובכל יום ראשון ב-08:00 מגיע סיכום שבועי.',
+                  const SizedBox(height: AppSpace.s12),
+                  AppNotice(tone: StatusTone.info, text: tr('כל בוקר ב-07:00 הדוח היומי במייל כולל גם את בית הספר, ובכל יום ראשון ב-08:00 מגיע סיכום שבועי.',
                       'The 07:00 daily email includes the school, and a weekly summary arrives every Sunday at 08:00.')),
-                  const SizedBox(height: spaceLg),
-                  choiceLabel(tr('לפי קבוצה', 'By group')),
+                  const SizedBox(height: AppSpace.s24),
+                  FieldLabel(tr('לפי קבוצה', 'By group')),
                   if (active.isEmpty)
-                    Text(tr('אין קבוצות פעילות', 'No active groups'), style: TextStyle(color: textSecondary))
+                    Text(tr('אין קבוצות פעילות', 'No active groups'), style: uiText.body.copyWith(color: textSecondary))
                   else
                     AdaptiveGrid(children: [
                       for (final e in active) _groupSummary(e.key, e.value, regs, sessions, now),
                     ]),
-                  const SizedBox(height: spaceXl),
-                ],
-              )));
+                  const SizedBox(height: AppSpace.s32),
+                ]);
             },
           ),
         ),
@@ -101,23 +98,20 @@ class _SchoolSummaryScreenState extends State<SchoolSummaryScreen> {
     final cap = (g['capacity'] as num?)?.toInt() ?? 0;
     final avg = averagePresent([for (final s in sessions) if (s['groupId'] == id) ((s['attendance'] as Map?) ?? const {})]);
     Widget line(IconData icon, String text, Color color) => Padding(
-      padding: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsetsDirectional.only(top: AppSpace.s4),
       child: Row(children: [
         Icon(icon, size: 15, color: color),
-        const SizedBox(width: 6),
-        Expanded(child: Text(text, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w600))),
+        const SizedBox(width: AppSpace.s8),
+        Expanded(child: Text(text, style: uiText.label.copyWith(color: color))),
       ]),
     );
-    return Container(
-      padding: const EdgeInsets.all(spaceMd),
-      decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusXl), border: Border.all(color: borderColor)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(groupTitle(g), style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
-        Text(groupWhenLabel(g), style: TextStyle(color: textSecondary, fontSize: 12)),
-        const SizedBox(height: spaceXs),
+    return StadiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(groupTitle(g), style: uiText.bodyStrong),
+        Text(groupWhenLabel(g), style: uiText.label),
+        const SizedBox(height: AppSpace.s8),
         Row(children: [
           Expanded(child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
             child: LinearProgressIndicator(
               value: cap > 0 ? (kids / cap).clamp(0.0, 1.0) : 0,
               minHeight: 8,
@@ -125,16 +119,15 @@ class _SchoolSummaryScreenState extends State<SchoolSummaryScreen> {
               color: kids >= cap ? colorWarning : accentGreen,
             ),
           )),
-          const SizedBox(width: spaceSm),
-          Text('$kids/$cap', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
+          const SizedBox(width: AppSpace.s12),
+          Text('$kids/$cap', style: uiText.bodyStrong),
         ]),
         if (waiting > 0) line(Icons.format_list_numbered_rounded, tr('$waiting ברשימת המתנה', '$waiting waiting'), colorInfo),
         if (owing > 0) line(Icons.money_off_rounded, tr('$owing לא שילמו', "$owing didn't pay"), colorError),
-        line(Icons.fact_check_rounded,
+        line(Icons.fact_check_outlined,
           avg == null ? tr('לא סומנה נוכחות בחודש האחרון', 'No attendance marked this month')
               : tr('בממוצע ${avg.toStringAsFixed(avg % 1 == 0 ? 0 : 1)} ילדים באימון (4 שבועות)', '${avg.toStringAsFixed(avg % 1 == 0 ? 0 : 1)} kids per session on average (4 weeks)'),
           textSecondary),
-      ]),
-    );
+      ]));
   }
 }

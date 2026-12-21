@@ -1,55 +1,32 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../games/games_logic.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
-import '../theme/text_styles.dart';
+import '../games/games_logic.dart' show mvpTally;
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
-import '../widgets/adaptive_grid.dart';
-import '../widgets/app_bars.dart';
 import '../widgets/booking_share_panel.dart';
 import '../widgets/court_info.dart';
-import '../widgets/design_widgets.dart';
-import '../widgets/next_game_card.dart';
-import 'home_hero.dart';
+import '../widgets/design/design.dart';
+import 'attendance.dart';
+import 'match_pitch.dart';
+import 'match_teams.dart';
+import 'next_game.dart';
+import 'player_sheet.dart';
+import 'player_stats.dart';
 import 'price_split.dart';
 
 // ==================== MATCH ROOM ====================
-// Everything a group needs around one booking: who's coming, the teams
-// (the booker splits them) and, after the game, the MVP vote. Lives on the
-// booking doc (roster, attending, teams) and bookings/{id}/votes.
+// DESIGN.md 8. Everything a group needs around one booking: who's coming,
+// the teams on the pitch and on the bench (the booker draws them) and, after
+// the game, the MVP vote. Lives on the booking doc (roster, attending,
+// teamSize, teams) and bookings/{id}/votes.
 
-/// uid -> name of a booking's players: the roster, else names by position
-/// (bookings from before the roster).
-Map<String, String> bookingRoster(Map<String, dynamic> b) {
-  final ids = ((b['playerIds'] as List?) ?? const []).map((e) => '$e').where((s) => s.isNotEmpty).toList();
-  final names = ((b['players'] as List?) ?? const []).map((e) => '$e').toList();
-  final roster = ((b['roster'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
-  return {
-    for (var i = 0; i < ids.length; i++)
-      ids[i]: roster[ids[i]] ?? (i < names.length ? names[i] : tr('שחקן', 'Player')),
-  };
-}
-
-/// The game is over (and for 3 days after: MVP time).
-bool bookingOver(Map<String, dynamic> b, DateTime now) {
-  final start = bookingStart(b);
-  if (start == null) return false;
-  return now.isAfter(start.add(Duration(minutes: (b['durationMinutes'] as int?) ?? 120)));
-}
-
-bool mvpOpen(Map<String, dynamic> b, DateTime now) {
-  final start = bookingStart(b);
-  if (start == null || !bookingOver(b, now)) return false;
-  return now.isBefore(start.add(const Duration(days: 3)));
-}
+export 'attendance.dart' show bookingRoster, bookingOver, mvpOpen;
 
 class MatchRoomScreen extends StatelessWidget {
   final String bookingId;
@@ -58,374 +35,534 @@ class MatchRoomScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ref = FirebaseFirestore.instance.collection('bookings').doc(bookingId);
-    return Scaffold(
-      backgroundColor: bgColor,
-      appBar: PlayerAppBar(title: tr('חדר המשחק', 'Match room')),
-      body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: ref.snapshots(),
-        builder: (ctx, snap) {
-          if (snap.hasError) {
-            return appEmptyState(icon: Icons.lock_outline_rounded,
-              title: tr('אין גישה למשחק הזה', "You can't open this game"),
-              subtitle: tr('רק מי שבמשחק רואה אותו', 'Only the players see it'));
-          }
-          if (!snap.hasData) return Center(child: CircularProgressIndicator(color: accentGreen));
-          final b = snap.data!.data();
-          if (b == null) {
-            return appEmptyState(icon: Icons.event_busy_rounded, title: tr('המשחק בוטל', 'This game was cancelled'), subtitle: '');
-          }
-          final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-          // Votes are read only when the MVP vote is open (and you're in).
-          if (!(bookingRoster(b).containsKey(uid) && mvpOpen(b, DateTime.now()))) {
-            return MatchRoomView(bookingId: bookingId, b: b, uid: uid, votes: const {});
-          }
-          return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: ref.collection('votes').snapshots(),
-            builder: (ctx, vs) => MatchRoomView(bookingId: bookingId, b: b, uid: uid, votes: {
-              for (final d in vs.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) d.id: '${d.data()['for']}',
-            }),
-          );
-        },
-      ),
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: ref.snapshots(),
+      builder: (ctx, snap) {
+        if (snap.hasError) {
+          return MatchRoomFrame(child: EmptyState(icon: Icons.lock_outline_rounded,
+            title: tr('אין גישה למשחק הזה', "You can't open this game"),
+            subtitle: tr('רק מי שבמשחק רואה אותו', 'Only the players see it')));
+        }
+        if (!snap.hasData) return const MatchRoomFrame(child: _RoomSkeleton());
+        final b = snap.data!.data();
+        if (b == null) {
+          return MatchRoomFrame(child: EmptyState(icon: Icons.event_busy_rounded, title: tr('המשחק בוטל', 'This game was cancelled')));
+        }
+        final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+        MatchRoomView view(Map<String, String> votes) => MatchRoomView(
+          bookingId: bookingId, b: b, uid: uid, votes: votes,
+          onAnswer: (v) => setAttendance(bookingId, uid, v),
+          onTeams: (teams, size) => ref.update({'teams': teams, 'teamSize': size}),
+          onClearTeams: () => ref.update({'teams': FieldValue.delete()}),
+          stats: (id) async => playerStats(id, await loadPlayedGames(uid), withUid: id == uid ? null : uid),
+          onVote: (forUid) => ref.collection('votes').doc(uid).set({'for': forUid, 'at': DateTime.now().toIso8601String()}),
+        );
+        // The votes matter once the game is over (and only players see them).
+        if (!(bookingRoster(b).containsKey(uid) && bookingOver(b, DateTime.now()))) return view(const {});
+        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: ref.collection('votes').snapshots(),
+          builder: (ctx, vs) => view({
+            for (final d in vs.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) d.id: '${d.data()['for']}',
+          }),
+        );
+      },
     );
   }
 }
 
+/// The page around the room: the centered title and the share button.
+class MatchRoomFrame extends StatelessWidget {
+  final Widget child;
+  final List<Widget> actions;
+  final Widget? footer;
+  const MatchRoomFrame({super.key, required this.child, this.actions = const [], this.footer});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppTopBar(title: tr('חדר המשחק', 'Match room'), showBack: true, actions: actions),
+    bottomNavigationBar: footer,
+    body: child,
+  );
+}
+
 /// The room itself, from the booking and the MVP votes (voter -> player).
+/// Saving goes through the callbacks: the screen writes to Firestore, the
+/// design preview and the tests keep it in memory.
 class MatchRoomView extends StatefulWidget {
   final String bookingId;
   final Map<String, dynamic> b;
   final String uid;
   final Map<String, String> votes;
-  const MatchRoomView({super.key, required this.bookingId, required this.b, required this.uid, required this.votes});
+  final DateTime? now;
+  final Future<void> Function(String value) onAnswer;
+  final Future<void> Function(Map<String, String> teams, int size) onTeams;
+  final Future<void> Function() onClearTeams;
+  final Future<void> Function(String forUid) onVote;
+  /// The numbers on a player's card; null leaves them out.
+  final Future<PlayerStats> Function(String id)? stats;
+  const MatchRoomView({super.key, required this.bookingId, required this.b, required this.uid, required this.votes,
+    this.now, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats});
   @override
   State<MatchRoomView> createState() => _MatchRoomViewState();
 }
 
 class _MatchRoomViewState extends State<MatchRoomView> {
-  DocumentReference<Map<String, dynamic>> get _ref => FirebaseFirestore.instance.collection('bookings').doc(widget.bookingId);
+  /// The answer being saved (shown right away).
+  String? _answering;
+  bool _savingTeams = false;
+  /// The size picked before the first draw, until the teams are saved.
+  int? _pickedSize;
+
+  Map<String, dynamic> get _b => widget.b;
   String get _uid => widget.uid;
+  Map<String, String> get _roster => bookingRoster(_b);
+  bool get _isBooker => _b['userId'] == _uid;
 
-  static const _letters = ['A', 'B', 'C'];
-  String _teamName(String t) => switch (t) {
-    'A' => tr("קבוצה א'", 'Team A'),
-    'B' => tr("קבוצה ב'", 'Team B'),
-    _ => tr("קבוצה ג'", 'Team C'),
-  };
-  // Bibs: lime, white, sky.
-  Color _teamColor(String t) => switch (t) {
-    'A' => accentGreen,
-    'B' => isLightMode ? const Color(0xFF5B6470) : const Color(0xFFE8ECE6),
-    _ => const Color(0xFF4FB3FF),
-  };
+  bool get _racket {
+    final saved = (_b['sport'] as String?) ?? '';
+    return isRacketSport(saved.isNotEmpty ? saved : sportOf(stadiumById((_b['stadiumId'] as String?) ?? '')));
+  }
 
-  Future<void> _write(Map<String, Object?> data) async {
+  Future<void> _try(Future<void> Function() save) async {
     try {
-      await _ref.update(data);
+      await save();
     } catch (e) {
       if (mounted) showAppError(context, e);
     }
   }
 
-  Future<void> _split(List<String> ids, int n) {
-    final out = splitTeams(ids, teams: n);
-    return _write({'teams': {for (var t = 0; t < out.length; t++) for (final id in out[t]) id: _letters[t]}});
+  Future<void> _answer(String value) async {
+    if (_answering != null) return;
+    setState(() => _answering = value);
+    await _try(() => widget.onAnswer(value));
+    if (mounted) setState(() => _answering = null);
   }
 
-  Future<void> _move(String id, String name, String? current, int teams) async {
-    final to = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: cardColor,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(title: Text(tr('להעביר את $name ל...', 'Move $name to...'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
-        for (final t in _letters.take(teams))
-          if (t != current)
+  Future<void> _saveTeams(Map<String, String> teams, int size) async {
+    if (_savingTeams) return;
+    setState(() => _savingTeams = true);
+    await _try(() => widget.onTeams(teams, size));
+    if (mounted) setState(() { _savingTeams = false; _pickedSize = null; });
+  }
+
+  Future<void> _pickSize(Lineup l, int size) async {
+    if (size == (_pickedSize ?? l.size)) return;
+    if (!l.drawn) {
+      setState(() => _pickedSize = size);
+      return;
+    }
+    await _saveTeams(resizeTeams(l, size), size);
+  }
+
+  // ---------- a player ----------
+
+  Future<void> _openPlayer(Lineup l, String id) async {
+    final team = l.teamOf(id);
+    final name = _roster[id] ?? '';
+    final canMove = _isBooker && l.drawn && team != null && !bookingOver(_b, widget.now ?? DateTime.now());
+    // Only the game's players: they're the ones with games in common.
+    final stats = _roster.containsKey(_uid) ? widget.stats?.call(id) : null;
+    final to = await showAppSheet<String>(context, builder: (ctx) => PlayerSheet(
+      name: name,
+      isYou: id == _uid,
+      stats: stats,
+      status: _statusOf(l, id),
+      isBooker: id == _b['userId'],
+      team: team,
+      // The booker moves players; racket games have two sides, no bench.
+      moveTo: canMove ? [for (final t in [kTeamA, kTeamB, if (!_racket) kTeamC]) if (t != team) t] : const [],
+    ));
+    if (to == null || !mounted) return;
+    String? swap;
+    final target = to == kTeamA ? l.a : to == kTeamB ? l.b : const <String>[];
+    if (target.length >= l.size && !_racket) {
+      // The team is full: someone there takes this player's place.
+      swap = await showAppSheet<String>(context,
+        title: tr('${teamName(to)} מלאה. מי מתחלף עם $name?', '${teamName(to)} is full. Who swaps with $name?'),
+        builder: (ctx) => ListView(shrinkWrap: true, children: [
+          for (final other in target)
             ListTile(
-              leading: Container(width: 14, height: 14, decoration: BoxDecoration(color: _teamColor(t), shape: BoxShape.circle)),
-              title: Text(_teamName(t), style: TextStyle(color: textPrimary)),
-              onTap: () => Navigator.pop(ctx, t)),
-        const SizedBox(height: spaceSm),
-      ])),
-    );
-    if (to != null) await _write({'teams.$id': to});
+              contentPadding: EdgeInsetsDirectional.zero,
+              leading: AppAvatar(name: _roster[other] ?? '', color: teamColor(to)),
+              title: Text(_roster[other] ?? ''),
+              onTap: () => Navigator.pop(ctx, other)),
+        ]));
+      if (swap == null || !mounted) return;
+    }
+    await _saveTeams(l.moved(id, to, swapWith: swap), l.size);
   }
 
-  Future<void> _vote(String forUid) async {
-    try {
-      await _ref.collection('votes').doc(_uid).set({'for': forUid, 'at': DateTime.now().toIso8601String()});
-    } catch (e) {
-      if (mounted) showAppError(context, e);
-    }
-  }
+  StatusBadge _statusOf(Lineup l, String id) => l.waiting.contains(id)
+      ? StatusBadge(label: tr('בהמתנה', 'Waiting'), tone: StatusTone.warning)
+      : l.coming.contains(id) ? StatusBadge(label: tr('מגיע', 'Coming'), icon: Icons.check_rounded)
+      : l.maybe.contains(id) ? StatusBadge(label: tr('אולי', 'Maybe'), tone: StatusTone.warning)
+      : l.out.contains(id) ? StatusBadge(label: tr('לא מגיע', 'Not coming'), tone: StatusTone.danger)
+      : StatusBadge(label: tr('עוד לא ענה', 'No answer yet'), tone: StatusTone.neutral);
+
+  // ---------- invite ----------
+
+  // The time range stays left-to-right inside the Hebrew line.
+  String get _summary => '${_b['stadiumName'] ?? ''} • ${_b['day'] ?? ''} ${_b['date'] ?? ''} • \u2066${_b['time'] ?? ''}\u2069';
+
+  void _invite() => showAppSheet<void>(context,
+    title: tr('הזמן חברים', 'Invite friends'),
+    builder: (ctx) => SingleChildScrollView(child: BookingSharePanel(
+      bookingId: widget.bookingId, code: '${_b['bookingCode'] ?? ''}', summary: _summary)));
 
   // ---------- pieces ----------
 
-  Widget _section(String title, Widget child, {Widget? trailing}) => Container(
-    margin: const EdgeInsets.only(top: spaceSm),
-    padding: const EdgeInsets.all(spaceMd),
-    decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: borderColor)),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(child: Text(title, style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
-        if (trailing != null) trailing,
+  Widget _header(DateTime now) {
+    final c = context.colors;
+    final t = context.text;
+    final start = bookingStart(_b);
+    final code = '${_b['bookingCode'] ?? ''}';
+    final over = bookingOver(_b, now);
+    final playing = start != null && !over && !now.isBefore(start);
+    final place = '${_b['stadiumName'] ?? ''}';
+    return StadiumCard(
+      semanticsId: 'match_header',
+      child: Row(children: [
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(start == null ? '${_b['time'] ?? ''}' : hhmm(start), style: t.display, textDirection: TextDirection.ltr),
+          const SizedBox(height: AppSpace.s4),
+          Text([if (start != null) gameDayLabel(start), if (place.isNotEmpty) place].join(' · '),
+            style: t.label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ])),
+        const SizedBox(width: AppSpace.s12),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          if (over) StatusBadge(label: tr('המשחק נגמר', 'Game over'), tone: StatusTone.neutral)
+          else if (playing) StatusBadge(label: tr('משחקים עכשיו', 'Playing now'))
+          else StatusBadge(label: [tr('מאושר', 'Confirmed'), if (start != null) whenLabel(daysUntil(start, now))].join(' · ')),
+          if (code.isNotEmpty) ...[
+            const SizedBox(height: AppSpace.s4),
+            Semantics(identifier: 'room_code', button: true, container: true, child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              onTap: () {
+                Clipboard.setData(ClipboardData(text: code));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקוד הועתק', 'Code copied'))));
+              },
+              child: Padding(padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpace.s4), child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(tr('קוד הצטרפות', 'Join code'), style: t.label),
+                const SizedBox(width: AppSpace.s8),
+                Text(code, textDirection: TextDirection.ltr, style: t.bodyStrong.tabular.copyWith(letterSpacing: 2)),
+                const SizedBox(width: AppSpace.s4),
+                Icon(Icons.copy_rounded, size: 16, color: c.textSecondary),
+              ])),
+            )),
+          ],
+        ]),
       ]),
-      const SizedBox(height: spaceSm),
-      child,
-    ]),
+    );
+  }
+
+  Widget _rsvp(String? mine) => AppSegmented<String>(
+    selected: _answering ?? mine,
+    onChanged: _answering != null ? null : _answer,
+    segments: [
+      AppSegment(kAttendYes, tr('מגיע', "I'm in"), semanticsId: 'room_coming'),
+      AppSegment(kAttendMaybe, tr('אולי', 'Maybe'), semanticsId: 'room_maybe'),
+      AppSegment(kAttendNo, tr('לא מגיע', "Can't"), semanticsId: 'room_not_coming'),
+    ],
   );
 
-  Widget _header(Map<String, dynamic> b) {
-    final court = stadiumById((b['stadiumId'] as String?) ?? '');
-    final start = bookingStart(b);
-    return Container(
-      padding: const EdgeInsets.all(spaceMd),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radiusLg),
-        gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          colors: [Color(0xFF15301C), Color(0xFF0C1A10)]),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr('המשחק', 'THE GAME'), style: TextStyle(color: kBrandLime, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 2)),
-        const SizedBox(height: 4),
-        Text((b['stadiumName'] as String?) ?? '', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 2),
-        // The time range stays left-to-right inside the Hebrew line.
-        Text('${b['day'] ?? ''} ${b['date'] ?? ''} · \u2066${b['time'] ?? ''}\u2069',
-          style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 14, fontWeight: FontWeight.w600)),
-        if (start != null && !bookingOver(b, DateTime.now())) ...[
-          const SizedBox(height: spaceXs),
-          GameCountdown(start: start, durationMinutes: (b['durationMinutes'] as int?) ?? 120),
-        ],
-        if (court != null && courtHasLocation(court)) ...[
-          const SizedBox(height: spaceSm),
-          navigateButtons(context, court),
-        ],
-      ]),
+  /// Three teams of this size don't fit in the game: said out loud instead
+  /// of quietly leaving players out. The limit itself is the court owner's.
+  Widget _limitNote(int max) {
+    final court = stadiumById((_b['stadiumId'] as String?) ?? '');
+    final raised = court != null && courtMaxPlayers(court) > max;
+    return AppNotice(
+      semanticsId: 'room_limit_note',
+      text: raised
+          // A booking keeps the limit it was made with.
+          ? tr('המשחק הזה הוזמן עם מקום ל-$max שחקנים. הגבול החדש של המגרש יחול על הזמנות חדשות.',
+               "This game was booked for up to $max players. The court's new limit applies to new bookings.")
+          : tr('המגרש מוגבל ל-$max שחקנים — בקש מבעל המגרש להגדיל.',
+               'This court is limited to $max players. Ask the court owner to raise it.'),
     );
   }
 
-  /// WhatsApp the group "who's coming?" with the link; the booker can open
-  /// the full invite (code, QR, link) too.
-  Widget _invite(Map<String, dynamic> b, bool isOrganizer) {
-    final summary = '${b['stadiumName'] ?? ''} • ${b['day'] ?? ''} ${b['date'] ?? ''} • \u2066${b['time'] ?? ''}\u2069';
-    final link = bookingJoinLink(widget.bookingId);
-    return Padding(
-      padding: const EdgeInsets.only(top: spaceSm),
-      child: Row(children: [
-        Expanded(child: Semantics(identifier: 'room_whatsapp', button: true, container: true, child: SizedBox(height: 48, child: ElevatedButton.icon(
-          onPressed: () => sendWhatsApp(context, tr('מי מגיע? $summary\nאשרו כאן: $link', "Who's coming? $summary\nAnswer here: $link")),
-          icon: const Icon(Icons.chat_rounded, size: 20),
-          label: Text(tr('שאל בוואטסאפ מי מגיע', "Ask on WhatsApp who's coming"), style: const TextStyle(fontWeight: FontWeight.w900)),
-          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.white, iconColor: Colors.white,
-            elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-        )))),
-        if (isOrganizer) ...[
-          const SizedBox(width: spaceXs),
-          Semantics(identifier: 'room_invite_more', button: true, container: true, child: SizedBox(height: 48, child: OutlinedButton(
-            onPressed: () => showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
-              scrollable: true,
-              backgroundColor: cardColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              content: BookingSharePanel(bookingId: widget.bookingId, code: (b['bookingCode'] as String?) ?? '', summary: summary),
-              actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tr('סגור', 'Close'), style: TextStyle(color: textSecondary)))],
-            )),
-            style: OutlinedButton.styleFrom(side: BorderSide(color: accentGreen.withValues(alpha: 0.5)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-            child: Text(tr('קוד וקישור', 'Code & link'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-          ))),
-        ],
-      ]),
-    );
-  }
-
-  Widget _attendance(Map<String, dynamic> b, Map<String, String> roster, bool amIn, bool over) {
-    final att = ((b['attending'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
-    final yes = roster.keys.where((id) => att[id] == 'yes').length;
-    final no = roster.keys.where((id) => att[id] == 'no').length;
-    final open = roster.length - yes - no;
-    final mine = att[_uid];
-    final organizer = (b['userId'] as String?) ?? '';
-    Widget choice(String id, String value, IconData icon, String label, Color color) {
-      final on = mine == value;
-      return Expanded(child: Semantics(identifier: id, button: true, container: true, child: SizedBox(height: 52, child: OutlinedButton.icon(
-        onPressed: () => _write({'attending.$_uid': value}),
-        icon: Icon(icon, size: 20, color: on ? onAccent : color),
-        label: Text(label, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: on ? onAccent : color)),
-        style: OutlinedButton.styleFrom(
-          backgroundColor: on ? color : Colors.transparent,
-          side: BorderSide(color: color, width: 1.4),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        ),
-      ))));
-    }
-    Widget stat(int n, String label, Color color) => Expanded(child: Column(children: [
-      Text('$n', style: TextStyle(color: color, fontSize: 26, fontWeight: FontWeight.w700,
-        fontFamily: kNumberFont, fontFamilyFallback: kNumberFontFallback, fontVariations: kNumberWeight)),
-      Text(label, style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-    ]));
-    return _section(tr('מי מגיע?', "Who's coming?"), Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (amIn && !over) ...[
-        Row(children: [
-          choice('room_coming', 'yes', Icons.check_rounded, tr('אני מגיע', "I'm in"), accentGreen),
-          const SizedBox(width: spaceXs),
-          choice('room_not_coming', 'no', Icons.close_rounded, tr('לא מגיע', "Can't make it"), colorError),
+  Widget _teams(Lineup l, List<String> mvp, bool over) {
+    final t = context.text;
+    final names = shortNames(_roster);
+    final size = _pickedSize ?? l.size;
+    final max = bookingMaxPlayers(_b);
+    final canEdit = _isBooker && !over;
+    final sizes = {5: tr('חמישיות', 'Fives'), 6: tr('שישיות', 'Sixes'), 7: tr('שביעיות', 'Sevens')};
+    // The booker picks; everyone else sees the size in play.
+    final shown = canEdit ? kTeamSizes : [size];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: AppSpace.s8, runSpacing: AppSpace.s4, children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text(tr('קבוצות', 'Teams'), style: t.h2),
+          Text(l.drawn
+              ? tr('${l.placedCount} שחקנים · ${l.teamCount} קבוצות', '${l.placedCount} players · ${l.teamCount} teams')
+              : tr('${l.coming.length} אישרו הגעה', '${l.coming.length} coming'), style: t.caption),
         ]),
-        const SizedBox(height: spaceSm),
+        if (!_racket) Wrap(spacing: AppSpace.s8, children: [
+          for (final n in shown)
+            AppChip(label: sizes[n]!, selected: n == size, dense: true, semanticsId: 'room_size_$n',
+              onTap: canEdit && !_savingTeams ? () => _pickSize(l, n) : null),
+        ]),
+      ]),
+      if (!_racket && !over && size * 3 > max) ...[
+        const SizedBox(height: AppSpace.s8),
+        _limitNote(max),
       ],
-      Row(children: [
-        stat(yes, tr('מגיעים', 'Coming'), accentGreen),
-        stat(no, tr('לא מגיעים', 'Not coming'), colorError),
-        stat(open, tr('עוד לא ענו', 'No answer'), textSecondary),
-      ]),
-      const SizedBox(height: spaceSm),
-      playersFill(have: yes, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b)),
-      const SizedBox(height: spaceSm),
-      for (final e in roster.entries)
-        Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Row(children: [
-          Icon(switch (att[e.key]) { 'yes' => Icons.check_circle_rounded, 'no' => Icons.cancel_rounded, _ => Icons.schedule_rounded },
-            size: 20, color: switch (att[e.key]) { 'yes' => accentGreen, 'no' => colorError, _ => textTertiary }),
-          const SizedBox(width: 10),
-          Expanded(child: Text('${e.value}${e.key == _uid ? tr(' (אתה)', ' (you)') : ''}',
-            style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w600))),
-          if (e.key == organizer)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-              child: Text(tr('הזמין', 'Booked it'), style: TextStyle(color: accentGreen, fontSize: 11, fontWeight: FontWeight.w800))),
-        ])),
-    ]));
-  }
-
-  Widget _teamsBox(Map<String, dynamic> b, Map<String, String> roster, bool isOrganizer) {
-    final teams = ((b['teams'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
-    final att = ((b['attending'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
-    final used = <String>{for (final id in roster.keys) if (teams[id] != null && _letters.contains(teams[id])) teams[id]!};
-    final letters = _letters.where(used.contains).toList();
-    final noTeam = [for (final id in roster.keys) if (!letters.contains(teams[id]) && att[id] != 'no') id];
-    // Split who said they're coming; if nobody answered yet, everyone in.
-    final coming = [for (final id in roster.keys) if (att[id] == 'yes') id];
-    final pool = coming.isNotEmpty ? coming : [for (final id in roster.keys) if (att[id] != 'no') id];
-
-    Widget person(String id, String? team) {
-      final label = Text('${roster[id]}${id == _uid ? tr(' (אתה)', ' (you)') : ''}',
-        style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w600));
-      if (!isOrganizer || letters.isEmpty) return Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: label);
-      return InkWell(
-        onTap: () => _move(id, roster[id] ?? '', team, math.max(2, letters.length)),
-        borderRadius: BorderRadius.circular(6),
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
-          Expanded(child: label),
-          Icon(Icons.swap_horiz_rounded, size: 16, color: textSecondary),
-        ])),
-      );
-    }
-    Widget box(String title, Color color, List<String> ids, String? team) => Container(
-      padding: const EdgeInsets.all(spaceSm),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(radiusMd),
-        border: Border(top: BorderSide(color: color, width: 3)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('$title · ${ids.length}', style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 4),
-        for (final id in ids) person(id, team),
-      ]),
-    );
-
-    return _section(tr('קבוצות', 'Teams'), Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (letters.isEmpty)
-        Text(isOrganizer
-            ? tr('ההגרלה כוללת את מי שאישר שהוא מגיע.', 'The draw uses who said they are coming.')
-            : tr('מי שהזמין עוד לא חילק לקבוצות.', "Teams haven't been made yet."),
-          style: TextStyle(color: textSecondary, fontSize: 13))
+      const SizedBox(height: AppSpace.s8),
+      if (_racket)
+        _sides(l, names)
       else ...[
-        if (isOrganizer)
-          Padding(padding: const EdgeInsets.only(bottom: spaceXs), child: Text(
-            tr('לחץ על שחקן כדי להעביר אותו לקבוצה אחרת.', 'Tap a player to move them.'),
-            style: TextStyle(color: textSecondary, fontSize: 12))),
-        AdaptiveGrid(minItemWidth: 150, children: [
-          for (final t in letters) box(_teamName(t), _teamColor(t), [for (final id in roster.keys) if (teams[id] == t) id], t),
-          if (noTeam.isNotEmpty) box(tr('בלי קבוצה', 'No team yet'), accentAmber, noTeam, null),
-        ]),
+        const PitchLegend(),
+        const SizedBox(height: AppSpace.s8),
+        MatchPitch(
+          a: l.a, b: l.b, names: names, mvp: mvp,
+          onPlayer: (id) => _openPlayer(l, id),
+          emptyText: l.drawn ? null : canEdit
+              ? tr('עוד לא הוגרלו קבוצות. ההגרלה כוללת רק את מי שאישר הגעה.', 'No teams yet. The draw uses only players who said they are coming.')
+              : tr('עוד לא הוגרלו קבוצות', 'No teams yet'),
+        ),
+        if (l.bench.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s12),
+          _benchCard(l, names, mvp, over),
+        ],
       ],
-      if (isOrganizer && pool.length >= 2) ...[
-        const SizedBox(height: spaceSm),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final n in [2, 3])
-            Semantics(identifier: 'room_teams_$n', button: true, container: true, child: OutlinedButton.icon(
-              onPressed: () => _split(pool, n),
-              icon: Icon(Icons.shuffle_rounded, size: 18, color: accentGreen),
-              label: Text(letters.isEmpty ? tr('הגרל $n קבוצות', 'Draw $n teams') : tr('הגרלה מחדש ($n)', 'Re-draw ($n)'),
-                style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-            )),
-          if (letters.isNotEmpty)
-            TextButton(onPressed: () => _write({'teams': FieldValue.delete()}),
-              child: Text(tr('בטל חלוקה', 'Clear teams'), style: TextStyle(color: textSecondary))),
+      if (canEdit) ...[
+        const SizedBox(height: AppSpace.s12),
+        Row(children: [
+          Expanded(child: SecondaryButton(
+            label: l.drawn ? tr('הגרלה מחדש', 'Draw again') : tr('הגרל קבוצות', 'Draw teams'),
+            icon: Icons.shuffle_rounded,
+            semanticsId: 'room_draw',
+            onPressed: l.coming.length < 2 || _savingTeams ? null
+                // Racket games: everyone plays, two sides.
+                : () => _saveTeams(drawTeams(l.coming, _racket ? (l.coming.length + 1) ~/ 2 : size), size),
+          )),
+          if (l.drawn) ...[
+            const SizedBox(width: AppSpace.s8),
+            GhostButton(label: tr('בטל חלוקה', 'Clear teams'), semanticsId: 'room_clear_teams',
+              onPressed: _savingTeams ? null : () => _try(widget.onClearTeams)),
+          ],
         ]),
+        if (l.coming.length < 2) Padding(
+          padding: const EdgeInsetsDirectional.only(top: AppSpace.s8),
+          child: Text(tr('אפשר להגריל אחרי ששני שחקנים לפחות מאשרים הגעה.', 'You can draw once at least two players are coming.'),
+            style: t.label),
+        ),
       ],
-    ]));
+    ]);
   }
 
-  Widget _mvpBox(Map<String, String> roster) {
-    return Builder(
-      builder: (ctx) {
-        final votes = widget.votes;
-        final voted = votes.containsKey(_uid);
-        if (!voted) {
-          return _section(tr('מי ה-MVP של המשחק?', 'Who was the MVP?'), Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final e in roster.entries)
-              if (e.key != _uid)
-                ActionChip(
-                  label: Text(e.value, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w700)),
-                  avatar: Icon(Icons.star_outline_rounded, size: 18, color: accentAmber),
-                  backgroundColor: bgColor,
-                  side: BorderSide(color: borderColor),
-                  onPressed: () => _vote(e.key),
-                ),
-          ]));
-        }
-        final tally = mvpTally(votes);
-        return _section(tr('MVP של המשחק', 'MVP of the game'), Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (tally.winners.isNotEmpty)
-            Row(children: [
-              Icon(Icons.emoji_events_rounded, color: accentAmber, size: 28),
-              const SizedBox(width: 8),
-              Expanded(child: Text(tally.winners.map((w) => roster[w] ?? '').join(' · '),
-                style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900))),
-            ]),
-          const SizedBox(height: spaceXs),
-          for (final c in tally.counts)
-            Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Row(children: [
-              Expanded(child: Text(roster[c.key] ?? '', style: TextStyle(color: textSecondary, fontSize: 13))),
-              Text(tr('${c.value} קולות', '${c.value} votes'), style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w700)),
-            ])),
-          Text(tr('${votes.length} מתוך ${roster.length} הצביעו', '${votes.length} of ${roster.length} voted'),
-            style: TextStyle(color: textTertiary, fontSize: 12)),
-        ]));
-      },
+  /// Padel and tennis: two sides, no pitch lineup and no bench.
+  Widget _sides(Lineup l, Map<String, String> names) => StadiumCard(child: !l.drawn
+    ? Text(tr('עוד לא הוגרלו קבוצות', 'No teams yet'), style: context.text.body.copyWith(color: context.colors.textSecondary))
+    : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (i, (t, ids)) in [(kTeamA, l.a), (kTeamB, l.b), if (l.bench.isNotEmpty) (kTeamC, l.bench)].indexed) ...[
+          if (i > 0) const SizedBox(height: AppSpace.s16),
+          TeamDot(color: teamColor(t), label: teamName(t)),
+          const SizedBox(height: AppSpace.s8),
+          Wrap(spacing: AppSpace.s12, runSpacing: AppSpace.s8, children: [
+            for (final id in ids) _face(l, id, names[id] ?? '', color: teamColor(t)),
+          ]),
+        ],
+      ]));
+
+  Widget _benchCard(Lineup l, Map<String, String> names, List<String> mvp, bool over) {
+    final t = context.text;
+    return StadiumCard(
+      semanticsId: 'match_bench',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: TeamDot(color: TeamColors.c, label: '${teamName(kTeamC)} · ${tr('על הספסל', 'on the bench')}')),
+          if (!over) Text(tr('עולה נגד המנצחת', 'Plays the winners'), style: t.caption),
+        ]),
+        const SizedBox(height: AppSpace.s12),
+        Wrap(spacing: AppSpace.s4, runSpacing: AppSpace.s12, children: [
+          for (final id in l.bench) _face(l, id, names[id] ?? '', color: TeamColors.c, ring: mvp.contains(id)),
+        ]),
+        if (l.waiting.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s12),
+          Divider(height: 1, color: context.colors.border),
+          const SizedBox(height: AppSpace.s12),
+          Semantics(identifier: 'match_waiting', container: true, child: Row(children: [
+            StatusBadge(label: tr('בהמתנה', 'Waiting'), tone: StatusTone.warning),
+            const SizedBox(width: AppSpace.s8),
+            Expanded(child: Text(tr('לפי סדר ההרשמה', 'In sign-up order'), style: t.caption)),
+          ])),
+          const SizedBox(height: AppSpace.s12),
+          Wrap(spacing: AppSpace.s4, runSpacing: AppSpace.s12, children: [
+            for (final id in l.waiting) _face(l, id, names[id] ?? ''),
+          ]),
+        ],
+      ]),
     );
+  }
+
+  /// A circle with the name under it; without a [color], the neutral one.
+  Widget _face(Lineup l, String id, String name, {Color? color, bool ring = false}) => InkWell(
+    onTap: () => _openPlayer(l, id),
+    borderRadius: BorderRadius.circular(AppRadius.sm),
+    child: SizedBox(width: AppSize.touch, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      AppAvatar(name: name, color: color, ring: ring),
+      const SizedBox(height: AppSpace.s4),
+      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+        style: context.text.caption.copyWith(color: context.colors.textPrimary)),
+    ])),
+  );
+
+  /// Who answered what, each in its own small row.
+  Widget _answers(Lineup l, bool amIn, bool over) {
+    final c = context.colors;
+    final t = context.text;
+    Widget row(String id, String label, List<String> ids) => Padding(
+      padding: const EdgeInsetsDirectional.only(top: AppSpace.s16),
+      child: Semantics(identifier: id, container: true, explicitChildNodes: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$label · ${ids.length}', style: t.label),
+        const SizedBox(height: AppSpace.s8),
+        Wrap(spacing: AppSpace.s12, runSpacing: AppSpace.s8, children: [
+          for (final p in ids)
+            InkWell(
+              onTap: () => _openPlayer(l, p),
+              borderRadius: BorderRadius.circular(AppRadius.full),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                AppAvatar(name: _roster[p] ?? '', size: 24),
+                const SizedBox(width: AppSpace.s8),
+                ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: Text(
+                  '${_roster[p]}${p == _uid ? tr(' (אתה)', ' (you)') : ''}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: t.label.copyWith(color: c.textPrimary))),
+              ]),
+            ),
+        ]),
+      ])),
+    );
+    return StadiumCard(
+      semanticsId: 'match_answers',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(over ? tr('מי אישר הגעה', 'Who said yes') : tr('מי מגיע?', "Who's coming?"), style: t.h2),
+        const SizedBox(height: AppSpace.s12),
+        playersFill(have: l.coming.length, max: bookingMaxPlayers(_b), amount: bookingAmount(_b), over: over),
+        // Once drawn, everyone coming is on the pitch or the bench above.
+        if (!l.drawn && l.coming.isNotEmpty) row('answers_yes', tr('מגיעים', 'Coming'), l.coming),
+        if (l.maybe.isNotEmpty) row('answers_maybe', tr('אולי', 'Maybe'), l.maybe),
+        if (l.noAnswer.isNotEmpty) row('answers_none', tr('עוד לא ענו', 'No answer yet'), l.noAnswer),
+        if (l.out.isNotEmpty) row('answers_no', tr('לא מגיעים', 'Not coming'), l.out),
+        if (amIn && !over) ...[
+          const SizedBox(height: AppSpace.s16),
+          BrandButton(brand: Brand.whatsapp, label: tr('שאל בוואטסאפ מי מגיע', "Ask on WhatsApp who's coming"), semanticsId: 'room_whatsapp',
+            onPressed: () {
+              final link = bookingJoinLink(widget.bookingId);
+              sendWhatsApp(context, tr('מי מגיע? $_summary\nאשרו כאן: $link', "Who's coming? $_summary\nAnswer here: $link"));
+            }),
+        ],
+      ]),
+    );
+  }
+
+  /// The vote (one each, for three days), then the result.
+  Widget _mvpBox(bool open) {
+    final c = context.colors;
+    final t = context.text;
+    final votes = widget.votes;
+    if (open && !votes.containsKey(_uid)) {
+      return StadiumCard(semanticsId: 'mvp_vote', child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(tr('מי ה-MVP של המשחק?', 'Who was the MVP?'), style: t.h2),
+        const SizedBox(height: AppSpace.s4),
+        Text(tr('הצבעה אחת לכל שחקן, ואי אפשר לשנות אחר כך.', "One vote each. It can't be changed later."), style: t.label),
+        const SizedBox(height: AppSpace.s8),
+        Wrap(spacing: AppSpace.s8, children: [
+          for (final e in _roster.entries)
+            if (e.key != _uid)
+              AppChip(label: e.value, icon: Icons.star_outline_rounded, semanticsId: 'mvp_vote_${e.key}',
+                onTap: () => _try(() => widget.onVote(e.key))),
+        ]),
+      ]));
+    }
+    final tally = mvpTally(votes);
+    return StadiumCard(semanticsId: 'mvp_result', child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Icon(Icons.emoji_events_outlined, color: c.accentText, size: AppSize.icon),
+        const SizedBox(width: AppSpace.s8),
+        Expanded(child: Text('MVP: ${tally.winners.map((w) => _roster[w] ?? '').join(', ')}', style: t.h2)),
+      ]),
+      const SizedBox(height: AppSpace.s12),
+      for (final e in tally.counts)
+        Padding(padding: const EdgeInsetsDirectional.only(bottom: AppSpace.s4), child: Row(children: [
+          Expanded(child: Text(_roster[e.key] ?? '', style: t.body)),
+          Text(e.value == 1 ? tr('קול אחד', '1 vote') : tr('${e.value} קולות', '${e.value} votes'), style: t.label.tabular),
+        ])),
+      Text(tr('${votes.length} מתוך ${_roster.length} הצביעו', '${votes.length} of ${_roster.length} voted'), style: t.caption),
+    ]));
   }
 
   @override
   Widget build(BuildContext context) {
-    final b = widget.b;
-    final roster = bookingRoster(b);
-    final isOrganizer = b['userId'] == _uid;
-    final amIn = roster.containsKey(_uid);
-    final now = DateTime.now();
-    final over = bookingOver(b, now);
-    return Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 720),
-      child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
-        _header(b),
-        if (amIn && !over) _invite(b, isOrganizer),
-        _attendance(b, roster, amIn, over),
-        _teamsBox(b, roster, isOrganizer),
-        if (amIn && mvpOpen(b, now) && roster.length >= 2) _mvpBox(roster),
-        const SizedBox(height: spaceLg),
+    final now = widget.now ?? DateTime.now();
+    final l = lineupOf(_b);
+    final amIn = _roster.containsKey(_uid);
+    final over = bookingOver(_b, now);
+    final open = amIn && mvpOpen(_b, now) && _roster.length >= 2;
+    // While the vote is open, the result waits until you voted yourself.
+    final showMvp = over && widget.votes.isNotEmpty && (!open || widget.votes.containsKey(_uid));
+    final mvp = showMvp ? mvpTally(widget.votes).winners : const <String>[];
+    final court = stadiumById((_b['stadiumId'] as String?) ?? '');
+
+    return MatchRoomFrame(
+      actions: [
+        if (amIn && !over)
+          Builder(builder: (button) => CircleIconButton(
+            icon: sharesLinks ? Icons.share_outlined : Icons.link_rounded,
+            tooltip: sharesLinks ? tr('שתף את המשחק', 'Share game') : tr('העתק קישור למשחק', 'Copy game link'),
+            semanticsId: 'room_share',
+            onPressed: () => shareOrCopyLink(button, link: bookingJoinLink(widget.bookingId),
+              title: '${_b['stadiumName'] ?? ''} ${_b['date'] ?? ''}'.trim(),
+              copied: tr('הקישור למשחק הועתק', 'Game link copied')))),
+      ],
+      footer: !(amIn && !over) ? null : AppBottomBar(child: PrimaryButton(label: tr('הזמן חברים', 'Invite friends'),
+        icon: Icons.person_add_alt_rounded, semanticsId: 'room_invite', onPressed: _invite)),
+      child: ListView(padding: const EdgeInsetsDirectional.only(top: AppSpace.s8, bottom: AppSpace.section), children: [
+        Center(child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: AppSize.column),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _header(now),
+              if (amIn && !over) ...[
+                const SizedBox(height: AppSpace.s16),
+                _rsvp(bookingAttendance(_b)[_uid]),
+              ],
+              if (open || showMvp) ...[
+                const SizedBox(height: AppSpace.s16),
+                _mvpBox(open),
+              ],
+              const SizedBox(height: AppSpace.s16),
+              _teams(l, mvp, over),
+              const SizedBox(height: AppSpace.s12),
+              _answers(l, amIn, over),
+              if (court != null && courtHasLocation(court) && !over) ...[
+                const SizedBox(height: AppSpace.s12),
+                navigateButtons(context, court),
+              ],
+            ]),
+          ),
+        )),
       ]),
-    ));
+    );
   }
+}
+
+class _RoomSkeleton extends StatelessWidget {
+  const _RoomSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Center(child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: AppSize.column),
+    child: ListView(padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s8), children: const [
+      Skeleton.card(height: 96),
+      SizedBox(height: AppSpace.s16),
+      Skeleton.card(height: AppSize.button),
+      SizedBox(height: AppSpace.s32),
+      Skeleton.card(height: MatchPitch.height),
+      SizedBox(height: AppSpace.s12),
+      Skeleton.card(height: 104),
+    ]),
+  ));
 }

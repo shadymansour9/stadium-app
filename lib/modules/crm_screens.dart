@@ -5,16 +5,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../school/school_logic.dart';
 import 'crm_logic.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/design_widgets.dart';
 import '../school/school_admin.dart';
+import '../widgets/design/design.dart';
 
 // ==================== CRM: "My customers" (venue admin) ====================
 // A card per customer (venue_customers, built by the server from bookings):
@@ -67,7 +65,7 @@ class _CrmHomeState extends State<CrmHome> {
   final _search = TextEditingController();
   String _q = '';
   String? _segment;
-  String? schoolTag;
+  String? _tag;
   String? _sport;
 
   @override
@@ -85,18 +83,9 @@ class _CrmHomeState extends State<CrmHome> {
     super.dispose();
   }
 
-  Widget _chip(String id, String label, bool selected, VoidCallback onTap, {Color? color}) => Padding(
-    padding: const EdgeInsetsDirectional.only(end: 6),
-    child: Semantics(identifier: id, button: true, selected: selected, container: true, child: ChoiceChip(
-      selected: selected,
-      onSelected: (_) => onTap(),
-      label: Text(label),
-      showCheckmark: false,
-      selectedColor: color ?? accentGreen,
-      backgroundColor: cardColor,
-      labelStyle: TextStyle(color: selected ? onAccent : textPrimary, fontWeight: FontWeight.w800, fontSize: 13),
-      side: BorderSide(color: selected ? (color ?? accentGreen) : borderColor),
-    )),
+  Widget _chip(String id, String label, bool selected, VoidCallback onTap) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: AppSpace.s8),
+    child: AppChip(semanticsId: id, label: label, selected: selected, onTap: onTap),
   );
 
   @override
@@ -104,13 +93,13 @@ class _CrmHomeState extends State<CrmHome> {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: _cards,
       builder: (context, snap) {
-        if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
-        if (!snap.hasData) return appLoading();
+        if (snap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
+        if (!snap.hasData) return const SkeletonList();
         final now = DateTime.now();
         final all = snap.data!.docs.map((d) => {...d.data(), 'id': d.id}).toList();
         if (all.isEmpty) {
-          return appEmptyState(
-            icon: Icons.people_alt_rounded,
+          return EmptyState(
+            icon: Icons.people_alt_outlined,
             title: tr('עוד אין לקוחות', 'No customers yet'),
             subtitle: tr('כל מי שמזמין או מצטרף למשחק אצלך יופיע כאן אוטומטית. כשמדליקים את המודול, הלקוחות הקיימים נטענים תוך כמה דקות.',
                 'Everyone who books or joins a game here shows up automatically. Existing customers load within a few minutes of turning this on.'),
@@ -122,61 +111,53 @@ class _CrmHomeState extends State<CrmHome> {
         final shown = all.where((c) =>
             customerMatches(c, _q)
             && (_segment == null || segs[c['id']]!.contains(_segment))
-            && (schoolTag == null || ((c['tags'] as List?) ?? const []).contains(schoolTag))
+            && (_tag == null || ((c['tags'] as List?) ?? const []).contains(_tag))
             && (_sport == null || ((c['sports'] as List?) ?? const []).contains(_sport))).toList()
           ..sort((a, b) => ((b['lastVisit'] as String?) ?? '').compareTo((a['lastVisit'] as String?) ?? ''));
         final withPhone = shown.where((c) => ((c['phone'] as String?) ?? '').isNotEmpty).toList();
 
-        return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
-          padding: const EdgeInsets.all(spaceMd),
-          children: [
-            appTextField(
+        return PageList(maxWidth: AppSize.wide, top: AppSpace.s16, children: [
+            AppTextField(
               controller: _search,
               label: tr('חיפוש לפי שם או טלפון', 'Search by name or phone'),
-              icon: Icons.search_rounded,
-              identifier: 'crm_search',
+              prefixIcon: Icons.search_rounded,
+              semanticsId: 'crm_search',
             ),
-            const SizedBox(height: spaceXs),
+            const SizedBox(height: AppSpace.s8),
             SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
               _chip('crm_seg_all', tr('הכל (${all.length})', 'All (${all.length})'), _segment == null, () => setState(() => _segment = null)),
               for (final s in kSegments)
                 _chip('crm_seg_$s', '${segmentLabel(s)} (${segs.values.where((x) => x.contains(s)).length})', _segment == s,
-                  () => setState(() => _segment = _segment == s ? null : s), color: segmentColor(s)),
+                  () => setState(() => _segment = _segment == s ? null : s)),
             ])),
             if (tags.isNotEmpty || sports.length > 1) ...[
-              const SizedBox(height: spaceXs),
+              const SizedBox(height: AppSpace.s8),
               SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
-                for (final t in tags) _chip('crm_tag_$t', '#$t', schoolTag == t, () => setState(() => schoolTag = schoolTag == t ? null : t), color: accentTeal),
+                for (final t in tags) _chip('crm_tag_$t', '#$t', _tag == t, () => setState(() => _tag = _tag == t ? null : t)),
                 if (sports.length > 1)
-                  for (final s in sports) _chip('crm_sport_$s', sportLabel(s), _sport == s, () => setState(() => _sport = _sport == s ? null : s), color: colorInfo),
+                  for (final s in sports) _chip('crm_sport_$s', sportLabel(s), _sport == s, () => setState(() => _sport = _sport == s ? null : s)),
               ])),
             ],
-            const SizedBox(height: spaceSm),
+            const SizedBox(height: AppSpace.s12),
             Row(children: [
               Expanded(child: Text(tr('${shown.length} לקוחות', '${shown.length} customers'),
-                style: TextStyle(color: textSecondary, fontWeight: FontWeight.w700))),
+                style: uiText.bodyStrong.copyWith(color: textSecondary))),
               if (withPhone.isNotEmpty)
-                Semantics(identifier: 'crm_bulk_message', button: true, container: true, child: TextButton.icon(
-                  onPressed: () => navigateTo(context, CrmBulkMessageScreen(
+                GhostButton(semanticsId: 'crm_bulk_message', label: tr('הודעה ל-${withPhone.length}', 'Message ${withPhone.length}'), icon: Icons.chat_bubble_outline_rounded, onPressed: () => navigateTo(context, CrmBulkMessageScreen(
                     customers: withPhone,
                     title: _segment == null ? tr('${withPhone.length} לקוחות', '${withPhone.length} customers') : segmentLabel(_segment!),
                     segment: _segment,
-                  )),
-                  icon: const Icon(Icons.chat_rounded, color: Color(0xFF25D366)),
-                  label: Text(tr('הודעה ל-${withPhone.length}', 'Message ${withPhone.length}'),
-                    style: const TextStyle(color: Color(0xFF25D366), fontWeight: FontWeight.w900)),
-                )),
+                  ))),
             ]),
-            const SizedBox(height: spaceXs),
+            const SizedBox(height: AppSpace.s8),
             if (shown.isEmpty)
-              Padding(padding: const EdgeInsets.only(top: spaceLg), child: appEmptyState(icon: Icons.search_off_rounded, title: tr('אין לקוחות שמתאימים', 'No matching customers')))
+              Padding(padding: const EdgeInsetsDirectional.only(top: AppSpace.s24), child: EmptyState(icon: Icons.search_off_rounded, title: tr('אין לקוחות שמתאימים', 'No matching customers')))
             else
               AdaptiveGrid(children: [
                 for (final c in shown) _CustomerCard(card: c, segments: segs[c['id']]!, readOnly: widget.readOnly),
               ]),
-            const SizedBox(height: spaceXl),
-          ],
-        )));
+            const SizedBox(height: AppSpace.s32),
+          ]);
       },
     );
   }
@@ -193,53 +174,32 @@ class _CustomerCard extends StatelessWidget {
     final debt = (card['debt'] as num?) ?? 0;
     final last = (card['lastVisit'] as String?) ?? '';
     final tags = ((card['tags'] as List?) ?? const []).cast<String>();
-    return Semantics(
-      identifier: 'crm_customer_${card['id']}',
-      button: true,
-      container: true,
-      child: Material(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(radiusXl),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radiusXl),
-          onTap: () => navigateTo(context, CrmCustomerScreen(cardId: card['id'] as String, readOnly: readOnly)),
-          child: Container(
-            padding: const EdgeInsets.all(spaceMd),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusXl), border: Border.all(color: borderColor)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return StadiumCard(semanticsId: 'crm_customer_${card['id']}', onTap: () => navigateTo(context, CrmCustomerScreen(cardId: card['id'] as String, readOnly: readOnly)), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: accentGreen.withValues(alpha: 0.15),
-                  child: Text(_customerName(card).characters.first, style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)),
-                ),
-                const SizedBox(width: spaceSm),
+                AppAvatar(name: _customerName(card), size: 40),
+                const SizedBox(width: AppSpace.s12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(_customerName(card), maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w900)),
+                    style: uiText.bodyStrong),
                   Text([
                     if (((card['phone'] as String?) ?? '').isNotEmpty) card['phone'] as String,
                     if (last.isNotEmpty) tr('ביקור אחרון: ${agoLabel(last)}', 'Last visit: ${agoLabel(last)}'),
-                  ].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: textSecondary, fontSize: 12)),
+                  ].join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis, style: uiText.label),
                 ])),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('${(card['bookings'] as num?) ?? 0}', style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w900)),
-                  Text(tr('הזמנות', 'bookings'), style: TextStyle(color: textSecondary, fontSize: 11)),
+                  Text('${(card['bookings'] as num?) ?? 0}', style: uiText.h2),
+                  Text(tr('הזמנות', 'bookings'), style: uiText.caption),
                 ]),
               ]),
               if (segments.isNotEmpty || tags.isNotEmpty || debt > 0) ...[
-                const SizedBox(height: spaceXs),
+                const SizedBox(height: AppSpace.s8),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   for (final s in kSegments.where(segments.contains))
                     schoolTag(s == kSegDebtor ? tr('חייב ₪${debt.round()}', 'Owes ₪${debt.round()}') : segmentLabel(s), segmentColor(s)),
-                  for (final t in tags) schoolTag('#$t', accentTeal),
+                  for (final t in tags) schoolTag('#$t', textSecondary),
                 ]),
               ],
-            ]),
-          ),
-        ),
-      ),
-    );
+            ]));
   }
 }
 
@@ -285,21 +245,19 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
   Future<void> _addTag(List<String> current) async {
     final ctrl = TextEditingController();
     final tag = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Text(tr('תגית חדשה', 'New tag'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+      title: Text(tr('תגית חדשה', 'New tag')),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
         Wrap(spacing: 6, runSpacing: 6, children: [
           for (final s in kTagSuggestions.where((s) => !current.contains(s)))
-            ActionChip(onPressed: () => Navigator.pop(ctx, s), label: Text(s), backgroundColor: cardColor, side: BorderSide(color: borderColor),
-              labelStyle: TextStyle(color: textPrimary, fontWeight: FontWeight.w700)),
+            AppChip(label: s, onTap: () => Navigator.pop(ctx, s)),
         ]),
-        const SizedBox(height: spaceSm),
-        appTextField(controller: ctrl, label: tr('או כתוב תגית', 'Or type a tag'), icon: Icons.sell_outlined, identifier: 'crm_tag_new',
+        const SizedBox(height: AppSpace.s12),
+        AppTextField(controller: ctrl, label: tr('או כתוב תגית', 'Or type a tag'), prefixIcon: Icons.sell_outlined, semanticsId: 'crm_tag_new',
           onSubmitted: (v) => Navigator.pop(ctx, v)),
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('ביטול', 'Cancel'))),
-        TextButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: Text(tr('הוסף', 'Add'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900))),
+        TextButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: Text(tr('הוסף', 'Add'))),
       ],
     ));
     ctrl.dispose();
@@ -311,14 +269,13 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: schoolAppBar(tr('כרטיס לקוח', 'Customer'), 'crm_customer_screen'),
+      appBar: schoolAppBar(tr('כרטיס לקוח', 'Customer'), 'crm_customer_screen', maxWidth: AppSize.column),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: _ref.snapshots(),
         builder: (context, snap) {
-          if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
+          if (snap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
           final c = snap.data?.data();
-          if (c == null) return appLoading();
+          if (c == null) return const SkeletonList();
           if (!_loaded) {
             _notes.text = (c['notes'] as String?) ?? '';
             _loaded = true;
@@ -331,90 +288,72 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
           final slot = ((c['favoriteSlot'] as String?) ?? '').split(' ');
           final slotLabel = slot.length == 2 && int.tryParse(slot[0]) != null ? '${tr('יום', '')} ${dayShort(int.parse(slot[0]))} ${slot[1]}'.trim() : '';
           final visits = ((c['visits'] as List?) ?? const []).cast<String>();
-          Widget info(IconData icon, String label, String value) => value.isEmpty ? const SizedBox.shrink() : Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(children: [
-              Icon(icon, size: 18, color: textSecondary),
-              const SizedBox(width: 8),
-              Text('$label: ', style: TextStyle(color: textSecondary, fontSize: 14)),
-              Expanded(child: Text(value, style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w700))),
-            ]),
-          );
-          return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: ListView(
-            padding: const EdgeInsets.all(spaceMd),
-            children: [
+          final details = [
+            for (final (icon, label, value) in [
+              (Icons.flag_outlined, tr('ביקור ראשון', 'First visit'), (c['firstVisit'] as String?) ?? ''),
+              (Icons.history_rounded, tr('ביקור אחרון', 'Last visit'), agoLabel((c['lastVisit'] as String?) ?? '')),
+              (Icons.stadium_outlined, tr('מגרש מועדף', 'Favorite court'), court),
+              (Icons.schedule_rounded, tr('שעה מועדפת', 'Favorite time'), slotLabel),
+              (Icons.sports_outlined, tr('ענפים', 'Sports'), ((c['sports'] as List?) ?? const []).cast<String>().map(sportLabel).join(', ')),
+            ])
+              if (value.isNotEmpty) InfoRow(icon: icon, label: label, value: value),
+          ];
+          return PageList(maxWidth: AppSize.column, top: AppSpace.s16, children: [
               Row(children: [
-                CircleAvatar(radius: 28, backgroundColor: accentGreen.withValues(alpha: 0.15),
-                  child: Text(_customerName(c).characters.first, style: TextStyle(color: accentGreen, fontSize: 22, fontWeight: FontWeight.w900))),
-                const SizedBox(width: spaceSm),
+                AppAvatar(name: _customerName(c), size: 56),
+                const SizedBox(width: AppSpace.s12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_customerName(c), style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900)),
-                  if (phone.isNotEmpty) Text(phone, textDirection: TextDirection.ltr, style: TextStyle(color: textSecondary)),
+                  Text(_customerName(c), style: uiText.h1),
+                  if (phone.isNotEmpty) Text(phone, textDirection: TextDirection.ltr, style: uiText.body.copyWith(color: textSecondary)),
                   if (((c['userId'] as String?) ?? '').isEmpty)
-                    Text(tr('בלי חשבון באפליקציה (הזמנות ידניות)', 'No app account (hand-entered bookings)'), style: TextStyle(color: textTertiary, fontSize: 12)),
+                    Text(tr('בלי חשבון באפליקציה (הזמנות ידניות)', 'No app account (hand-entered bookings)'), style: uiText.label),
                 ])),
                 if (phone.isNotEmpty) ...[
                   IconButton(tooltip: tr('התקשר', 'Call'), onPressed: () => openExternalLink(context, Uri.parse('tel:$phone')),
-                    icon: Icon(Icons.phone_rounded, color: accentGreen)),
+                    icon: Icon(Icons.phone_outlined, color: context.colors.textSecondary)),
                   IconButton(tooltip: 'WhatsApp', onPressed: () => openExternalLink(context, waLink(phone, tr('היי {name}', 'Hi {name}'), name: (c['name'] as String?) ?? '')),
-                    icon: const Icon(Icons.chat_rounded, color: Color(0xFF25D366))),
+                    icon: const BrandLogo(Brand.whatsapp)),
                 ],
               ]),
               if (segs.isNotEmpty) ...[
-                const SizedBox(height: spaceXs),
+                const SizedBox(height: AppSpace.s8),
                 Wrap(spacing: 6, children: [for (final s in kSegments.where(segs.contains)) schoolTag(segmentLabel(s), segmentColor(s))]),
               ],
-              const SizedBox(height: spaceMd),
-              AdaptiveGrid(children: [
-                adminStatTile('${(c['bookings'] as num?) ?? 0}', tr('הזמנות', 'Bookings'), Icons.event_available_rounded, accentGreen),
-                adminStatTile('${(c['joined'] as num?) ?? 0}', tr('הצטרף למשחקים', 'Games joined'), Icons.group_add_rounded, colorInfo),
-                adminStatTile('${(c['cancellations'] as num?) ?? 0}', tr('ביטולים', 'Cancellations'), Icons.event_busy_rounded, colorWarning),
-                adminStatTile('₪${((c['totalPaid'] as num?) ?? 0).round()}', tr('שילם בסך הכול', 'Paid in all'), Icons.payments_rounded, accentTeal),
-                adminStatTile('₪${((c['debt'] as num?) ?? 0).round()}', tr('חוב פתוח', 'Open debt'), Icons.money_off_rounded, colorError),
-                adminStatTile('₪${((c['storeSpent'] as num?) ?? 0).round()}', tr('קנה בחנות', 'Store purchases'), Icons.storefront_rounded, accentAmber),
+              const SizedBox(height: AppSpace.s16),
+              AdaptiveGrid(equalHeights: true, minItemWidth: 160, maxColumns: 3, children: [
+                for (final (value, label, tone) in [
+                  ('${(c['bookings'] as num?) ?? 0}', tr('הזמנות', 'Bookings'), StatusTone.neutral),
+                  ('${(c['joined'] as num?) ?? 0}', tr('הצטרף למשחקים', 'Games joined'), StatusTone.neutral),
+                  ('${(c['cancellations'] as num?) ?? 0}', tr('ביטולים', 'Cancellations'), StatusTone.neutral),
+                  ('₪${((c['totalPaid'] as num?) ?? 0).round()}', tr('שילם בסך הכול', 'Paid in all'), StatusTone.neutral),
+                  ('₪${((c['debt'] as num?) ?? 0).round()}', tr('חוב פתוח', 'Open debt'), ((c['debt'] as num?) ?? 0) > 0 ? StatusTone.danger : StatusTone.neutral),
+                  ('₪${((c['storeSpent'] as num?) ?? 0).round()}', tr('קנה בחנות', 'Store purchases'), StatusTone.neutral),
+                ])
+                  StatTile(value: value, label: label, tone: tone),
               ]),
-              const SizedBox(height: spaceMd),
-              info(Icons.flag_outlined, tr('ביקור ראשון', 'First visit'), (c['firstVisit'] as String?) ?? ''),
-              info(Icons.history_rounded, tr('ביקור אחרון', 'Last visit'), agoLabel((c['lastVisit'] as String?) ?? '')),
-              info(Icons.stadium_outlined, tr('מגרש מועדף', 'Favorite court'), court),
-              info(Icons.schedule_rounded, tr('שעה מועדפת', 'Favorite time'), slotLabel),
-              info(Icons.sports_rounded, tr('ענפים', 'Sports'), ((c['sports'] as List?) ?? const []).cast<String>().map(sportLabel).join(', ')),
-              const SizedBox(height: spaceLg),
-              choiceLabel(tr('תגיות', 'Tags')),
-              Wrap(spacing: 6, runSpacing: 6, children: [
+              const SizedBox(height: AppSpace.s16),
+              if (details.isNotEmpty) RowGroup(children: details),
+              const SizedBox(height: AppSpace.s24),
+              FieldLabel(tr('תגיות', 'Tags')),
+              Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 for (final t in tags)
                   InputChip(
                     label: Text('#$t'),
                     onDeleted: widget.readOnly ? null : () => _setTags(tags.where((x) => x != t).toList()),
-                    backgroundColor: accentTeal.withValues(alpha: 0.10),
-                    side: BorderSide(color: accentTeal.withValues(alpha: 0.5)),
-                    labelStyle: TextStyle(color: accentTeal, fontWeight: FontWeight.w800),
                   ),
                 if (!widget.readOnly)
-                  Semantics(identifier: 'crm_tag_add', button: true, container: true, child: ActionChip(
-                    onPressed: () => _addTag(tags),
-                    avatar: Icon(Icons.add_rounded, size: 18, color: accentGreen),
-                    label: Text(tr('תגית', 'Tag')),
-                    backgroundColor: cardColor,
-                    labelStyle: TextStyle(color: accentGreen, fontWeight: FontWeight.w800),
-                    side: BorderSide(color: accentGreen.withValues(alpha: 0.6)),
-                  )),
+                  AppChip(semanticsId: 'crm_tag_add', label: tr('תגית', 'Tag'), icon: Icons.add_rounded, onTap: () => _addTag(tags)),
               ]),
-              const SizedBox(height: spaceLg),
-              choiceLabel(tr('הערות (רק מנהלי המקום רואים)', 'Notes (only your venue admins see these)')),
+              const SizedBox(height: AppSpace.s24),
+              FieldLabel(tr('הערות (רק מנהלי המקום רואים)', 'Notes (only your venue admins see these)')),
               schoolMultiline(_notes, tr('למשל: תמיד מאחר, לבקש מקדמה', 'e.g. always late, ask for a deposit'), 'crm_notes'),
               if (!widget.readOnly) ...[
-                const SizedBox(height: spaceXs),
-                Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
-                  onPressed: _saving ? null : _saveNotes,
-                  icon: Icon(Icons.check_rounded, color: accentGreen),
-                  label: Text(_saving ? tr('שומר...', 'Saving...') : tr('שמור הערות', 'Save notes'),
-                    style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)),
-                )),
+                const SizedBox(height: AppSpace.s8),
+                Align(alignment: AlignmentDirectional.centerEnd, child: GhostButton(label: _saving ? tr('שומר...', 'Saving...') : tr('שמור הערות', 'Save notes'), icon: Icons.check_rounded, onPressed: _saving ? null : _saveNotes)),
               ],
               if (visits.isNotEmpty) ...[
-                const SizedBox(height: spaceLg),
-                choiceLabel(tr('ביקורים אחרונים', 'Recent visits')),
+                const SizedBox(height: AppSpace.s24),
+                FieldLabel(tr('ביקורים אחרונים', 'Recent visits')),
                 Wrap(spacing: 6, runSpacing: 6, children: [
                   for (final v in visits.take(20))
                     Builder(builder: (_) {
@@ -425,9 +364,8 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
                     }),
                 ]),
               ],
-              const SizedBox(height: spaceXl),
-            ],
-          )));
+              const SizedBox(height: AppSpace.s32),
+            ]);
         },
       ),
     );
@@ -479,50 +417,45 @@ class _CrmBulkMessageScreenState extends State<CrmBulkMessageScreen> {
     final done = _next >= total;
     final current = done ? null : widget.customers[_next];
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: schoolAppBar(tr('הודעה ל${widget.title}', 'Message: ${widget.title}'), 'crm_bulk_screen'),
-      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: ListView(
-        padding: const EdgeInsets.all(spaceMd),
-        children: [
-          adminHint(tr('{name} יוחלף בשם הפרטי של כל לקוח. וואטסאפ נפתח לכל אחד בתורו, ואתה לוחץ "שלח". בלי עלות.',
+      appBar: schoolAppBar(tr('הודעה ל${widget.title}', 'Message: ${widget.title}'), 'crm_bulk_screen', maxWidth: 600),
+      body: PageList(maxWidth: 600, top: AppSpace.s16, children: [
+          AppNotice(tone: StatusTone.info, text: tr('{name} יוחלף בשם הפרטי של כל לקוח. וואטסאפ נפתח לכל אחד בתורו, ואתה לוחץ "שלח". בלי עלות.',
               "{name} becomes each customer's first name. WhatsApp opens for each one in turn and you tap Send. No cost.")),
-          const SizedBox(height: spaceMd),
+          const SizedBox(height: AppSpace.s16),
           schoolMultiline(_text, tr('ההודעה', 'Message'), 'crm_bulk_text'),
-          const SizedBox(height: spaceMd),
-          LinearProgressIndicator(value: total == 0 ? 0 : _next / total, minHeight: 8, backgroundColor: borderColor, color: const Color(0xFF25D366)),
-          const SizedBox(height: 6),
-          Text(tr('נשלח ל-$_next מתוך $total', '$_next of $total opened'), style: TextStyle(color: textSecondary)),
-          const SizedBox(height: spaceSm),
-          appPrimaryButton(
-            label: done ? tr('סיימת', 'All done')
-                : tr('פתח וואטסאפ ל${_customerName(current!)} (${_next + 1}/$total)', 'Open WhatsApp: ${_customerName(current)} (${_next + 1}/$total)'),
-            icon: done ? Icons.check_rounded : Icons.chat_rounded,
-            identifier: 'crm_bulk_next',
-            onPressed: done ? null : _openNext,
-          ),
+          const SizedBox(height: AppSpace.s16),
+          LinearProgressIndicator(value: total == 0 ? 0 : _next / total, minHeight: 8, backgroundColor: context.colors.border, color: context.colors.accent),
+          const SizedBox(height: AppSpace.s8),
+          Text(tr('נשלח ל-$_next מתוך $total', '$_next of $total opened'), style: uiText.body.copyWith(color: textSecondary)),
+          const SizedBox(height: AppSpace.s12),
+          done
+              ? AppNotice(tone: StatusTone.accent, icon: Icons.check_rounded, text: tr('סיימת', 'All done'))
+              : BrandButton(
+                  brand: Brand.whatsapp,
+                  semanticsId: 'crm_bulk_next',
+                  label: tr('פתח וואטסאפ ל${_customerName(current!)} (${_next + 1}/$total)', 'Open WhatsApp: ${_customerName(current)} (${_next + 1}/$total)'),
+                  onPressed: _openNext,
+                ),
           if (!done && _next > 0)
-            TextButton(onPressed: () => setState(() => _next++), child: Text(tr('דלג על ${_customerName(current!)}', 'Skip ${_customerName(current)}'), style: TextStyle(color: textSecondary))),
-          const SizedBox(height: spaceSm),
-          Semantics(identifier: 'crm_bulk_copy', button: true, container: true, child: OutlinedButton.icon(
-            onPressed: () async {
+            GhostButton(label: tr('דלג על ${_customerName(current!)}', 'Skip ${_customerName(current)}'), onPressed: () => setState(() => _next++)),
+          const SizedBox(height: AppSpace.s12),
+          CompactButton(semanticsId: 'crm_bulk_copy', label: tr('העתק את כל המספרים', 'Copy all numbers'), icon: Icons.copy_rounded, onPressed: () async {
               await Clipboard.setData(ClipboardData(text: widget.customers.map((c) => c['phone'] as String).join('\n')));
               if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('$total מספרים הועתקו', '$total numbers copied')), backgroundColor: accentGreen));
+                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('$total מספרים הועתקו', '$total numbers copied'))));
               }
-            },
-            icon: Icon(Icons.copy_rounded, color: colorInfo),
-            label: Text(tr('העתק את כל המספרים', 'Copy all numbers'), style: TextStyle(color: colorInfo, fontWeight: FontWeight.w800)),
-          )),
-          const SizedBox(height: spaceLg),
-          for (var i = 0; i < total; i++)
-            ListTile(
-              dense: true,
-              leading: Icon(i < _next ? Icons.check_circle_rounded : Icons.radio_button_unchecked, color: i < _next ? const Color(0xFF25D366) : textTertiary),
-              title: Text(_customerName(widget.customers[i]), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w700)),
-              subtitle: Text(widget.customers[i]['phone'] as String, textDirection: TextDirection.ltr, style: TextStyle(color: textSecondary)),
-            ),
-        ],
-      ))),
+            }),
+          const SizedBox(height: AppSpace.s24),
+          RowGroup(children: [
+            for (var i = 0; i < total; i++)
+              AppRow(
+                leading: Icon(i < _next ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, size: AppSize.icon,
+                  color: i < _next ? context.colors.accentText : context.colors.textSecondary),
+                title: _customerName(widget.customers[i]),
+                subtitle: '\u2066${widget.customers[i]['phone']}\u2069',
+              ),
+          ]),
+        ]),
     );
   }
 }

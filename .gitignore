@@ -49,3 +49,6 @@ app.*.map.json
 
 # Standalone test project — lives in its own repo (stadium-e2e-tests)
 /stadium-tests/
+
+# Screenshot sheets of the last full check
+/design/night-match-qa/

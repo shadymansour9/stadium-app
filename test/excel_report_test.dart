@@ -53,4 +53,19 @@ void main() {
     expect(v(9, 9), '900'); // total price
     expect(x.tables.keys, contains('סיכום לפי יום'));
   });
+
+  test('a date without a year gets the right one around New Year', () {
+    Map<String, dynamic> b(String date, [String? made]) => {'date': date, 'time': '20:00 - 21:30', if (made != null) 'createdAt': made};
+    final january = DateTime(2027, 1, 5), december = DateTime(2026, 12, 28);
+    // Played in December, looked at in January.
+    expect(reportBookingStart(b('29/12', '2026-12-20T10:00:00'), january), DateTime(2026, 12, 29, 20));
+    // Booked in December for January, looked at before and after New Year.
+    expect(reportBookingStart(b('2/1', '2026-12-28T10:00:00'), december), DateTime(2027, 1, 2, 20));
+    expect(reportBookingStart(b('2/1', '2026-12-28T10:00:00'), january), DateTime(2027, 1, 2, 20));
+    // Booked and played the same day.
+    expect(reportBookingStart(b('28/12', '2026-12-28T19:00:00'), january), DateTime(2026, 12, 28, 20));
+    // Older bookings without the day they were made.
+    expect(reportBookingStart(b('2/1'), december), DateTime(2027, 1, 2, 20));
+    expect(reportBookingStart(b('oops'), december), isNull);
+  });
 }

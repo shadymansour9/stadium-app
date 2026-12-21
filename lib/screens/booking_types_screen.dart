@@ -5,9 +5,7 @@ import '../theme/colors.dart';
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/lang.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/app_bars.dart';
-import '../widgets/manual_booking_dialog.dart';
+import '../widgets/design/design.dart';
 
 // ==================== BOOKING TYPES SCREEN ====================
 class BookingTypesScreen extends StatefulWidget {
@@ -40,72 +38,64 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
     bool saving = false;
 
     await showDialog(context: context, builder: (_) => StatefulBuilder(
-      builder: (ctx, setS) => Dialog(
-        backgroundColor: cardColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(docId == null ? tr('הוסף סוג', 'Add Type') : tr('ערוך סוג', 'Edit Type'),
-            style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold, fontSize: 16)),
-          const SizedBox(height: 16),
-          dialogTf(nameCtrl,   tr('שם (עברית)',  'Name (Hebrew)'),  Icons.label_outline),
-          const SizedBox(height: 10),
-          dialogTf(nameEnCtrl, tr('שם (אנגלית)', 'Name (English)'), Icons.label_outline),
-          const SizedBox(height: 10),
-          dialogTf(priceCtrl,  tr('מחיר', 'Price'), Icons.attach_money, type: TextInputType.number),
-          const SizedBox(height: 14),
-          Text(tr('אייקון', 'Icon'), style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: 8),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: icons.map((ic) {
-            final isSel = selIcon == ic;
-            return GestureDetector(
-              onTap: () => setS(() => selIcon = ic),
-              child: Container(padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: isSel ? accentGreen.withValues(alpha: 0.15) : bgColor, borderRadius: BorderRadius.circular(8), border: Border.all(color: isSel ? accentGreen : borderColor)),
-                child: Icon(iconForType(ic), color: isSel ? accentGreen : textSecondary, size: 22)),
-            );
-          }).toList()),
-          const SizedBox(height: 14),
-          Text(tr('צבע', 'Color'), style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: 8),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: colors.map((c) {
-            final isSel = selColor == c;
-            final col = colorForType(c);
-            return GestureDetector(
-              onTap: () => setS(() => selColor = c),
-              child: Container(width: 32, height: 32, decoration: BoxDecoration(color: col, shape: BoxShape.circle, border: isSel ? Border.all(color: textPrimary, width: 3) : null)),
-            );
-          }).toList()),
-          const SizedBox(height: 20),
-          Row(children: [
-            Expanded(child: TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary)))),
-            const SizedBox(width: 8),
-            Expanded(child: ElevatedButton(
-              onPressed: saving ? null : () async {
-                if (nameCtrl.text.trim().isEmpty) return;
-                setS(() => saving = true);
-                final data = {'name': nameCtrl.text.trim(), 'nameEn': nameEnCtrl.text.trim(), 'price': int.tryParse(priceCtrl.text.trim()) ?? 300, 'icon': selIcon, 'color': selColor, 'stadiumId': widget.stadiumId};
-                if (docId == null) { await _col.add(data); } else { await _col.doc(docId).update(data); }
-                setS(() => saving = false);
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor),
-              child: saving ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: bgColor, strokeWidth: 2))
-                : Text(tr('שמור', 'SAVE'), style: const TextStyle(fontWeight: FontWeight.w900)),
-            )),
+      builder: (ctx, setS) => AppFormDialog(
+        title: docId == null ? tr('הוספת סוג', 'Add a type') : tr('עריכת סוג', 'Edit type'),
+        submitLabel: tr('שמור', 'Save'),
+        busy: saving,
+        onSubmit: () async {
+          if (nameCtrl.text.trim().isEmpty) return;
+          setS(() => saving = true);
+          final data = {'name': nameCtrl.text.trim(), 'nameEn': nameEnCtrl.text.trim(), 'price': int.tryParse(priceCtrl.text.trim()) ?? 300, 'icon': selIcon, 'color': selColor, 'stadiumId': widget.stadiumId};
+          if (docId == null) { await _col.add(data); } else { await _col.doc(docId).update(data); }
+          setS(() => saving = false);
+          if (ctx.mounted) Navigator.pop(ctx);
+        },
+        children: [
+          AppTextField(controller: nameCtrl, label: tr('שם (עברית)', 'Name (Hebrew)')),
+          const SizedBox(height: AppSpace.s16),
+          AppTextField(controller: nameEnCtrl, label: tr('שם (אנגלית)', 'Name (English)'), forceLtr: true),
+          const SizedBox(height: AppSpace.s16),
+          AppTextField(controller: priceCtrl, label: tr('מחיר (₪)', 'Price (₪)'), keyboardType: TextInputType.number),
+          const SizedBox(height: AppSpace.s16),
+          FieldLabel(tr('אייקון', 'Icon')),
+          Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+            for (final ic in icons) _pick(ctx, selected: selIcon == ic, onTap: () => setS(() => selIcon = ic),
+              child: Icon(iconForType(ic), size: AppSize.icon, color: selIcon == ic ? ctx.colors.accentText : ctx.colors.textSecondary)),
           ]),
-        ])),
+          const SizedBox(height: AppSpace.s16),
+          FieldLabel(tr('צבע', 'Colour')),
+          Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+            for (final col in colors) _pick(ctx, selected: selColor == col, onTap: () => setS(() => selColor = col),
+              child: DecoratedBox(decoration: BoxDecoration(color: colorForType(col), shape: BoxShape.circle), child: const SizedBox.square(dimension: 20))),
+          ]),
+        ],
       ),
     ));
   }
 
+  /// One square of the icon and colour choices.
+  Widget _pick(BuildContext context, {required bool selected, required VoidCallback onTap, required Widget child}) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(AppRadius.sm),
+    child: Container(
+      width: AppSize.touch,
+      height: AppSize.touch,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: selected ? context.colors.accentText : context.colors.border, width: selected ? 1.5 : 1),
+      ),
+      child: child,
+    ),
+  );
+
   Future<void> _deleteType(String docId) async {
     final ok = await showDialog<bool>(context: context, builder: (_) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Text(tr('מחק סוג?', 'Delete Type?'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-      content: Text(tr('האם למחוק סוג הזמנה זה?', 'Delete this booking type?'), style: TextStyle(color: textSecondary)),
+      title: Text(tr('למחוק את הסוג?', 'Delete this type?')),
+      content: Text(tr('האם למחוק סוג הזמנה זה?', 'Delete this booking type?')),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
-        TextButton(onPressed: () => Navigator.pop(context, true),  child: Text(tr('מחק',   'Delete'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold))),
+        TextButton(onPressed: () => Navigator.pop(context, true),  child: Text(tr('מחק',   'Delete'), style: TextStyle(color: colorError))),
       ],
     ));
     if (ok == true) await _col.doc(docId).delete();
@@ -113,62 +103,38 @@ class _BookingTypesScreenState extends State<BookingTypesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: bgColor,
-    appBar: AppBar(backgroundColor: bgColor, elevation: 0, iconTheme: IconThemeData(color: textSecondary),
-      title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr('סוגי הזמנות', 'Booking Types'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 16)),
-        Text(widget.stadiumName, style: TextStyle(color: accentGreen, fontSize: 11)),
-      ]),
-      actions: [IconButton(icon: Icon(Icons.add_circle_outline, color: accentGreen), onPressed: () => _showTypeDialog()), langButton(context)],
-    ),
+    appBar: AppTopBar(title: '${tr('סוגי הזמנות', 'Booking types')} · ${widget.stadiumName}', actions: [
+      CircleIconButton(icon: Icons.add_rounded, tooltip: tr('הוספת סוג', 'Add a type'), onPressed: () => _showTypeDialog()),
+    ]),
     body: StreamBuilder(
       stream: _col.where('stadiumId', isEqualTo: widget.stadiumId).snapshots(),
       builder: (ctx, snap) {
-        if (!snap.hasData) return Center(child: CircularProgressIndicator(color: accentGreen));
+        if (!snap.hasData) return const SkeletonList();
         final docs = snap.data!.docs;
         if (docs.isEmpty) {
-          return Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.category_outlined, color: textSecondary, size: 56), const SizedBox(height: 16),
-            Text(tr('אין סוגי הזמנות', 'No booking types'), style: TextStyle(color: textSecondary, fontSize: 15)),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _loading ? null : _loadDefaults,
-              icon: _loading ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: bgColor, strokeWidth: 2)) : const Icon(Icons.download_outlined, size: 18),
-              label: Text(tr('טען ברירות מחדל', 'Load Defaults')),
-              style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12)),
-            ),
-          ]));
+          return EmptyState(
+            icon: Icons.category_outlined,
+            title: tr('אין סוגי הזמנות', 'No booking types'),
+            subtitle: tr('סוגים כמו משחק רגיל או יום הולדת, לכל אחד מחיר משלו', 'Types such as a regular game or a birthday, each with its own price'),
+            action: PrimaryButton(label: tr('טען ברירות מחדל', 'Load the defaults'), loading: _loading, onPressed: _loadDefaults),
+          );
         }
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          secTitle(tr('סוגי הזמנות', 'BOOKING TYPES')), const SizedBox(height: 12),
-          ...docs.map((doc) {
-            final t = doc.data();
-            final col = colorForType(t['color'] as String?);
-            return ClipRRect(borderRadius: BorderRadius.circular(12), child: Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              decoration: BoxDecoration(color: cardColor, border: Border.all(color: borderColor)),
-              child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Container(width: 3, color: col),
-                Expanded(child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  leading: Container(width: 40, height: 40, decoration: BoxDecoration(color: col.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)), child: Icon(iconForType(t['icon'] as String?), color: col, size: 20)),
-                  title: Text('${t['name'] ?? ''} / ${t['nameEn'] ?? ''}', style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold, fontSize: 13)),
-                  subtitle: Text('₪${t['price'] ?? ''}/2hr', style: TextStyle(color: col.withValues(alpha: 0.8), fontSize: 11)),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(icon: Icon(Icons.edit_outlined,   size: 18, color: textSecondary), onPressed: () => _showTypeDialog(type: t, docId: doc.id)),
-                    IconButton(icon: const Icon(Icons.delete_outline, size: 18, color: Colors.red),     onPressed: () => _deleteType(doc.id)),
-                  ]),
-                )),
-              ])),
-            ));
-          }),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: _loading ? null : _loadDefaults,
-            icon: const Icon(Icons.refresh, size: 16),
-            label: Text(tr('טען ברירות מחדל', 'Load Defaults')),
-            style: OutlinedButton.styleFrom(foregroundColor: textSecondary, side: BorderSide(color: borderColor), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
-          ),
+        return PageList(children: [
+          RowGroup(children: [
+            for (final doc in docs) AppRow(
+              leading: Icon(iconForType(doc.data()['icon'] as String?), color: colorForType(doc.data()['color'] as String?), size: AppSize.icon),
+              title: isHebrew ? '${doc.data()['name'] ?? ''}' : '${doc.data()['nameEn'] ?? doc.data()['name'] ?? ''}',
+              subtitle: '₪${doc.data()['price'] ?? ''}',
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(icon: const Icon(Icons.edit_outlined, size: AppSize.icon), tooltip: tr('עריכה', 'Edit'),
+                  onPressed: () => _showTypeDialog(type: doc.data(), docId: doc.id)),
+                IconButton(icon: Icon(Icons.delete_outline_rounded, size: AppSize.icon, color: colorError), tooltip: tr('מחיקה', 'Delete'),
+                  onPressed: () => _deleteType(doc.id)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: AppSpace.s16),
+          SecondaryButton(label: tr('טען ברירות מחדל', 'Load the defaults'), icon: Icons.refresh_rounded, onPressed: _loading ? null : _loadDefaults),
         ]);
       },
     ),

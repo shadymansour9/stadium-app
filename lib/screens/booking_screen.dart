@@ -3,9 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
-import '../theme/text_styles.dart';
 import '../services/auth_service.dart';
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
@@ -13,17 +10,21 @@ import '../services/contact_share.dart';
 import '../services/court_photos.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/app_bars.dart';
+import '../services/navigation.dart';
 import '../widgets/booking_share_panel.dart';
+import '../widgets/booking_widgets.dart';
 import '../widgets/court_info.dart';
-import '../widgets/design_widgets.dart';
+import '../widgets/design/design.dart';
 import '../widgets/no_show_button.dart';
 import '../widgets/push_prompt_banner.dart';
 import '../home/price_split.dart';
 import '../modules/store_shop.dart';
 
 // ==================== BOOKING SCREEN ====================
+// DESIGN.md 8 (Venue / booking): the court's picture, name and place, the
+// days, the times as slot pills, and a sticky bar with the price and
+// "continue". The booking flow itself (checks, transaction, dialogs) is
+// unchanged.
 class BookingScreen extends StatefulWidget {
   final Map<String, dynamic> stadium;
   /// All courts of the venue, for switching without going back.
@@ -34,11 +35,15 @@ class BookingScreen extends StatefulWidget {
 }
 class _BookingScreenState extends State<BookingScreen> {
   int _selDay = 0; int? _selSlot; bool _booking = false;
+  /// Times and taken slots are loading (first open, another day).
+  bool _loading = true;
   /// The court's photos (court_photos), shown at the top.
   List<String> _photos = [];
-  int _photoIdx = 0;
   late List<Map<String, String>> _days;
+  late List<DateTime> _dates;
   Set<String> _bookedSlots = {}, _blockedSlots = {};
+  /// This player's own bookings at this court on the day ("Yours").
+  Set<String> _myTimes = {};
   /// Taken times on this day the player asked to hear about (waitlist).
   Set<String> _waitingSlots = {};
   late List<Map<String, String>> _slots = defaultSlotsForStadium(widget.stadium);
@@ -69,111 +74,26 @@ class _BookingScreenState extends State<BookingScreen> {
       final d = await FirebaseFirestore.instance.collection('court_photos').doc(widget.stadium['id'] as String).get();
       final list = courtPhotoLists(d.data()).$1.where((p) => p.isNotEmpty).toList();
       if (mounted && list.isNotEmpty) setState(() => _photos = list);
-    } catch (_) {/* the thumbnail or the plain header is enough */}
+    } catch (_) {/* the thumbnail or the drawn pitch is enough */}
   }
 
-  /// Big header: the court's photos (swipe), its name, place and address.
-  Widget _hero() {
-    final venue = venueForStadium(widget.stadium['id'] as String);
+  /// The court's photos (swipe), else its thumbnail, else a drawn pitch.
+  Widget _cover() {
     final thumb = courtThumb(widget.stadium);
     final images = _photos.isNotEmpty ? _photos : [if (thumb != null) thumb];
-    final sport = sportOf(widget.stadium);
-    final place = [sportLabel(sport), if (venue != null) venue['name'] as String, if (venue != null) cityLabel(venueCityKey(venue))].join(' · ');
-    // Taller on a computer, where the photo spans a wide screen.
-    final heroHeight = MediaQuery.of(context).size.width >= 1000 ? 420.0 : 300.0;
-    return Semantics(identifier: 'booking_hero', container: true, child: ClipRect(
-      child: SizedBox(height: heroHeight, child: Stack(fit: StackFit.expand, children: [
-        if (images.isEmpty)
-          Container(
-            decoration: BoxDecoration(gradient: LinearGradient(
-              begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd,
-              colors: coverGradient,
-            )),
-            child: Align(alignment: const Alignment(0, -0.3),
-              child: Icon(sportIcon(sport), size: 72, color: isLightMode ? Colors.white.withValues(alpha: 0.9) : accentGreen)),
-          )
-        else
-          PageView.builder(
-            itemCount: images.length,
-            onPageChanged: (i) => setState(() => _photoIdx = i),
-            itemBuilder: (_, i) => courtPhoto(images[i]),
-          ),
-        const IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-          begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          colors: [Colors.transparent, Color(0xCC000000)], stops: [0.3, 1],
-        )))),
-        PositionedDirectional(bottom: 46, start: 18, end: 18, child: IgnorePointer(child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(place, style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 2),
-            Text(widget.stadium['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-              decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: accentGreen, width: 1.5)),
-              child: Text(sportLabel(sport), style: TextStyle(color: accentGreen, fontSize: 12, fontWeight: FontWeight.w800)),
-            ),
-            if (courtAddress(widget.stadium).isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Row(children: [
-                const Icon(Icons.place_outlined, size: 14, color: Colors.white70),
-                const SizedBox(width: 3),
-                Flexible(child: Text(courtAddress(widget.stadium), maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13))),
-              ]),
-            ],
-          ],
-        ))),
-        if (images.length > 1)
-          Positioned(top: 12, left: 0, right: 0, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (var i = 0; i < images.length; i++)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == _photoIdx ? 18 : 7, height: 7,
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: i == _photoIdx ? 1 : 0.6), borderRadius: BorderRadius.circular(4)),
-              ),
-          ])),
-      ])),
-    ));
+    return Semantics(identifier: 'booking_hero', container: true,
+      child: CourtCover(photos: images, photo: (src) => courtPhoto(src)));
   }
 
-  /// Bottom bar once a time is picked: price, the time, and "Book now".
-  Widget? _bookBar() {
-    final i = _selSlot;
-    if (i == null || i >= _visibleSlots.length) return null;
-    final label = slotRangeLabel(_visibleSlots[i]);
-    final price = _selectedType?['price'] ?? widget.stadium['price'];
-    return Container(
-      decoration: BoxDecoration(
-        color: cardColor,
-        border: Border(top: BorderSide(color: borderColor)),
-        boxShadow: const [BoxShadow(color: Color(0x22000000), blurRadius: 12, offset: Offset(0, -2))],
-      ),
-      child: SafeArea(top: false, child: Padding(
-        padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, spaceSm),
-        child: Center(heightFactor: 1, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 720), child: Row(children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(tr('מחיר', 'Price'), style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
-            Text('₪$price', style: TextStyle(color: textPrimary, fontSize: 34, fontWeight: FontWeight.w700, height: 1.05,
-              fontFamily: kNumberFont, fontFamilyFallback: kNumberFontFallback, fontVariations: kNumberWeight)),
-            Text('${_selDay == 0 ? tr('היום', 'Today') : _selDay == 1 ? tr('מחר', 'Tomorrow') : _days[_selDay]['name']} ${_days[_selDay]['date']} · \u200E$label',
-              style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-          ])),
-          Semantics(identifier: 'book_now', button: true, container: true, child: SizedBox(height: 54, child: ElevatedButton.icon(
-            onPressed: _booking ? null : _book,
-            icon: const Icon(Icons.check_circle_outline, size: 20),
-            label: Text(tr('הזמן עכשיו', 'Book now'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: accentGreen, foregroundColor: onAccent, iconColor: onAccent, elevation: 0,
-              padding: const EdgeInsets.symmetric(horizontal: 26),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-            ),
-          ))),
-        ]))),
-      )),
-    );
+  /// "Haifa · Football · Parking": city, sport and what the place offers.
+  String _placeLine(Map<String, dynamic>? venue, String title) {
+    final court = widget.stadium['name'] as String? ?? '';
+    return [
+      if (court.isNotEmpty && court != title && (widget.courts?.length ?? 0) <= 1) court,
+      if (venue != null) cityLabel(venueCityKey(venue)),
+      sportLabel(_sport),
+      for (final k in courtAmenities(widget.stadium).take(2)) tr(kAmenities[k]!.$1, kAmenities[k]!.$2),
+    ].join(' · ');
   }
 
   void _switchCourt(Map<String, dynamic> court) {
@@ -184,96 +104,108 @@ class _BookingScreenState extends State<BookingScreen> {
     ));
   }
 
-  Widget _courtPicker() {
-    final courts = widget.courts!;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      appSectionTitle(isRacketSport(_sport) ? tr('בחר ${courtWord(_sport, '', '')}', 'Choose a court') : tr('בחר מגרש', 'Choose a field')),
-      const SizedBox(height: spaceXs),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          for (final c in courts) Padding(
-            padding: const EdgeInsetsDirectional.only(end: 8),
-            child: Semantics(
-              identifier: 'stadium_card_${c['id']}',
-              button: true,
-              selected: c['id'] == widget.stadium['id'],
-              container: true,
-              child: ChoiceChip(
-                selected: c['id'] == widget.stadium['id'],
-                onSelected: (_) => _switchCourt(c),
-                showCheckmark: false,
-                avatar: Icon(sportIcon(sportOf(c)), size: 16, color: c['id'] == widget.stadium['id'] ? bgColor : accentGreen),
-                label: Text(c['name'] as String),
-                labelStyle: TextStyle(color: c['id'] == widget.stadium['id'] ? bgColor : textPrimary, fontWeight: FontWeight.w800, fontSize: 13),
-                selectedColor: accentGreen,
-                backgroundColor: cardColor,
-                side: BorderSide(color: c['id'] == widget.stadium['id'] ? accentGreen : borderColor),
-              ),
-            ),
-          ),
-        ]),
+  Widget _courtPicker() => Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+    for (final c in widget.courts!)
+      AppChip(
+        label: c['name'] as String,
+        icon: sportIcon(sportOf(c)),
+        selected: c['id'] == widget.stadium['id'],
+        semanticsId: 'stadium_card_${c['id']}',
+        onTap: () => _switchCourt(c),
       ),
-      const SizedBox(height: spaceMd),
-    ]);
-  }
+  ]);
 
   void _buildDays() {
     final now = DateTime.now();
-    _days = List.generate(14, (i) {
-      final d = now.add(Duration(days: i));
-      return {
+    _dates = List.generate(14, (i) => DateTime(now.year, now.month, now.day + i));
+    _days = [
+      for (final d in _dates) {
         'name': hebrewWeekday(d.weekday, isHebrew),
         'date': '${d.day}/${d.month}',
         'full': '${d.year}-${d.month.toString().padLeft(2,'0')}-${d.day.toString().padLeft(2,'0')}',
-      };
-    });
+      },
+    ];
+  }
+
+  void _pickDay(int i) {
+    if (i == _selDay) return;
+    setState(() { _selDay = i; _selSlot = null; });
+    _loadData();
   }
 
   String get _docId => '${widget.stadium['id']}_${_days[_selDay]['full']}';
 
   Future<void> _loadData() async {
     final date = _days[_selDay]['date']!;
-    final results = await Future.wait([
-      FirebaseFirestore.instance.collection('booking_slots').where('stadiumId', isEqualTo: widget.stadium['id']).where('date', isEqualTo: date).get(),
-      FirebaseFirestore.instance.collection('admin_schedule').doc(_docId).get(),
-      FirebaseFirestore.instance.collection('booking_types').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
-      FirebaseFirestore.instance.collection('school_groups').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
-      FirebaseFirestore.instance.collection('recurring_blocks').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
-    ]);
-    _loadWaitlist(date);
-    final bSnap = results[0] as QuerySnapshot<Map<String, dynamic>>;
-    final sSnap = results[1] as DocumentSnapshot<Map<String, dynamic>>;
-    final tSnap = results[2] as QuerySnapshot<Map<String, dynamic>>;
-    final gSnap = results[3] as QuerySnapshot<Map<String, dynamic>>;
-    final rSnap = results[4] as QuerySnapshot<Map<String, dynamic>>;
-    List<Map<String, dynamic>> types = tSnap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
-    if (types.isEmpty && courtHasOwnHours(widget.stadium)) {
-      types = [plainCourtType(widget.stadium)];
+    setState(() => _loading = true);
+    try {
+      final results = await Future.wait([
+        FirebaseFirestore.instance.collection('booking_slots').where('stadiumId', isEqualTo: widget.stadium['id']).where('date', isEqualTo: date).get(),
+        FirebaseFirestore.instance.collection('admin_schedule').doc(_docId).get(),
+        FirebaseFirestore.instance.collection('booking_types').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
+        FirebaseFirestore.instance.collection('school_groups').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
+        FirebaseFirestore.instance.collection('recurring_blocks').where('stadiumId', isEqualTo: widget.stadium['id']).get(),
+      ]);
+      _loadWaitlist(date);
+      _loadMine(date);
+      final bSnap = results[0] as QuerySnapshot<Map<String, dynamic>>;
+      final sSnap = results[1] as DocumentSnapshot<Map<String, dynamic>>;
+      final tSnap = results[2] as QuerySnapshot<Map<String, dynamic>>;
+      final gSnap = results[3] as QuerySnapshot<Map<String, dynamic>>;
+      final rSnap = results[4] as QuerySnapshot<Map<String, dynamic>>;
+      List<Map<String, dynamic>> types = tSnap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+      if (types.isEmpty && courtHasOwnHours(widget.stadium)) {
+        types = [plainCourtType(widget.stadium)];
+      }
+      if (types.isEmpty) {
+        types = defaultBookingTypes.map((t) => {...t, 'price': widget.stadium['price'] ?? t['price']}).toList();
+      }
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _bookedSlots = courtOpenBooking(widget.stadium) ? <String>{} : bSnap.docs.map((d) => d.data()['time'] as String).toSet();
+        _trainingGroups = schoolGroupsAsTraining(gSnap.docs);
+        _recurringBlocks = rSnap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+        _bookingTypes = types;
+        if (_selectedType == null && types.isNotEmpty) _selectedType = types.first;
+        if (sSnap.exists) {
+          _blockedSlots = Set<String>.from(sSnap.data()?['blocked'] ?? []);
+          if (sSnap.data()?['slots'] != null) {
+            final raw = sSnap.data()!['slots'] as List;
+            _slots = raw.map((s) => {'start': s['start'] as String, 'end': s['end'] as String}).toList();
+          } else if (sSnap.data()?['slotDurationMinutes'] != null && courtHasOwnHours(widget.stadium)) {
+            _slots = buildSlotsBetween(
+              (widget.stadium['openTime'] as String?) ?? '08:00',
+              (widget.stadium['closeTime'] as String?) ?? '00:00',
+              sSnap.data()!['slotDurationMinutes'] as int,
+            );
+          } else { _slots = defaultSlotsForStadium(widget.stadium); }
+        } else { _blockedSlots = {}; _slots = defaultSlotsForStadium(widget.stadium); }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      showAppError(context, e);
     }
-    if (types.isEmpty) {
-      types = defaultBookingTypes.map((t) => {...t, 'price': widget.stadium['price'] ?? t['price']}).toList();
-    }
-    setState(() {
-      _bookedSlots = courtOpenBooking(widget.stadium) ? <String>{} : bSnap.docs.map((d) => d.data()['time'] as String).toSet();
-      _trainingGroups = schoolGroupsAsTraining(gSnap.docs);
-      _recurringBlocks = rSnap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
-      _bookingTypes = types;
-      if (_selectedType == null && types.isNotEmpty) _selectedType = types.first;
-      if (sSnap.exists) {
-        _blockedSlots = Set<String>.from(sSnap.data()?['blocked'] ?? []);
-        if (sSnap.data()?['slots'] != null) {
-          final raw = sSnap.data()!['slots'] as List;
-          _slots = raw.map((s) => {'start': s['start'] as String, 'end': s['end'] as String}).toList();
-        } else if (sSnap.data()?['slotDurationMinutes'] != null && courtHasOwnHours(widget.stadium)) {
-          _slots = buildSlotsBetween(
-            (widget.stadium['openTime'] as String?) ?? '08:00',
-            (widget.stadium['closeTime'] as String?) ?? '00:00',
-            sSnap.data()!['slotDurationMinutes'] as int,
-          );
-        } else { _slots = defaultSlotsForStadium(widget.stadium); }
-      } else { _blockedSlots = {}; _slots = defaultSlotsForStadium(widget.stadium); }
-    });
+  }
+
+  /// The player's own games here on [date], booked or joined: "Yours".
+  Future<void> _loadMine(String date) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || isGuestUser) return;
+    final col = FirebaseFirestore.instance.collection('bookings');
+    try {
+      final snaps = await Future.wait([
+        col.where('userId', isEqualTo: uid).where('date', isEqualTo: date).get(),
+        col.where('playerIds', arrayContains: uid).get(),
+      ]);
+      if (!mounted || _days[_selDay]['date'] != date) return;
+      setState(() => _myTimes = {
+        for (final s in snaps)
+          for (final d in s.docs)
+            if (d.data()['stadiumId'] == widget.stadium['id'] && d.data()['date'] == date) '${d.data()['time']}',
+      });
+    } catch (_) {/* "Yours" is a nice-to-have */}
   }
 
   String _waitlistId(String date, String label) {
@@ -303,27 +235,20 @@ class _BookingScreenState extends State<BookingScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: cardColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
         title: Semantics(identifier: 'waitlist_dialog', container: true, child: Row(children: [
-          Icon(waiting ? Icons.notifications_off_outlined : Icons.notifications_active_outlined, color: accentAmber),
-          const SizedBox(width: 8),
-          Expanded(child: Text(waiting ? tr('להפסיק לחכות לשעה הזו?', 'Stop waiting for this time?') : tr('השעה תפוסה', 'This time is taken'),
-            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+          Icon(waiting ? Icons.notifications_off_outlined : Icons.notifications_active_outlined, color: ctx.colors.warning),
+          const SizedBox(width: AppSpace.s8),
+          Expanded(child: Text(waiting ? tr('להפסיק לחכות לשעה הזו?', 'Stop waiting for this time?') : tr('השעה תפוסה', 'This time is taken'))),
         ])),
         content: Text(
           waiting
               ? tr('לא נשלח לך מייל אם $label מתפנה.', "We won't email you if $label frees up.")
               : tr('רוצה שנשלח לך מייל אם $label מתפנה? מי שמזמין ראשון תופס.', 'Want an email if $label frees up? First to book gets it.'),
-          style: TextStyle(color: textSecondary),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
-          Semantics(identifier: 'waitlist_confirm', button: true, container: true, child: TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(waiting ? tr('הפסק לחכות', 'Stop waiting') : tr('תודיעו לי', 'Notify me'),
-              style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)),
-          )),
+          GhostButton(label: tr('ביטול', 'Cancel'), onPressed: () => Navigator.pop(ctx, false)),
+          PrimaryButton(label: waiting ? tr('הפסק לחכות', 'Stop waiting') : tr('תודיעו לי', 'Notify me'),
+            expand: false, semanticsId: 'waitlist_confirm', onPressed: () => Navigator.pop(ctx, true)),
         ],
       ),
     );
@@ -360,12 +285,6 @@ class _BookingScreenState extends State<BookingScreen> {
     return 'available';
   }
 
-  String? _trainingNameFor(String label) =>
-      trainingNameForSlot(_trainingGroups, widget.stadium['id'] as String, _days[_selDay]['date']!, label);
-
-  String? _recurringReasonFor(String label) =>
-      recurringReasonForSlot(_recurringBlocks, widget.stadium['id'] as String, _days[_selDay]['date']!, label);
-
   List<Map<String,String>> get _visibleSlots {
     final now = DateTime.now();
     return _slots.where((s) {
@@ -392,27 +311,20 @@ class _BookingScreenState extends State<BookingScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: cardColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
         title: Semantics(identifier: 'noshow_blocked_dialog', container: true, child: Row(children: [
-          Icon(Icons.person_off_outlined, color: colorError),
-          const SizedBox(width: 8),
-          Expanded(child: Text(tr('הזמנה דרך המגרש', 'Book through the court'),
-            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+          Icon(Icons.person_off_outlined, color: ctx.colors.danger),
+          const SizedBox(width: AppSpace.s8),
+          Expanded(child: Text(tr('הזמנה דרך המגרש', 'Book through the court'))),
         ])),
         content: Text(
           tr('סומנת $count פעמים שלא הגעת להזמנה. מעכשיו מזמינים דרך המגרש${phone.isEmpty ? '' : ' בטלפון $phone'}.',
              'You were marked $count times as not showing up. From now on, book through the court${phone.isEmpty ? '' : ' at $phone'}.'),
-          style: TextStyle(color: textSecondary),
         ),
         actions: [
           if (phone.isNotEmpty)
-            TextButton.icon(
-              onPressed: () { Navigator.pop(ctx); openExternalLink(context, Uri(scheme: 'tel', path: phone)); },
-              icon: Icon(Icons.call, color: accentGreen, size: 18),
-              label: Text(tr('התקשר', 'Call'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)),
-            ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('הבנתי', 'OK'), style: TextStyle(color: textSecondary))),
+            SecondaryButton(label: tr('התקשר', 'Call'), icon: Icons.call_outlined, expand: false,
+              onPressed: () { Navigator.pop(ctx); openExternalLink(context, Uri(scheme: 'tel', path: phone)); }),
+          GhostButton(label: tr('הבנתי', 'OK'), onPressed: () => Navigator.pop(ctx)),
         ],
       ),
     );
@@ -458,35 +370,32 @@ class _BookingScreenState extends State<BookingScreen> {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: cardColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
         title: Semantics(identifier: 'daily_limit_dialog', container: true, child: Row(children: [
-          Icon(Icons.event_busy_outlined, color: colorWarning),
-          const SizedBox(width: 8),
+          Icon(Icons.event_busy_outlined, color: ctx.colors.warning),
+          const SizedBox(width: AppSpace.s8),
           Expanded(child: Text(isToday ? tr('כבר יש לך משחק היום', 'You already play today')
-                                       : tr('כבר יש לך משחק ביום הזה', 'You already play that day'),
-            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 17))),
+                                       : tr('כבר יש לך משחק ביום הזה', 'You already play that day'))),
         ])),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(joined
               ? tr('הצטרפת למשחק של ${b['userName'] ?? 'חבר'}: ${b['date']} בשעה ${b['time']}.', "You joined ${b['userName'] ?? 'a friend'}'s game: ${b['date']} at ${b['time']}.")
               : tr('ההזמנה שלך: ${b['date']} בשעה ${b['time']}.', 'Your booking: ${b['date']} at ${b['time']}.'),
-            style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
+            style: ctx.text.bodyStrong),
+          const SizedBox(height: AppSpace.s8),
           Text(phone.isEmpty
               ? tr('אפשר להזמין שעה אחת ביום ב$placeName. רוצה עוד שעה? פנה למנהל המגרש והוא יוסיף אותה בשבילך.',
                    'You can book one time a day at $placeName. Want another? Ask the court manager to add it for you.')
               : tr('אפשר להזמין שעה אחת ביום ב$placeName. רוצה עוד שעה? התקשר למנהל המגרש והוא יוסיף אותה בשבילך.',
                    'You can book one time a day at $placeName. Want another? Call the court manager to add it for you.'),
-            style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4)),
+            style: ctx.text.body.copyWith(color: ctx.colors.textSecondary)),
           if (phone.isNotEmpty) ...[
-            const SizedBox(height: spaceMd),
+            const SizedBox(height: AppSpace.s16),
             Row(children: [
-              Expanded(child: adminActionButton('daily_limit_call', Icons.call, tr('התקשר', 'Call'), accentGreen,
-                () => openExternalLink(ctx, Uri(scheme: 'tel', path: phone)))),
-              const SizedBox(width: spaceXs),
-              Expanded(child: adminActionButton('daily_limit_whatsapp', Icons.chat, 'WhatsApp', const Color(0xFF25D366),
-                () => sendWhatsApp(ctx,
+              Expanded(child: SecondaryButton(label: tr('התקשר', 'Call'), icon: Icons.call_outlined, semanticsId: 'daily_limit_call',
+                onPressed: () => openExternalLink(ctx, Uri(scheme: 'tel', path: phone)))),
+              const SizedBox(width: AppSpace.s8),
+              Expanded(child: BrandButton(brand: Brand.whatsapp, label: 'WhatsApp', semanticsId: 'daily_limit_whatsapp',
+                onPressed: () => sendWhatsApp(ctx,
                   tr('שלום, יש לי הזמנה ב-${b['date']} בשעה ${b['time']} ב$placeName ואני רוצה להזמין עוד שעה באותו יום: ${slotRangeLabel(_visibleSlots[_selSlot!])}',
                      'Hi, I have a booking on ${b['date']} at ${b['time']} at $placeName and would like another time that day: ${slotRangeLabel(_visibleSlots[_selSlot!])}'),
                   phone: phone))),
@@ -494,7 +403,7 @@ class _BookingScreenState extends State<BookingScreen> {
           ],
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('סגור', 'Close'), style: TextStyle(color: textSecondary))),
+          GhostButton(label: tr('סגור', 'Close'), onPressed: () => Navigator.pop(ctx)),
         ],
       ),
     );
@@ -513,200 +422,117 @@ class _BookingScreenState extends State<BookingScreen> {
 
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => Dialog(
-        backgroundColor: cardColor,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 400),
-          child: Padding(
-            padding: const EdgeInsets.all(spaceLg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 64, height: 64,
-                    decoration: BoxDecoration(
-                      color: accentGreen.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(16),
+      builder: (ctx) {
+        final c = ctx.colors;
+        final t = ctx.text;
+        return Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: SingleChildScrollView(
+              padding: const EdgeInsetsDirectional.all(AppSpace.s24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(children: [
+                    Container(
+                      width: 48, height: 48,
+                      decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(AppRadius.sm)),
+                      child: Icon(Icons.event_available_rounded, color: c.accentText, size: AppSize.icon),
                     ),
-                    child: Icon(Icons.event_available_rounded, color: accentGreen, size: 32),
-                  ),
-                ),
-                const SizedBox(height: spaceMd),
-                Text(
-                  tr('אישור הזמנה', 'Confirm Booking'),
-                  style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  tr('בדוק את הפרטים לפני האישור', 'Review details before confirming'),
-                  style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w500),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: spaceLg),
-                Container(
-                  padding: const EdgeInsets.all(spaceMd),
-                  decoration: BoxDecoration(
-                    color: bgSecondary,
-                    borderRadius: BorderRadius.circular(radiusLg),
-                    border: Border.all(color: borderColor),
-                  ),
-                  child: Column(children: [
-                    _confirmRow(sportIcon(sportOf(widget.stadium)), courtWord(sportOf(widget.stadium), 'מגרש', 'Field'), widget.stadium['name'] as String),
-                    const SizedBox(height: 10),
-                    _confirmRow(Icons.calendar_today_outlined, tr('תאריך', 'Date'), _days[_selDay]['date']!),
-                    const SizedBox(height: 10),
-                    _confirmRow(Icons.access_time, tr('שעה', 'Time'), label),
-                    if (isRacketSport(_sport)) ...[
-                      const SizedBox(height: 10),
-                      StatefulBuilder(builder: (ctx2, setDlg) => Column(children: [
-                        if (_sport == kSportTennis) ...[
-                          Row(children: [
-                            for (final doubles in [false, true]) ...[
-                              Expanded(
-                                child: Semantics(
-                                  identifier: doubles ? 'booking_format_doubles' : 'booking_format_singles',
-                                  container: true,
-                                  button: true,
-                                  selected: _tennisDoubles == doubles,
-                                  child: ChoiceChip(
-                                    selected: _tennisDoubles == doubles,
-                                    onSelected: (_) { setState(() => _tennisDoubles = doubles); setDlg(() {}); },
-                                    showCheckmark: false,
-                                    label: SizedBox(
-                                      width: double.infinity,
-                                      child: Text(
-                                        doubles ? tr('זוגות (4)', 'Doubles (4)') : tr('יחידים (2)', 'Singles (2)'),
-                                        textAlign: TextAlign.center,
-                                      ),
-                                    ),
-                                    labelStyle: TextStyle(color: _tennisDoubles == doubles ? bgColor : textPrimary, fontWeight: FontWeight.w700, fontSize: 13),
-                                    selectedColor: accentGreen,
-                                    backgroundColor: cardColor,
-                                    side: BorderSide(color: _tennisDoubles == doubles ? accentGreen : borderColor),
-                                  ),
-                                ),
-                              ),
-                              if (!doubles) const SizedBox(width: 8),
-                            ],
-                          ]),
-                          const SizedBox(height: 10),
-                        ],
-                        Semantics(
-                          identifier: 'booking_players_count',
-                          container: true,
-                          child: _confirmRow(Icons.group_outlined, tr('מקסימום שחקנים', 'Max players'), '$_maxPlayersForBooking'),
-                        ),
-                      ])),
-                    ],
-                    if (_selectedType != null) ...[
-                      const SizedBox(height: 10),
-                      _confirmRow(
-                        Icons.category_outlined,
-                        tr('סוג', 'Type'),
-                        isHebrew
-                            ? (_selectedType!['name'] as String? ?? 'כדורגל')
-                            : (_selectedType!['nameEn'] as String? ?? 'Football'),
-                      ),
-                    ],
-                    const SizedBox(height: 10),
-                    Container(height: 1, color: borderColor),
-                    const SizedBox(height: 10),
-                    Row(children: [
-                      Icon(Icons.payments_outlined, color: accentGreen, size: 16),
-                      const SizedBox(width: 8),
-                      Text(
-                        tr('מחיר:', 'Price:'),
-                        style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
-                      ),
-                      const Spacer(),
-                      Text(
-                        '₪${_selectedType?['price'] ?? widget.stadium['price']}',
-                        style: TextStyle(color: accentGreen, fontSize: 18, fontWeight: FontWeight.w900),
-                      ),
-                    ]),
-                    if (payMethods.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(tr('איך תשלם?', 'How will you pay?'),
-                        style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      StatefulBuilder(builder: (ctx3, setPay) => Row(children: [
-                        for (final m in payMethods) ...[
-                          if (m != payMethods.first) const SizedBox(width: 8),
-                          Expanded(child: Semantics(
-                            identifier: 'booking_pay_$m',
-                            button: true,
-                            selected: _payMethod == m,
-                            container: true,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(radiusMd),
-                              onTap: () { _payMethod = m; setPay(() {}); },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(vertical: 10),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: _payMethod == m ? accentGreen.withValues(alpha: 0.15) : bgColor,
-                                  borderRadius: BorderRadius.circular(radiusMd),
-                                  border: Border.all(color: _payMethod == m ? accentGreen : borderColor, width: _payMethod == m ? 2 : 1),
-                                ),
-                                child: Text(payMethodLabel(m), style: TextStyle(
-                                  color: _payMethod == m ? accentGreen : textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
-                              ),
-                            ),
-                          )),
-                        ],
-                      ])),
-                      const SizedBox(height: 6),
-                      Text(tr('אתה משלם על כל ההזמנה. חברים שמצטרפים מתחשבנים איתך.',
-                              'You pay for the whole booking. Friends who join settle with you.'),
-                        style: TextStyle(color: textTertiary, fontSize: 11)),
-                    ],
+                    const SizedBox(width: AppSpace.s12),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr('אישור הזמנה', 'Confirm booking'), style: t.h2),
+                      Text(tr('בדוק את הפרטים לפני האישור', 'Check the details before confirming'), style: t.label),
+                    ])),
                   ]),
-                ),
-                const SizedBox(height: spaceLg),
-                Row(children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: borderColor),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-                      ),
-                      child: Text(
-                        tr('ביטול', 'Cancel'),
-                        style: TextStyle(color: textSecondary, fontSize: 14, fontWeight: FontWeight.w700),
-                      ),
+                  const SizedBox(height: AppSpace.s24),
+                  Container(
+                    padding: const EdgeInsetsDirectional.all(AppSpace.s16),
+                    decoration: BoxDecoration(
+                      color: c.bg,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      border: Border.all(color: c.border),
                     ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      _confirmRow(ctx, sportIcon(sportOf(widget.stadium)), courtWord(sportOf(widget.stadium), 'מגרש', 'Field'), widget.stadium['name'] as String),
+                      const SizedBox(height: AppSpace.s12),
+                      _confirmRow(ctx, Icons.calendar_today_outlined, tr('תאריך', 'Date'), _days[_selDay]['date']!),
+                      const SizedBox(height: AppSpace.s12),
+                      _confirmRow(ctx, Icons.schedule_rounded, tr('שעה', 'Time'), slotRange(slot), ltr: true),
+                      if (isRacketSport(_sport)) ...[
+                        const SizedBox(height: AppSpace.s12),
+                        StatefulBuilder(builder: (ctx2, setDlg) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          if (_sport == kSportTennis) ...[
+                            Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+                              for (final doubles in [false, true])
+                                AppChip(
+                                  label: doubles ? tr('זוגות (4)', 'Doubles (4)') : tr('יחידים (2)', 'Singles (2)'),
+                                  selected: _tennisDoubles == doubles,
+                                  semanticsId: doubles ? 'booking_format_doubles' : 'booking_format_singles',
+                                  onTap: () { setState(() => _tennisDoubles = doubles); setDlg(() {}); },
+                                ),
+                            ]),
+                            const SizedBox(height: AppSpace.s12),
+                          ],
+                          Semantics(
+                            identifier: 'booking_players_count',
+                            container: true,
+                            child: _confirmRow(ctx2, Icons.group_outlined, tr('מקסימום שחקנים', 'Max players'), '$_maxPlayersForBooking'),
+                          ),
+                        ])),
+                      ],
+                      if (_selectedType != null) ...[
+                        const SizedBox(height: AppSpace.s12),
+                        _confirmRow(
+                          ctx,
+                          Icons.category_outlined,
+                          tr('סוג', 'Type'),
+                          isHebrew
+                              ? (_selectedType!['name'] as String? ?? 'כדורגל')
+                              : (_selectedType!['nameEn'] as String? ?? 'Football'),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpace.s12),
+                      Divider(height: 1, color: c.border),
+                      const SizedBox(height: AppSpace.s12),
+                      Row(children: [
+                        Expanded(child: Text(tr('מחיר', 'Price'), style: t.label)),
+                        Text('₪${_selectedType?['price'] ?? widget.stadium['price']}', style: t.h2.tabular),
+                      ]),
+                      if (payMethods.isNotEmpty) ...[
+                        const SizedBox(height: AppSpace.s16),
+                        Text(tr('איך תשלם?', 'How will you pay?'), style: t.label),
+                        const SizedBox(height: AppSpace.s8),
+                        StatefulBuilder(builder: (ctx3, setPay) => Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+                          for (final m in payMethods)
+                            AppChip(
+                              label: payMethodLabel(m),
+                              selected: _payMethod == m,
+                              semanticsId: 'booking_pay_$m',
+                              onTap: () { _payMethod = m; setPay(() {}); },
+                            ),
+                        ])),
+                        const SizedBox(height: AppSpace.s8),
+                        Text(tr('אתה משלם על כל ההזמנה. חברים שמצטרפים מתחשבנים איתך.',
+                                'You pay for the whole booking. Friends who join settle with you.'),
+                          style: t.caption),
+                      ],
+                    ]),
                   ),
-                  const SizedBox(width: spaceSm),
-                  Expanded(
-                    flex: 2,
-                    child: ElevatedButton.icon(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      icon: const Icon(Icons.check_circle_outline, size: 18),
-                      label: Text(
-                        tr('אשר הזמנה', 'Confirm'),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: accentGreen,
-                        foregroundColor: bgColor, iconColor: bgColor,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-                        elevation: 0,
-                      ),
-                    ),
-                  ),
-                ]),
-              ],
+                  const SizedBox(height: AppSpace.s24),
+                  Row(children: [
+                    Expanded(child: SecondaryButton(label: tr('ביטול', 'Cancel'), onPressed: () => Navigator.pop(ctx, false))),
+                    const SizedBox(width: AppSpace.s12),
+                    Expanded(flex: 2, child: PrimaryButton(label: tr('אשר הזמנה', 'Confirm'), icon: Icons.check_rounded,
+                      semanticsId: 'booking_confirm', onPressed: () => Navigator.pop(ctx, true))),
+                  ]),
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     if (confirmed != true) return;
@@ -740,8 +566,8 @@ class _BookingScreenState extends State<BookingScreen> {
       final userExisting = results[1];
       if (slotExisting.docs.isNotEmpty && !courtOpenBooking(widget.stadium)) {
         setState(() { _booking = false; });
-        if (context.mounted) _dlg(
-          tr('שעה תפוסה', 'Slot Taken'),
+        if (mounted) _dlg(
+          tr('שעה תפוסה', 'Slot taken'),
           tr('$label כבר תפוס. בחר שעה אחרת.', '$label is already booked.'),
           err: true,
         );
@@ -750,8 +576,8 @@ class _BookingScreenState extends State<BookingScreen> {
       if (userExisting.docs.isNotEmpty) {
         setState(() { _booking = false; });
         final otherStadium = (userExisting.docs.first.data()['stadiumName'] as String?) ?? '';
-        if (context.mounted) _dlg(
-          tr('כבר הזמנת', 'Already Booked'),
+        if (mounted) _dlg(
+          tr('כבר הזמנת', 'Already booked'),
           tr('כבר יש לך הזמנה באותה שעה ב-$otherStadium',
              'You already have a booking at this time at $otherStadium'),
           err: true,
@@ -760,7 +586,7 @@ class _BookingScreenState extends State<BookingScreen> {
       }
     } catch (e) {
       setState(() { _booking = false; });
-      if (context.mounted) showAppError(context, e);
+      if (mounted) showAppError(context, e);
       return;
     }
 
@@ -838,12 +664,12 @@ class _BookingScreenState extends State<BookingScreen> {
     } catch (e) {
       setState(() { _booking = false; });
       if (e is FirebaseException && (e.code == 'already-exists' || e.code == 'permission-denied')) {
-        if (context.mounted) _dlg(
-          tr('שעה תפוסה', 'Slot Taken'),
+        if (mounted) _dlg(
+          tr('שעה תפוסה', 'Slot taken'),
           tr('$label כבר תפוס. בחר שעה אחרת.', '$label is already booked.'),
           err: true,
         );
-      } else if (context.mounted) {
+      } else if (mounted) {
         showAppError(context, e);
       }
       return;
@@ -860,90 +686,80 @@ class _BookingScreenState extends State<BookingScreen> {
     } catch (_) {/* non-critical */}
 
     await _loadData();
-    // The public slot list updates a moment later on the server; show ours now.
-    setState(() { if (!courtOpenBooking(widget.stadium)) _bookedSlots.add(label); _booking = false; _selSlot = null; });
     if (!mounted) return;
-    showDialog(context: context, builder: (dialogContext) => AlertDialog(
-      scrollable: true,
-      backgroundColor: cardColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text(tr('ההזמנה אושרה!','Booking Confirmed!'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)),
-          child: Column(children: [Text(widget.stadium['name'], style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold)), Text('${_days[_selDay]['name']} $date • $label', style: TextStyle(color: textSecondary, fontSize: 13))])),
-        if (courtHasLocation(widget.stadium)) ...[
-          const SizedBox(height: 12),
-          navigateButtons(dialogContext, widget.stadium),
-        ],
-        if (_payMethod == 'paybox') ...[
-          const SizedBox(height: 14),
-          Semantics(identifier: 'booking_pay_now', button: true, container: true, child: SizedBox(
-            width: double.infinity, height: 50,
-            child: ElevatedButton.icon(
-              onPressed: () => openPaybox(dialogContext, widget.stadium),
-              icon: const Icon(Icons.phone_iphone, size: 20),
-              label: Text(tr('שלם ₪$typePrice ב-PayBox', 'Pay ₪$typePrice with PayBox'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00A3E0), foregroundColor: Colors.white, iconColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-            ),
-          )),
-          const SizedBox(height: 8),
-          // The code tells the court admin which booking a PayBox payment is for.
-          Row(children: [
-            Expanded(child: Text(tr('חשוב: בהערה בתשלום כתוב $code', 'Important: write $code in the payment note'),
-              style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w800))),
-            TextButton.icon(
-              onPressed: () {
+    // The public slot list updates a moment later on the server; show ours now.
+    setState(() {
+      if (!courtOpenBooking(widget.stadium)) _bookedSlots.add(label);
+      _myTimes = {..._myTimes, label};
+      _booking = false;
+      _selSlot = null;
+    });
+    showDialog(context: context, builder: (dialogContext) {
+      final c = dialogContext.colors;
+      final t = dialogContext.text;
+      return AlertDialog(
+        scrollable: true,
+        title: Text(tr('ההזמנה אושרה', 'Booking confirmed')),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            padding: const EdgeInsetsDirectional.all(AppSpace.s12),
+            decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(AppRadius.sm)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.stadium['name'] as String, style: t.bodyStrong.copyWith(color: c.accentText)),
+              Text('${_days[_selDay]['name']} $date · ${slotRange(bookedSlot)}', style: t.label),
+            ]),
+          ),
+          if (courtHasLocation(widget.stadium)) ...[
+            const SizedBox(height: AppSpace.s12),
+            navigateButtons(dialogContext, widget.stadium),
+          ],
+          if (_payMethod == 'paybox') ...[
+            const SizedBox(height: AppSpace.s16),
+            PayboxButton(label: tr('שלם ₪$typePrice ב-PayBox', 'Pay ₪$typePrice with PayBox'),
+              semanticsId: 'booking_pay_now', onPressed: () => openPaybox(dialogContext, widget.stadium)),
+            const SizedBox(height: AppSpace.s8),
+            // The code tells the court admin which booking a PayBox payment is for.
+            Row(children: [
+              Expanded(child: Text(tr('חשוב: בהערה בתשלום כתוב $code', 'Important: write $code in the payment note'),
+                style: t.bodyStrong)),
+              GhostButton(label: tr('העתק', 'Copy'), icon: Icons.copy_rounded, onPressed: () {
                 Clipboard.setData(ClipboardData(text: code));
                 ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(
-                  content: Text(tr('הקוד הועתק', 'Code copied')), backgroundColor: accentGreen, duration: const Duration(seconds: 1)));
-              },
-              icon: Icon(Icons.copy, size: 16, color: accentGreen),
-              label: Text(tr('העתק', 'Copy'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-            ),
-          ]),
-        ] else if (_payMethod == 'cash') ...[
-          const SizedBox(height: 12),
-          Text(tr('התשלום: ₪$typePrice במזומן במגרש', 'Payment: ₪$typePrice cash at the court'),
-            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
+                  content: Text(tr('הקוד הועתק', 'Code copied')), duration: const Duration(seconds: 1)));
+              }),
+            ]),
+          ] else if (_payMethod == 'cash') ...[
+            const SizedBox(height: AppSpace.s12),
+            Text(tr('התשלום: ₪$typePrice במזומן במגרש', 'Payment: ₪$typePrice cash at the court'), style: t.bodyStrong),
+          ],
+          const SizedBox(height: AppSpace.s20),
+          BookingSharePanel(bookingId: bookingRef.id, code: code, summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label'
+              '${courtHasLocation(widget.stadium) ? '\n📍 ${courtAddress(widget.stadium).isNotEmpty ? '${courtAddress(widget.stadium)} ' : ''}${wazeUri(widget.stadium)}' : ''}'),
+          // Now that a game is booked, offer the reminders (not on the home).
+          if (!isGuestUser) const PushPromptBanner(),
+        ]),
+        actions: [
+          PrimaryButton(label: tr('הבנתי', 'Got it'), expand: false, semanticsId: 'booking_done',
+            onPressed: () => Navigator.pop(dialogContext)),
         ],
-        const SizedBox(height: 20),
-        BookingSharePanel(bookingId: bookingRef.id, code: code, summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label'
-            '${courtHasLocation(widget.stadium) ? '\n📍 ${courtAddress(widget.stadium).isNotEmpty ? '${courtAddress(widget.stadium)} ' : ''}${wazeUri(widget.stadium)}' : ''}'),
-        // Now that a game is booked, offer the reminders (not on the home).
-        if (!isGuestUser) const PushPromptBanner(),
-      ]),
-      actions: [ElevatedButton(onPressed: () => Navigator.pop(dialogContext), style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))), child: Text(tr('הבנתי','GOT IT'), style: const TextStyle(fontWeight: FontWeight.w900)))],
-    ));
+      );
+    });
   }
 
-  Widget _fixedRequestCard() => Semantics(
-    identifier: 'fixed_request_open',
-    button: true,
-    container: true,
-    child: Material(
-      color: cardColor,
-      borderRadius: BorderRadius.circular(radiusLg),
-      child: InkWell(
-        onTap: _requestFixedSlot,
-        borderRadius: BorderRadius.circular(radiusLg),
-        child: Container(
-          padding: const EdgeInsets.all(spaceSm),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: borderColor)),
-          child: Row(children: [
-            Icon(Icons.event_repeat, color: accentGreen, size: 26),
-            const SizedBox(width: spaceSm),
-            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('משחקים כל שבוע באותה שעה?', 'Play at the same time every week?'),
-                style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 2),
-              Text(tr('בקשו שעה קבועה, והמנהל יאשר', 'Ask for a fixed slot and the manager will approve'),
-                style: TextStyle(color: textSecondary, fontSize: 12)),
-            ])),
-            Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: accentGreen),
-          ]),
-        ),
-      ),
-    ),
+  Widget _fixedRequestCard() => StadiumCard(
+    semanticsId: 'fixed_request_open',
+    onTap: _requestFixedSlot,
+    child: Row(children: [
+      Icon(Icons.event_repeat_rounded, color: context.colors.textSecondary, size: AppSize.icon),
+      const SizedBox(width: AppSpace.s12),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('משחקים כל שבוע באותה שעה?', 'Play at the same time every week?'), style: context.text.bodyStrong),
+        const SizedBox(height: AppSpace.s4),
+        Text(tr('בקשו שעה קבועה, והמנהל יאשר', 'Ask for a fixed slot and the manager will approve'), style: context.text.label),
+      ])),
+      Icon(Directionality.of(context) == TextDirection.rtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+        color: context.colors.textSecondary),
+    ]),
   );
 
   Future<void> _requestFixedSlot() async {
@@ -955,56 +771,32 @@ class _BookingScreenState extends State<BookingScreen> {
     final send = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setS) => AlertDialog(
-        backgroundColor: cardColor,
-        title: Text(tr('בקשה לשעה קבועה', 'Fixed weekly slot'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+        title: Text(tr('בקשה לשעה קבועה', 'Fixed weekly slot')),
         content: SizedBox(
           width: 420,
           child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('באיזה יום?', 'Which day?'), style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 6, children: [
+            Text(tr('באיזה יום?', 'Which day?'), style: ctx.text.label),
+            const SizedBox(height: AppSpace.s8),
+            Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
               for (var i = 0; i < 7; i++)
-                ChoiceChip(
-                  selected: day == i,
-                  onSelected: (_) => setS(() => day = i),
-                  label: Text(isHebrew ? trainingDayNames[i] : trainingDayNamesEn[i]),
-                  showCheckmark: false,
-                  selectedColor: Colors.purple,
-                  labelStyle: TextStyle(color: day == i ? Colors.white : textPrimary, fontWeight: FontWeight.w700, fontSize: 12),
-                  backgroundColor: bgSecondary,
-                ),
+                AppChip(label: isHebrew ? trainingDayNames[i] : trainingDayNamesEn[i], selected: day == i,
+                  onTap: () => setS(() => day = i)),
             ]),
-            const SizedBox(height: spaceMd),
-            Text(tr('באיזו שעה?', 'What time?'), style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 6, children: [
+            const SizedBox(height: AppSpace.s16),
+            Text(tr('באיזו שעה?', 'What time?'), style: ctx.text.label),
+            const SizedBox(height: AppSpace.s8),
+            Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
               for (final l in labels)
-                ChoiceChip(
-                  selected: time == l,
-                  onSelected: (_) => setS(() => time = l),
-                  label: Text(l, textDirection: TextDirection.ltr),
-                  showCheckmark: false,
-                  selectedColor: Colors.purple,
-                  labelStyle: TextStyle(color: time == l ? Colors.white : textPrimary, fontWeight: FontWeight.w700, fontSize: 12),
-                  backgroundColor: bgSecondary,
-                ),
+                AppChip(label: l.replaceAll(' - ', '–'), selected: time == l, onTap: () => setS(() => time = l)),
             ]),
-            const SizedBox(height: spaceMd),
-            appTextField(controller: noteCtrl, label: tr('הערה למנהל (לא חובה)', 'Note to the manager (optional)'), icon: Icons.notes),
+            const SizedBox(height: AppSpace.s16),
+            AppTextField(controller: noteCtrl, label: tr('הערה למנהל (לא חובה)', 'Note to the manager (optional)')),
           ])),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
-          Semantics(
-            identifier: 'fixed_request_send',
-            button: true,
-            container: true,
-            child: ElevatedButton(
-              onPressed: time == null ? null : () => Navigator.pop(ctx, true),
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.purple, foregroundColor: Colors.white, iconColor: Colors.white, elevation: 0),
-              child: Text(tr('שלח בקשה', 'Send request'), style: const TextStyle(fontWeight: FontWeight.w900)),
-            ),
-          ),
+          GhostButton(label: tr('ביטול', 'Cancel'), onPressed: () => Navigator.pop(ctx, false)),
+          PrimaryButton(label: tr('שלח בקשה', 'Send request'), expand: false, semanticsId: 'fixed_request_send',
+            onPressed: time == null ? null : () => Navigator.pop(ctx, true)),
         ],
       )),
     );
@@ -1029,354 +821,142 @@ class _BookingScreenState extends State<BookingScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(tr('הבקשה נשלחה למנהל. תקבל הודעה כשהוא יענה', "Request sent. You'll get a notification when the manager answers")),
-        backgroundColor: accentGreen,
       ));
     } catch (e) {
       if (mounted) showAppError(context, e);
     }
   }
 
-  void _dlg(String t, String msg, {bool err = false}) => showDialog(context: context, builder: (_) => AlertDialog(
-    backgroundColor: cardColor, title: Text(t, style: TextStyle(color: err?Colors.red:accentGreen, fontWeight: FontWeight.bold)),
-    content: Text(msg, style: TextStyle(color: textSecondary)),
-    actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('אישור','OK'), style: TextStyle(color: accentGreen)))],
+  void _dlg(String t, String msg, {bool err = false}) => showDialog(context: context, builder: (ctx) => AlertDialog(
+    title: Text(t, style: err ? ctx.text.h2.copyWith(color: ctx.colors.danger) : null),
+    content: Text(msg),
+    actions: [GhostButton(label: tr('אישור', 'OK'), onPressed: () => Navigator.pop(ctx))],
   ));
+
+  /// The court's direct booking link: the share sheet on phones, copied on
+  /// the website.
+  Future<void> _shareCourt(BuildContext button, String title) => shareOrCopyLink(button,
+    link: courtBookingLink(widget.stadium['id'] as String),
+    title: title,
+    copied: tr('הקישור למגרש הועתק', 'Court link copied'));
+
+  Widget _slotPill(int i, Map<String, String> slot) {
+    final label = slotRangeLabel(slot);
+    final status = _status(label);
+    final mine = _myTimes.contains(label);
+    final state = slotStateFor(status: status, selected: _selSlot == i, mine: mine);
+    final waiting = _waitingSlots.contains(label);
+    // Taken by a booking or a weekly slot: these can free up (waitlist).
+    final canWait = !mine && (status == 'booked' || status == 'fixed') && !isGuestUser;
+    final c = context.colors;
+    return SlotPill(
+      time: slot['start']!,
+      state: state,
+      semanticsId: 'slot_${slot['start']}',
+      trailing: canWait ? Icon(waiting ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+        size: 14, color: waiting ? c.warning : c.textDisabled) : null,
+      onTap: _booking ? null
+          : mine ? () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text(tr('זו ההזמנה שלך. היא מופיעה ב"ההזמנות שלי"', "That's your booking. It's in My bookings"))))
+          : status == 'available' ? () => setState(() => _selSlot = _selSlot == i ? null : i)
+          : canWait ? () => _toggleWaitlist(label)
+          : null,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final isMobile = width < 700;
     final visible = _visibleSlots;
+    final venue = venueForStadium(widget.stadium['id'] as String);
+    final title = (venue?['name'] as String?) ?? (widget.stadium['name'] as String);
+    final sel = _selSlot != null && _selSlot! < visible.length ? visible[_selSlot!] : null;
+    final minutesOf = sel ?? (visible.isNotEmpty ? visible.first : null);
+    final minutes = minutesOf == null ? 0 : slotLengthMinutes(minutesOf['start']!, minutesOf['end']!);
 
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: PlayerAppBar(title: widget.stadium['name'] as String),
-      bottomNavigationBar: _bookBar(),
-      body: SafeArea(
-        child: Column(
-          children: [
-            // BODY
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: spaceMd),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                _hero(),
-                // The content rises over the photo with rounded corners.
-                Transform.translate(offset: const Offset(0, -28), child: Container(
-                  decoration: BoxDecoration(color: bgColor, borderRadius: const BorderRadius.vertical(top: Radius.circular(28))),
-                  padding: EdgeInsets.fromLTRB(isMobile ? spaceMd : spaceXl, spaceLg, isMobile ? spaceMd : spaceXl, 0),
-                  child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1100),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Tagged 'booking_screen' below: rendered as soon as
-                        // this screen builds, before Firestore loads (E2E).
-                        if (courtAmenities(widget.stadium).isNotEmpty) ...[
-                          amenityChips(courtAmenities(widget.stadium)),
-                          const SizedBox(height: spaceMd),
-                        ],
-                        if (courtHasLocation(widget.stadium)) ...[
-                          navigateButtons(context, widget.stadium),
-                          const SizedBox(height: spaceMd),
-                        ],
-                        if ((widget.courts?.length ?? 0) > 1) _courtPicker(),
-                        if (storeOpenAt(venueForStadium(widget.stadium['id'] as String)))
-                          storeBanner(context, venueForStadium(widget.stadium['id'] as String)!),
-                        appSectionTitle(tr('בחר תאריך', 'SELECT DATE'), identifier: 'booking_screen'),
-                        const SizedBox(height: spaceXs),
-                        SizedBox(
-                          height: 92,
-                          child: ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: _days.length,
-                            separatorBuilder: (_, __) => const SizedBox(width: 8),
-                            itemBuilder: (ctx, i) {
-                              final d = _days[i];
-                              final selected = i == _selDay;
-                              return InkWell(
-                                onTap: () { setState(() { _selDay = i; _selSlot = null; }); _loadData(); },
-                                borderRadius: BorderRadius.circular(radiusLg),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 200),
-                                  width: 70,
-                                  decoration: BoxDecoration(
-                                    color: selected ? accentGreen.withValues(alpha: 0.08) : cardColor,
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color: selected ? accentGreen : cardColor,
-                                      width: 2,
-                                    ),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        (d['date'] as String).split('/').first,
-                                        style: TextStyle(
-                                          color: selected ? accentGreen : textPrimary,
-                                          fontSize: 32, fontWeight: FontWeight.w700, height: 1.05,
-                                          fontFamily: kNumberFont, fontFamilyFallback: kNumberFontFallback, fontVariations: kNumberWeight,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        i == 0 ? tr('היום', 'Today') : i == 1 ? tr('מחר', 'Tmrw') : d['name'] as String,
-                                        style: TextStyle(
-                                          color: selected ? accentGreen : textSecondary,
-                                          fontSize: 13, fontWeight: FontWeight.w700,
-                                          letterSpacing: isHebrew ? 0 : 1,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        if (_bookingTypes.length > 1) ...[
-                          const SizedBox(height: spaceLg),
-                          appSectionTitle(tr('סוג הזמנה', 'BOOKING TYPE')),
-                          const SizedBox(height: spaceXs),
-                          SizedBox(
-                            height: 96,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: _bookingTypes.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 8),
-                              itemBuilder: (ctx, i) {
-                                final t = _bookingTypes[i];
-                                final isSel = _selectedType == t || (_selectedType?['name'] == t['name'] && _selectedType?['icon'] == t['icon']);
-                                final col = colorForType(t['color'] as String?);
-                                return InkWell(
-                                  onTap: () => setState(() => _selectedType = t),
-                                  borderRadius: BorderRadius.circular(radiusLg),
-                                  child: Container(
-                                    width: 110,
-                                    decoration: BoxDecoration(
-                                      color: isSel ? col.withValues(alpha: 0.18) : cardColor,
-                                      borderRadius: BorderRadius.circular(radiusLg),
-                                      border: Border.all(color: isSel ? col : borderColor, width: isSel ? 1.5 : 1),
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.center,
-                                      children: [
-                                        Icon(iconForType(t['icon'] as String?), color: col, size: 24),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          isHebrew ? (t['name'] ?? '') : (t['nameEn'] ?? t['name'] ?? ''),
-                                          style: TextStyle(color: isSel ? col : textPrimary, fontSize: 11, fontWeight: FontWeight.bold),
-                                          textAlign: TextAlign.center,
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text('₪${t['price']}', style: TextStyle(color: isSel ? col : textSecondary, fontSize: 10)),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: spaceLg),
-                        appSectionTitle(tr('בחר שעה', 'SELECT TIME')),
-                        const SizedBox(height: spaceXs),
-                        Text(
-                          _selectedType?['price'] != null
-                              ? tr('בחר שעה פנויה · ₪${_selectedType!['price']} להזמנה',
-                                   'Pick a free time · ₪${_selectedType!['price']} per booking')
-                              : tr('בחר שעה פנויה', 'Pick a free time'),
-                          style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                        if (_selectedType?['price'] is num) ...[
-                          const SizedBox(height: spaceXs),
-                          PriceSplitRow(
-                            total: (_selectedType!['price'] as num).round(),
-                            players: _maxPlayersForBooking,
-                            maxPlayers: _maxPlayersForBooking,
-                          ),
-                        ],
-                        const SizedBox(height: spaceMd),
-                        if (visible.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: spaceXl),
-                            child: Center(
-                              child: Column(
-                                children: [
-                                  Icon(Icons.schedule, color: textSecondary, size: 48),
-                                  const SizedBox(height: 12),
-                                  Text(tr('אין שעות פנויות היום', 'No more slots today'), style: TextStyle(color: textSecondary)),
-                                  const SizedBox(height: 8),
-                                  TextButton(
-                                    onPressed: () { setState(() { _selDay = 1; _selSlot = null; }); _loadData(); },
-                                    child: Text(tr('צפה במחר ←', 'View tomorrow →'), style: TextStyle(color: accentGreen)),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        else
-                          GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: isMobile ? 2 : 4,
-                              mainAxisSpacing: spaceXs,
-                              crossAxisSpacing: spaceXs,
-                              childAspectRatio: 2.4,
-                            ),
-                            itemCount: visible.length,
-                            itemBuilder: (ctx, i) {
-                              final slot = visible[i];
-                              final label = slotRangeLabel(slot);
-                              final status = _status(label);
-                              return _SlotCard(
-                                label: label,
-                                status: status,
-                                trainingName: status == 'training' ? _trainingNameFor(label) : null,
-                                fixedReason: status == 'fixed' ? _recurringReasonFor(label) : null,
-                                selected: _selSlot == i,
-                                waiting: _waitingSlots.contains(label),
-                                onTap: _booking
-                                    ? null
-                                    : status == 'available'
-                                        ? () => setState(() => _selSlot = _selSlot == i ? null : i)
-                                        // Taken by a booking or a weekly slot: these can free up.
-                                        : (status == 'booked' || status == 'fixed') && !isGuestUser
-                                            ? () => _toggleWaitlist(label)
-                                            : null,
-                              );
-                            },
-                          ),
-                        if (_booking) ...[
-                          const SizedBox(height: spaceMd),
-                          appLoading(message: tr('מבצע הזמנה...', 'Booking...')),
-                        ],
-                        const SizedBox(height: spaceLg),
-                        _fixedRequestCard(),
-                      ],
-                    ),
-                  ),
-                ),
-                )),
-                ]),
-              ),
+      appBar: AppTopBar(
+        title: tr('הזמנת מגרש', 'Book a court'),
+        actions: [
+          Builder(builder: (button) => CircleIconButton(
+            icon: sharesLinks ? Icons.share_outlined : Icons.link_rounded,
+            tooltip: sharesLinks ? tr('שתף את המגרש', 'Share court') : tr('העתק קישור למגרש', 'Copy court link'),
+            semanticsId: 'booking_share', onPressed: () => _shareCourt(button, title))),
+        ],
+      ),
+      bottomNavigationBar: BookBar(
+        price: '₪${_selectedType?['price'] ?? widget.stadium['price'] ?? ''}',
+        range: sel == null ? null : slotRange(sel),
+        loading: _booking,
+        onBook: _book,
+      ),
+      body: BookingLayout(
+        cover: _cover(),
+        name: title,
+        place: _placeLine(venue, title),
+        address: courtAddress(widget.stadium),
+        extras: [
+          if (courtHasLocation(widget.stadium)) navigateButtons(context, widget.stadium),
+          if ((widget.courts?.length ?? 0) > 1) _courtPicker(),
+          if (storeOpenAt(venue)) storeBanner(context, venue!),
+        ],
+        // 'booking_screen': drawn as soon as the screen builds, before
+        // Firestore answers (E2E arrival marker).
+        dateStrip: Semantics(identifier: 'booking_screen', container: true,
+          child: DateStrip(days: _dates, selected: _selDay, onSelect: _pickDay)),
+        types: _bookingTypes.length > 1 ? Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+          for (var i = 0; i < _bookingTypes.length; i++)
+            AppChip(
+              label: '${isHebrew ? (_bookingTypes[i]['name'] ?? '') : (_bookingTypes[i]['nameEn'] ?? _bookingTypes[i]['name'] ?? '')} · ₪${_bookingTypes[i]['price']}',
+              icon: iconForType(_bookingTypes[i]['icon'] as String?),
+              selected: _selectedType == _bookingTypes[i] ||
+                  (_selectedType?['name'] == _bookingTypes[i]['name'] && _selectedType?['icon'] == _bookingTypes[i]['icon']),
+              semanticsId: 'booking_type_$i',
+              onTap: () => setState(() => _selectedType = _bookingTypes[i]),
             ),
-          ],
-        ),
+        ]) : null,
+        minutesLabel: minutes > 0 ? tr("משחק של $minutes דק'", '$minutes-min game') : '',
+        slots: [for (var i = 0; i < visible.length; i++) _slotPill(i, visible[i])],
+        slotsEmpty: _loading
+            ? Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+                for (var i = 0; i < 9; i++) const FractionallySizedBox(widthFactor: 0.31, child: Skeleton(height: AppSize.slot)),
+              ])
+            : visible.isEmpty
+                ? EmptyState(
+                    semanticsId: 'booking_no_slots',
+                    icon: Icons.schedule_rounded,
+                    title: tr('אין שעות פנויות היום', 'No more times today'),
+                    actionLabel: _selDay + 1 < _dates.length ? tr('לשעות של מחר', "See tomorrow's times") : null,
+                    onAction: () => _pickDay(_selDay + 1),
+                  )
+                : null,
+        below: [
+          if (_selectedType?['price'] is num)
+            PriceSplitRow(
+              total: (_selectedType!['price'] as num).round(),
+              players: _maxPlayersForBooking,
+              maxPlayers: _maxPlayersForBooking,
+            ),
+          _fixedRequestCard(),
+        ],
       ),
     );
   }
 
-  Widget _confirmRow(IconData icon, String label, String value) {
+  Widget _confirmRow(BuildContext ctx, IconData icon, String label, String value, {bool ltr = false}) {
     return Row(children: [
-      Icon(icon, color: textSecondary, size: 16),
-      const SizedBox(width: 8),
-      Text(
-        label,
-        style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
-      ),
-      const Spacer(),
-      Flexible(
+      Icon(icon, color: ctx.colors.textSecondary, size: 18),
+      const SizedBox(width: AppSpace.s8),
+      Text(label, style: ctx.text.label),
+      const SizedBox(width: AppSpace.s12),
+      Expanded(
         child: Text(
           value,
-          style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w800),
+          style: ctx.text.bodyStrong.tabular,
           textAlign: TextAlign.end,
+          textDirection: ltr ? TextDirection.ltr : null,
           overflow: TextOverflow.ellipsis,
         ),
       ),
     ]);
-  }
-}
-
-class _SlotCard extends StatelessWidget {
-  final String label;
-  final String status;
-  final String? trainingName;
-  final String? fixedReason;
-  final VoidCallback? onTap;
-  final bool selected;
-  /// On the waitlist for this taken time.
-  final bool waiting;
-
-  const _SlotCard({
-    required this.label,
-    required this.status,
-    this.trainingName,
-    this.fixedReason,
-    this.onTap,
-    this.selected = false,
-    this.waiting = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    Color bgClr, brdClr, txtClr;
-    String badge;
-
-    // Players see two states only: free (green, tappable) or taken (dim).
-    // Why a time is taken (booking, training, fixed, closed) is the admin's business.
-    if (status == 'available' && selected) {
-      bgClr = accentGreen.withValues(alpha: 0.10);
-      brdClr = accentGreen;
-      txtClr = accentGreen;
-      badge = isHebrew ? 'נבחר ✓' : 'SELECTED ✓';
-    } else if (status == 'available') {
-      bgClr = cardColor;
-      brdClr = isLightMode ? borderColor : cardColor;
-      txtClr = textPrimary;
-      badge = isHebrew ? 'פנוי' : 'FREE';
-    } else {
-      bgClr = cardColor.withValues(alpha: 0.4);
-      brdClr = borderColor.withValues(alpha: 0.5);
-      txtClr = textTertiary;
-      badge = waiting ? tr('נודיע לך', "WE'LL TELL YOU") : (isHebrew ? 'תפוס' : 'TAKEN');
-    }
-    // A taken time you can wait for shows a bell.
-    final bell = status != 'available' && onTap != null;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(radiusLg),
-      child: Container(
-        decoration: BoxDecoration(
-          color: bgClr,
-          borderRadius: BorderRadius.circular(radiusLg),
-          border: Border.all(color: brdClr),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              label,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(
-                color: txtClr, fontSize: 15, fontWeight: FontWeight.w900,
-                decoration: status == 'available' ? null : TextDecoration.lineThrough,
-                decorationColor: txtClr,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(child: Text(
-                badge,
-                style: TextStyle(
-                  color: waiting ? accentAmber : txtClr, fontSize: 9, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 1.2,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              )),
-              if (bell) ...[
-                const SizedBox(width: 3),
-                Icon(waiting ? Icons.notifications_active : Icons.notifications_none, size: 11,
-                  color: waiting ? accentAmber : txtClr),
-              ],
-            ]),
-          ],
-        ),
-      ),
-    );
   }
 }

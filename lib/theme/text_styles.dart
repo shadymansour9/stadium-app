@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'app_text.dart';
 
-/// Big numbers (prices, dates): a condensed face, Hebrew falls back to Heebo.
-const String kNumberFont = 'Oswald';
-const List<String> kNumberFontFallback = ['Heebo'];
-/// Oswald ships as one variable font; this picks its semi-bold weight.
-const List<FontVariation> kNumberWeight = [FontVariation('wght', 600)];
+// Legacy number-font names: big numbers are Rubik with tabular figures now
+// (DESIGN.md 4). New code uses `context.text.display` / `.tabular`.
+const String kNumberFont = kAppFont;
+const List<String> kNumberFontFallback = <String>[];
+const List<FontVariation> kNumberWeight = <FontVariation>[];

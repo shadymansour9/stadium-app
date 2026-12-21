@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../models/enums.dart';
 import '../services/lang.dart';
 import '../services/push_service.dart';
+import 'design/design.dart';
 
 /// Home: "turn on notifications" card, until they're on or it's closed.
 class PushPromptBanner extends StatefulWidget {
@@ -39,35 +38,31 @@ class _PushPromptBannerState extends State<PushPromptBanner> {
   @override
   Widget build(BuildContext context) {
     if (!_show) return const SizedBox.shrink();
+    final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(top: spaceMd),
-      child: Semantics(identifier: 'push_banner', container: true, child: Container(
-        padding: const EdgeInsets.all(spaceSm),
-        decoration: BoxDecoration(
-          color: accentAmber.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(radiusLg),
-          border: Border.all(color: accentAmber.withValues(alpha: 0.35)),
-        ),
-        child: Row(children: [
-          Icon(Icons.notifications_active_outlined, color: accentAmber, size: 22),
-          const SizedBox(width: spaceSm),
-          Expanded(child: Text(
-            tr('קבל תזכורת לפני משחק והודעה כשמישהו מצטרף או כששעה מתפנה',
-               'Get a reminder before games and a note when someone joins or a time frees up'),
-            style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w700))),
-          TextButton(
-            onPressed: () async {
+      padding: const EdgeInsetsDirectional.only(top: AppSpace.s16),
+      child: StadiumCard(
+        semanticsId: 'push_banner',
+        padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.card, AppSpace.s12, AppSpace.s4, AppSpace.s4),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.notifications_active_outlined, color: c.textSecondary, size: AppSize.icon),
+            const SizedBox(width: AppSpace.s12),
+            Expanded(child: Text(
+              tr('קבל תזכורת לפני משחק והודעה כשמישהו מצטרף או כששעה מתפנה',
+                 'Get a reminder before games and a note when someone joins or a time frees up'),
+              style: context.text.body)),
+            const SizedBox(width: AppSpace.s12),
+          ]),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: _close, child: Text(tr('לא עכשיו', 'Not now'), style: context.text.label)),
+            GhostButton(label: tr('הפעל תזכורות', 'Turn on'), onPressed: () async {
               await openPushSettings(context);
               await _check();
-            },
-            style: TextButton.styleFrom(backgroundColor: accentAmber, foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8)),
-            child: Text(tr('הפעל', 'Turn on'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-          ),
-          IconButton(onPressed: _close, visualDensity: VisualDensity.compact,
-            icon: Icon(Icons.close_rounded, color: textSecondary, size: 18)),
+            }),
+          ]),
         ]),
-      )),
+      ),
     );
   }
 }

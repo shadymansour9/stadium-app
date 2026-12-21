@@ -1,0 +1,114 @@
+// Brand buttons (Waze, Google Maps, PayBox) keep their identity, links open
+// the share sheet on phones, and the top bar stays in the content column.
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:stadium_app/services/contact_share.dart';
+import 'package:stadium_app/widgets/court_info.dart';
+import 'package:stadium_app/widgets/design/design.dart';
+
+Widget app(Widget child, {bool light = false}) => MaterialApp(
+  theme: light ? AppTheme.light() : AppTheme.dark(),
+  home: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: Center(child: child))),
+);
+
+void main() {
+  for (final light in [false, true]) {
+    testWidgets('navigate buttons show the Waze and Google Maps logos (${light ? 'light' : 'dark'})', (tester) async {
+      await tester.pumpWidget(app(Builder(builder: (c) => navigateButtons(c, {'address': 'הרצל 1, חיפה'})), light: light));
+      final files = [for (final i in tester.widgetList<Image>(find.byType(Image))) (i.image as AssetImage).assetName];
+      expect(files, ['assets/brands/waze.png', 'assets/brands/google_maps.png']);
+      // The logos keep their own colours in both themes.
+      for (final i in tester.widgetList<Image>(find.byType(Image))) {
+        expect(i.color, isNull);
+      }
+      expect(find.text('Waze'), findsOneWidget);
+      expect(find.text('Google Maps'), findsOneWidget);
+    });
+
+    testWidgets('PayBox button is PayBox blue (${light ? 'light' : 'dark'})', (tester) async {
+      var taps = 0;
+      await tester.pumpWidget(app(PayboxButton(label: 'שלם ₪350 ב-PayBox', onPressed: () => taps++), light: light));
+      final btn = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(btn.style!.backgroundColor!.resolve({}), BrandColors.paybox);
+      expect(tester.widget<Text>(find.text('שלם ₪350 ב-PayBox')).style!.color, BrandColors.onPaybox);
+      expect(tester.getSize(find.byType(FilledButton)).height, AppSize.button);
+      await tester.tap(find.byType(FilledButton));
+      expect(taps, 1);
+    });
+  }
+
+  group('share or copy a link', () {
+    late List<String> calls;
+    late String? copied;
+
+    Future<void> tapShare(WidgetTester tester, {bool sheetFails = false}) async {
+      calls = [];
+      copied = null;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(const MethodChannel('dev.fluttercommunity.plus/share'), (call) async {
+        calls.add('${(call.arguments as Map)['text']}');
+        if (sheetFails) throw PlatformException(code: 'no');
+        return 'dev.fluttercommunity.plus/share/unavailable';
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+        return null;
+      });
+      await tester.pumpWidget(app(Builder(builder: (c) => TextButton(
+        onPressed: () => shareOrCopyLink(c, link: 'https://x/?court=1', title: 'ארנה', copied: 'הועתק'),
+        child: const Text('go')))));
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+    }
+
+    for (final phone in [TargetPlatform.android, TargetPlatform.iOS]) {
+      testWidgets('${phone.name}: the system share sheet', (tester) async {
+        debugDefaultTargetPlatformOverride = phone;
+        await tapShare(tester);
+        debugDefaultTargetPlatformOverride = null;
+        expect(calls, ['ארנה\nhttps://x/?court=1']);
+        expect(copied, isNull);
+        expect(find.text('הועתק'), findsNothing);
+      });
+    }
+
+    testWidgets('elsewhere: copies the link and says so', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      await tapShare(tester);
+      debugDefaultTargetPlatformOverride = null;
+      expect(calls, isEmpty);
+      expect(copied, 'https://x/?court=1');
+      expect(find.text('הועתק'), findsOneWidget);
+    });
+
+    testWidgets('a share sheet that fails falls back to copying', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      await tapShare(tester, sheetFails: true);
+      debugDefaultTargetPlatformOverride = null;
+      expect(copied, 'https://x/?court=1');
+    });
+  });
+
+  for (final dir in TextDirection.values) {
+    testWidgets('desktop: top bar buttons sit in the content column (${dir.name})', (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: Directionality(textDirection: dir, child: Scaffold(
+        appBar: AppTopBar(title: 'הזמנת מגרש', showBack: true,
+          actions: [CircleIconButton(icon: Icons.link_rounded, onPressed: () {})])))));
+      // The 720 column with 20 padding: 380..1060.
+      final circles = [for (final e in find.byType(InkWell).evaluate()) tester.getRect(find.byWidget(e.widget))]
+        ..sort((a, b) => a.left.compareTo(b.left));
+      expect(circles.first.left, closeTo(380, 1));
+      expect(circles.last.right, closeTo(1060, 1));
+      expect(tester.getCenter(find.text('הזמנת מגרש')).dx, closeTo(720, 1));
+      final back = tester.getCenter(find.byIcon(Icons.arrow_back_ios_new_rounded)).dx;
+      expect(back, dir == TextDirection.rtl ? greaterThan(720) : lessThan(720));
+    });
+  }
+}

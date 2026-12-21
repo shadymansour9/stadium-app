@@ -1,12 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
-import '../widgets/app_bars.dart';
-import '../widgets/design_widgets.dart';
+import '../widgets/design/design.dart';
 
 // ==================== CONTACT CONFIG (SUPER ADMIN) ====================
 class AppContactConfigScreen extends StatefulWidget {
@@ -67,8 +64,7 @@ class _AppContactConfigScreenState extends State<AppContactConfigScreen> {
       }, SetOptions(merge: true));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('פרטי הקשר נשמרו ✓', 'Contact details saved ✓')),
-        backgroundColor: accentGreen,
+        content: Text(tr('פרטי הקשר נשמרו', 'Contact details saved')),
       ));
     } catch (e) {
       if (mounted) showAppError(context, e);
@@ -79,88 +75,24 @@ class _AppContactConfigScreenState extends State<AppContactConfigScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final isMobile = width < 700;
+    const gap = SizedBox(height: AppSpace.s16);
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AdminAppBar(
-        title: Text(
-          tr('ערוך פרטי קשר', 'Edit Contact Info'),
-          style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 1, fontSize: 16),
-        ),
-      ),
+      appBar: AppTopBar(title: tr('פרטי קשר של האפליקציה', 'App contact info'), maxWidth: 560),
       body: _loading
-          ? Center(child: CircularProgressIndicator(color: accentGreen))
-          : SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isMobile ? spaceMd : spaceXl,
-                    vertical: spaceLg,
-                  ),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 440),
-                    child: Form(
-                      key: _formKey,
-                      child: Container(
-                        padding: const EdgeInsets.all(spaceLg),
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(radiusXl),
-                          border: Border.all(color: borderColor),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            appTextField(
-                              controller: _nameCtrl,
-                              label: tr('שם', 'Name'),
-                              icon: Icons.person_outline,
-                            ),
-                            const SizedBox(height: spaceMd),
-                            appTextField(
-                              controller: _emailCtrl,
-                              label: tr('אימייל', 'Email'),
-                              icon: Icons.email_outlined,
-                              keyboardType: TextInputType.emailAddress,
-                            ),
-                            const SizedBox(height: spaceMd),
-                            appTextField(
-                              controller: _phoneCtrl,
-                              label: tr('טלפון', 'Phone'),
-                              icon: Icons.phone_outlined,
-                              keyboardType: TextInputType.phone,
-                            ),
-                            const SizedBox(height: spaceMd),
-                            TextFormField(
-                              controller: _noteCtrl,
-                              maxLines: 4,
-                              style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w500),
-                              decoration: InputDecoration(
-                                labelText: tr('הערה', 'Note'),
-                                labelStyle: TextStyle(color: textSecondary, fontSize: 13),
-                                filled: true,
-                                fillColor: cardColor,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-                                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-                                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: accentGreen, width: 2)),
-                              ),
-                            ),
-                            const SizedBox(height: spaceLg),
-                            appPrimaryButton(
-                              label: _saving ? tr('שומר...', 'Saving...') : tr('שמור', 'Save'),
-                              icon: _saving ? null : Icons.save_outlined,
-                              onPressed: _saving ? null : _save,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          ? const SkeletonList(height: AppSize.field)
+          : Form(key: _formKey, child: PageList(maxWidth: 560, top: AppSpace.s16, children: [
+              Text(tr('מה שהמשתמשים רואים ב"צור קשר".', 'What people see under "Contact us".'), style: context.text.label),
+              gap,
+              AppTextField(controller: _nameCtrl, label: tr('שם', 'Name'), prefixIcon: Icons.person_outline_rounded),
+              gap,
+              AppTextField(controller: _emailCtrl, label: tr('אימייל', 'Email'), prefixIcon: Icons.email_outlined, keyboardType: TextInputType.emailAddress),
+              gap,
+              AppTextField(controller: _phoneCtrl, label: tr('טלפון', 'Phone'), prefixIcon: Icons.phone_outlined, keyboardType: TextInputType.phone),
+              gap,
+              AppTextField(controller: _noteCtrl, label: tr('הערה', 'Note'), maxLines: 4),
+              const SizedBox(height: AppSpace.s24),
+              PrimaryButton(label: tr('שמור', 'Save'), loading: _saving, onPressed: _save),
+            ])),
     );
   }
 }

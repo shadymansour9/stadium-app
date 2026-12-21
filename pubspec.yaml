@@ -48,6 +48,7 @@ dependencies:
   url_launcher: ^6.3.2
   google_sign_in: ^7.2.0
   image: ^4.3.0
+  video_player: ^2.10.1
 
 dev_dependencies:
   flutter_test:
@@ -73,11 +74,22 @@ flutter:
   uses-material-design: true
   assets:
     - assets/icon/logo.png
-  # Oswald (SIL Open Font License, assets/fonts/OFL-Oswald.txt): big numbers.
+    - assets/videos/
+    - assets/brands/
+  # Rubik (SIL Open Font License, assets/fonts/OFL-Rubik.txt): the one app font
+  # (DESIGN.md 4). A normal family with real weights, so any fontWeight picks
+  # the right file instead of a synthesized bold.
   fonts:
-    - family: Oswald
+    - family: Rubik
       fonts:
-        - asset: assets/fonts/Oswald.ttf
+        - asset: assets/fonts/Rubik-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Rubik-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Rubik-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Rubik-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

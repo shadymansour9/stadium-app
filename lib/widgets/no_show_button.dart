@@ -37,16 +37,13 @@ class NoShowButton extends StatelessWidget {
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (ctx) => AlertDialog(
-                  backgroundColor: cardColor,
-                  title: Text(tr('${name.isEmpty ? 'השחקן' : name} לא הגיע?', "${name.isEmpty ? 'The player' : name} didn't show up?"),
-                    style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+                  title: Text(tr('${name.isEmpty ? 'השחקן' : name} לא הגיע?', "${name.isEmpty ? 'The player' : name} didn't show up?")),
                   content: Text(tr('אחרי $kNoShowLimit פעמים שלא הגיע, הוא יוכל להזמין רק דרכך (בטלפון). אפשר לבטל את הסימון.',
-                      "After $kNoShowLimit times they can only book through you (by phone). You can undo this."),
-                    style: TextStyle(color: textSecondary)),
+                      "After $kNoShowLimit times they can only book through you (by phone). You can undo this.")),
                   actions: [
                     TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
                     TextButton(onPressed: () => Navigator.pop(ctx, true),
-                      child: Text(tr('סמן שלא הגיע', 'Mark no-show'), style: TextStyle(color: colorError, fontWeight: FontWeight.w900))),
+                      child: Text(tr('סמן שלא הגיע', 'Mark no-show'), style: TextStyle(color: colorError))),
                   ],
                 ),
               );
@@ -58,10 +55,10 @@ class NoShowButton extends StatelessWidget {
               if (context.mounted) showAppError(context, e);
             }
           },
-          icon: Icon(marked ? Icons.person_off : Icons.person_off_outlined, size: 16, color: marked ? colorError : textSecondary),
+          icon: Icon(marked ? Icons.person_off_rounded : Icons.person_off_outlined, size: 16, color: marked ? colorError : textSecondary),
           label: Text(
             marked ? tr('סומן: לא הגיע · ביטול הסימון', 'Marked no-show · undo') : tr('לא הגיע?', "Didn't show up?"),
-            style: TextStyle(color: marked ? colorError : textSecondary, fontSize: 12, fontWeight: FontWeight.w700),
+            style: TextStyle(color: marked ? colorError : textSecondary),
           ),
         ),
       ),

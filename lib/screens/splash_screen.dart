@@ -92,18 +92,13 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
                 animation: _spacingAnim,
                 builder: (_, __) => Text(
                   'STADIUM',
-                  style: TextStyle(
-                    color: textPrimary,
-                    fontSize: 40,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: _spacingAnim.value,
-                  ),
+                  style: uiText.display.copyWith(fontSize: 40, letterSpacing: _spacingAnim.value),
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                tr('הזמן את המשחק שלך', 'BOOK YOUR GAME'),
-                style: TextStyle(color: accentGreen, fontSize: 12, letterSpacing: isHebrew ? 0 : 4),
+                tr('הזמן את המשחק שלך', 'Book your game'),
+                style: uiText.label,
               ),
               const SizedBox(height: 40),
               SizedBox(

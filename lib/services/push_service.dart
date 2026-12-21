@@ -6,8 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../models/enums.dart';
 import 'auth_service.dart';
 import 'lang.dart';
@@ -132,14 +130,12 @@ Future<void> openPushSettings(BuildContext context) async {
   await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
       title: Semantics(identifier: 'push_dialog', container: true,
-        child: Text(title, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
-      content: Text(body, style: TextStyle(color: textSecondary, height: 1.4)),
+        child: Text(title)),
+      content: Text(body),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx),
-          child: Text(tr('הבנתי', 'OK'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900))),
+          child: Text(tr('הבנתי', 'OK'))),
       ],
     ),
   );

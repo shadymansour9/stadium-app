@@ -32,7 +32,7 @@ Future<void> exportToCSV(BuildContext context, List<Map<String,dynamic>> booking
         ? tr('הקובץ הורד · ${bookings.length} הזמנות · ₪$total${owed > 0 ? ' · חסר ₪$owed' : ''}',
              'File downloaded · ${bookings.length} bookings · ₪$total${owed > 0 ? ' · ₪$owed owed' : ''}')
         : tr('שגיאה בשמירה', 'Save failed')),
-    backgroundColor: path.isNotEmpty ? accentGreen : Colors.red,
+    backgroundColor: path.isNotEmpty ? accentGreen : colorError,
     duration: const Duration(seconds: 3),
   ));
 }

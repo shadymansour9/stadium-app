@@ -1,7 +1,9 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme/colors.dart';
 import 'lang.dart';
@@ -47,6 +49,30 @@ Future<void> sendWhatsApp(BuildContext context, String text, {String? phone}) =>
       context,
       Uri.parse('https://wa.me/${phone == null ? '' : waPhone(phone)}?text=${Uri.encodeComponent(text)}'),
     );
+
+/// The phone apps open the system share sheet for links; the website copies them.
+bool get sharesLinks => !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
+
+/// Sends [link] with the share sheet on phones ("[title]" above it), or
+/// copies it on the website and says so ([copied]). Copies too when the
+/// share sheet can't open. [context] is the button's: iPads open the sheet
+/// next to it.
+Future<void> shareOrCopyLink(BuildContext context, {required String link, required String title, required String copied}) async {
+  if (sharesLinks) {
+    final box = context.findRenderObject() as RenderBox?;
+    try {
+      await SharePlus.instance.share(ShareParams(
+        text: title.isEmpty ? link : '$title\n$link',
+        subject: title.isEmpty ? null : title,
+        sharePositionOrigin: box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size,
+      ));
+      return;
+    } catch (_) {/* copy instead */}
+  }
+  await Clipboard.setData(ClipboardData(text: link));
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(copied)));
+}
 
 /// The parents' sign-up link for a venue's school. Always the website, so it
 /// opens on any phone without the app installed.

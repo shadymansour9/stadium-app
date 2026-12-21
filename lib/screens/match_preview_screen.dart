@@ -1,0 +1,97 @@
+import 'package:flutter/material.dart';
+import '../home/match_room.dart';
+import '../home/player_stats.dart';
+import '../home/match_teams.dart';
+import '../services/catalog.dart';
+import '../services/lang.dart';
+
+// ==================== MATCH ROOM PREVIEW (debug builds only) ====================
+// The real match room with sample players, for the states a test account
+// can't easily reach. Nothing here reads or writes Firestore.
+//   #/design-preview/match          18 coming, sixes, everyone placed (booker)
+//   #/design-preview/match-waiting  17 coming in fives: two waiting, some maybe
+//   #/design-preview/match-fives    14 coming in fives: 5, 5 and 4 on the bench
+//   #/design-preview/match-full     18 coming in fives: a full bench, three waiting
+//   #/design-preview/match-maybe    10 coming in fives, three "maybe"
+//   #/design-preview/match-few      8 coming in fives: 4 and 4, no bench
+//   #/design-preview/match-empty    not drawn yet
+//   #/design-preview/match-limit    sevens past the court's limit
+//   #/design-preview/match-player   what a player who isn't the booker sees
+//   #/design-preview/match-vote     the game is over: the MVP vote
+//   #/design-preview/match-over     the MVP on the pitch
+
+class MatchPreviewScreen extends StatefulWidget {
+  final String variant;
+  const MatchPreviewScreen({super.key, this.variant = 'match'});
+
+  @override
+  State<MatchPreviewScreen> createState() => _MatchPreviewScreenState();
+}
+
+/// The sample booking for [variant]; also used by test/match_room_test.dart.
+Map<String, dynamic> sampleMatch(String variant, DateTime now) {
+  const names = ['יוסי כהן', 'מוחמד עלי', 'דניאל לוי', 'רמי חדד', 'עומר נסר', 'איתי בר', 'אלון גל', 'תומר שמש', 'כרים סעיד',
+    'ליאור דהן', 'סאמר ח׳ורי', 'נועם פז', 'גיא רון', 'רועי אדר', 'באסל עיסא', 'עידו מור', 'טל שגב', 'ניר אלון', 'אמיר זועבי', 'שי כץ'];
+  final coming = switch (variant) { 'match-waiting' => 17, 'match-fives' => 14, 'match-maybe' => 10, 'match-few' => 8, 'match-empty' => 6, 'match-limit' => 15, _ => 18 };
+  final others = switch (variant) { 'match-waiting' => 3, 'match-maybe' => 4, 'match-few' || 'match-empty' => 6, _ => 0 };
+  final size = switch (variant) { 'match-waiting' || 'match-fives' || 'match-full' || 'match-maybe' || 'match-few' => 5, 'match-limit' => 7, _ => 6 };
+  final ids = [for (var i = 0; i < coming + others; i++) 'p$i'];
+  final over = variant == 'match-vote' || variant == 'match-over';
+  final day = over ? now.subtract(const Duration(days: 1)) : now.add(const Duration(days: 2));
+  // Placed in sign-up order: the preview looks the same every time.
+  final t = teamTargets(coming, size);
+  return {
+    'userId': 'p0',
+    'stadiumName': tr('ארנה צפון', 'Arena North'),
+    'date': '${day.day}/${day.month}',
+    'time': '20:00 - 21:30',
+    'durationMinutes': 90,
+    'bookingCode': '4821',
+    'priceAmount': 350,
+    'maxPlayers': switch (variant) { 'match-limit' || 'match-fives' || 'match-maybe' || 'match-few' || 'match-empty' => 15, _ => 21 },
+    'playerIds': ids,
+    'players': [for (var i = 0; i < ids.length; i++) names[i]],
+    'roster': {for (var i = 0; i < ids.length; i++) ids[i]: names[i]},
+    'attending': {
+      for (var i = 0; i < coming; i++) ids[i]: 'yes',
+      if (variant == 'match-maybe')
+        for (var i = 0; i < others; i++) ids[coming + i]: i < 3 ? 'maybe' : 'no'
+      else for (var i = 0; i < others; i++)
+        if (i % 3 != 2) ids[coming + i]: i.isEven ? 'maybe' : 'no',
+    },
+    if (variant != 'match-empty') ...{
+      'teamSize': size,
+      'teams': {for (var i = 0; i < coming; i++) ids[i]: i < t.a ? kTeamA : i < t.a + t.b ? kTeamB : kTeamC},
+    },
+  };
+}
+
+/// Made-up numbers for the player card.
+const samplePlayerStats = PlayerStats(games: 24, mvp: 5, promised: 25, came: 23, sports: [kSportFootball, kSportPadel],
+  venue: 'מגרש מרכזי', teammates: [('מוחמד עלי', 18), ('דניאל לוי', 15), ('רמי חדד', 11)]);
+
+class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
+  late Map<String, dynamic> _b = sampleMatch(widget.variant, DateTime.now());
+  late final Map<String, String> _votes = {
+    if (widget.variant == 'match-over') ...{'p0': 'p1', 'p2': 'p1', 'p3': 'p1', 'p4': 'p8'},
+    if (widget.variant == 'match-vote') 'p2': 'p1',
+  };
+
+  Future<void> _set(Map<String, dynamic> change) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    setState(() => _b = {..._b, ...change});
+  }
+
+  @override
+  Widget build(BuildContext context) => MatchRoomView(
+    bookingId: 'preview',
+    b: _b,
+    uid: widget.variant == 'match-player' ? 'p3' : 'p0',
+    votes: _votes,
+    onAnswer: (v) => _set({'attending': {...(_b['attending'] as Map), if (widget.variant == 'match-player') 'p3': v else 'p0': v}}),
+    onTeams: (teams, size) => _set({'teams': teams, 'teamSize': size}),
+    onClearTeams: () => _set({'teams': <String, String>{}}),
+    stats: (id) async => samplePlayerStats,
+    onVote: (id) async => setState(() => _votes['p0'] = id),
+  );
+}

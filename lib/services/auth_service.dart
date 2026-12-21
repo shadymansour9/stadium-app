@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import 'booking_logic.dart';
 import 'lang.dart';
 import 'navigation.dart';
@@ -16,6 +15,7 @@ import '../screens/login_screen.dart';
 import '../screens/player_shell.dart';
 import '../screens/register_screen.dart';
 import '../school/school_parent.dart';
+import '../widgets/design/design.dart';
 
 class _DeleteCancelled implements Exception {}
 
@@ -47,19 +47,12 @@ Future<void> _reauthenticateForDelete(BuildContext context, User user) async {
   if (email == null) throw _DeleteCancelled();
   final passCtrl = TextEditingController();
   final pass = await showDialog<String>(context: context, builder: (ctx) => AlertDialog(
-    backgroundColor: cardColor,
-    title: Text(tr('הכנס את הסיסמה שלך', 'Enter your password'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-    content: Semantics(identifier: 'delete_password', container: true, child: TextField(
-      controller: passCtrl,
-      obscureText: true,
-      autofocus: true,
-      style: TextStyle(color: textPrimary),
-      decoration: InputDecoration(hintText: tr('סיסמה', 'Password'), hintStyle: TextStyle(color: textTertiary)),
-    )),
+    title: Text(tr('הכנס את הסיסמה שלך', 'Enter your password')),
+    content: AppPasswordField(controller: passCtrl, label: tr('סיסמה', 'Password'), semanticsId: 'delete_password'),
     actions: [
-      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
+      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('ביטול', 'Cancel'))),
       TextButton(onPressed: () => Navigator.pop(ctx, passCtrl.text),
-        child: Text(tr('המשך', 'Continue'), style: TextStyle(color: colorError, fontWeight: FontWeight.w900))),
+        child: Text(tr('המשך', 'Continue'), style: TextStyle(color: colorError))),
     ],
   ));
   disposeAfterDialog(passCtrl);
@@ -116,29 +109,21 @@ Future<void> deleteMyAccount(BuildContext context) async {
   final word = tr('מחק', 'DELETE');
   final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(
     builder: (ctx, setD) => AlertDialog(
-      backgroundColor: cardColor,
       title: Semantics(identifier: 'delete_account_dialog', container: true,
-        child: Text(tr('למחוק את החשבון?', 'Delete your account?'), style: TextStyle(color: colorError, fontWeight: FontWeight.w900))),
+        child: Text(tr('למחוק את החשבון?', 'Delete your account?'))),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('יימחקו: הפרטים שלך, ההזמנות העתידיות שלך, ההרשמות לבית הספר וההתראות. תוסר גם מהמשחקים שהצטרפת אליהם. אי אפשר לבטל את זה.',
-                'This erases your details, your upcoming bookings, school sign-ups and notifications, and removes you from games you joined. It cannot be undone.'),
-          style: TextStyle(color: textSecondary, height: 1.4)),
-        const SizedBox(height: spaceMd),
-        Text(tr('כדי לאשר, כתוב: $word', 'To confirm, type: $word'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        Semantics(identifier: 'delete_account_confirm_field', container: true, child: TextField(
-          controller: confirmCtrl,
-          onChanged: (_) => setD(() {}),
-          style: TextStyle(color: textPrimary),
-          decoration: InputDecoration(hintText: word, hintStyle: TextStyle(color: textTertiary)),
-        )),
+                'This erases your details, your upcoming bookings, school sign-ups and notifications, and removes you from games you joined. It cannot be undone.')),
+        const SizedBox(height: AppSpace.s16),
+        Text(tr('כדי לאשר, כתוב: $word', 'To confirm, type: $word')),
+        const SizedBox(height: AppSpace.s8),
+        AppTextField(controller: confirmCtrl, hint: word, onChanged: (_) => setD(() {}), semanticsId: 'delete_account_confirm_field'),
       ]),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'))),
         Semantics(identifier: 'delete_account_confirm', button: true, container: true, child: TextButton(
           onPressed: confirmCtrl.text.trim().toUpperCase() == word.toUpperCase() ? () => Navigator.pop(ctx, true) : null,
-          child: Text(tr('מחק לצמיתות', 'Delete forever'), style: TextStyle(
-            color: confirmCtrl.text.trim().toUpperCase() == word.toUpperCase() ? colorError : textTertiary, fontWeight: FontWeight.w900)),
+          child: Text(tr('מחק לצמיתות', 'Delete forever'), style: TextStyle(color: confirmCtrl.text.trim().toUpperCase() == word.toUpperCase() ? colorError : textTertiary)),
         )),
       ],
     ),
@@ -165,14 +150,11 @@ Future<void> deleteMyAccount(BuildContext context) async {
   final messenger = ScaffoldMessenger.of(context);
   showDialog(context: context, barrierDismissible: false, builder: (_) => PopScope(
     canPop: false,
-    child: Center(child: Card(color: cardColor, child: Padding(
-      padding: const EdgeInsets.all(spaceLg),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        CircularProgressIndicator(color: colorError),
-        const SizedBox(height: spaceMd),
-        Text(tr('מוחק את החשבון...', 'Deleting your account...'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-      ]),
-    ))),
+    child: AlertDialog(content: Row(children: [
+      const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2)),
+      const SizedBox(width: AppSpace.s16),
+      Expanded(child: Text(tr('מוחק את החשבון...', 'Deleting your account...'), style: uiText.bodyStrong)),
+    ])),
   ));
   try {
     await _eraseMyData(user);
@@ -189,7 +171,6 @@ Future<void> deleteMyAccount(BuildContext context) async {
   nav.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (route) => false);
   messenger.showSnackBar(SnackBar(
     content: Text(tr('החשבון נמחק', 'Your account was deleted')),
-    backgroundColor: accentGreen,
   ));
 }
 
@@ -244,12 +225,10 @@ Future<bool> requireAccount(BuildContext context) async {
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: cardColor,
-        title: Text(tr('צריך חשבון', 'Account needed'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+        title: Text(tr('צריך חשבון', 'Account needed')),
         content: Text(
           tr('כדי להזמין מגרש, להצטרף למשחק או להירשם לבית ספר צריך להתחבר עם שם ומספר טלפון.',
              'To book a court, join a game or sign up for a school, please sign in with your name and phone number.'),
-          style: TextStyle(color: textSecondary, height: 1.4),
         ),
         actions: [
           TextButton(
@@ -258,7 +237,7 @@ Future<bool> requireAccount(BuildContext context) async {
           ),
           TextButton(
             onPressed: () { Navigator.pop(ctx); navigateTo(context, const RegisterScreen()); },
-            child: Text(tr('הרשמה', 'Register'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+            child: Text(tr('הרשמה', 'Register')),
           ),
           Semantics(
             identifier: 'guest_gate_sign_in',
@@ -266,8 +245,7 @@ Future<bool> requireAccount(BuildContext context) async {
             container: true,
             child: ElevatedButton(
               onPressed: () { Navigator.pop(ctx); navigateTo(context, const LoginScreen()); },
-              style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, elevation: 0),
-              child: Text(tr('כניסה', 'Sign in'), style: const TextStyle(fontWeight: FontWeight.w900)),
+              child: Text(tr('כניסה', 'Sign in')),
             ),
           ),
         ],

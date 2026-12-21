@@ -3,16 +3,15 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/auth_service.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../services/roles.dart';
 import '../widgets/app_logo.dart';
-import '../widgets/design_widgets.dart';
 import '../widgets/privacy_link.dart';
 import 'register_screen.dart';
+import '../widgets/design/design.dart';
 
 // ==================== LOGIN ====================
 class LoginScreen extends StatefulWidget {
@@ -27,7 +26,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passCtrl = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _loading = false;
-  bool _obscurePass = true;
 
   @override
   void dispose() {
@@ -82,184 +80,77 @@ class _LoginScreenState extends State<LoginScreen> {
 
     await showDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => Dialog(
-          backgroundColor: cardColor,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: Padding(
-              padding: const EdgeInsets.all(spaceLg),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 64, height: 64,
-                      decoration: BoxDecoration(
-                        color: accentGreen.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Icon(Icons.lock_reset_rounded, color: accentGreen, size: 32),
-                    ),
-                  ),
-                  const SizedBox(height: spaceMd),
-                  Text(
-                    tr('שיחזור סיסמה', 'Reset Password'),
-                    style: TextStyle(
-                      color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    tr('הזן את האימייל שלך ונשלח לך קישור איפוס',
-                       'Enter your email and we\'ll send you a reset link'),
-                    style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w500),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: spaceXs),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: colorWarning.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(radiusSm),
-                      border: Border.all(color: colorWarning.withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.warning_amber_rounded, color: colorWarning, size: 14),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(
-                            tr('לא רואה? בדוק בספאם', 'Not in inbox? Check SPAM'),
-                            style: TextStyle(color: colorWarning, fontSize: 10, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: spaceLg),
-                  TextField(
-                    controller: emailCtrl,
-                    keyboardType: TextInputType.emailAddress,
-                    textDirection: TextDirection.ltr,
-                    style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w500),
-                    decoration: InputDecoration(
-                      labelText: tr('אימייל', 'Email'),
-                      prefixIcon: Icon(Icons.email_outlined, color: textSecondary, size: 20),
-                      labelStyle: TextStyle(color: textSecondary, fontSize: 13),
-                      filled: true,
-                      fillColor: cardColor,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(radiusMd),
-                        borderSide: BorderSide(color: borderColor),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(radiusMd),
-                        borderSide: BorderSide(color: borderColor),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(radiusMd),
-                        borderSide: BorderSide(color: accentGreen, width: 2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: spaceLg),
-                  Row(children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: borderColor),
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-                        ),
-                        child: Text(
-                          tr('ביטול', 'Cancel'),
-                          style: TextStyle(color: textSecondary, fontSize: 14, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: spaceSm),
-                    Expanded(
-                      flex: 2,
-                      child: ElevatedButton.icon(
-                        onPressed: sending ? null : () async {
-                          final email = emailCtrl.text.trim();
-                          if (email.isEmpty) return;
-                          setS(() => sending = true);
-                          try {
-                            await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
-                            if (ctx.mounted) {
-                              Navigator.pop(ctx);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(tr('נשלח אימייל איפוס ל-$email • בדוק גם בספאם',
-                                                    'Reset email sent to $email • Check SPAM too')),
-                                  backgroundColor: accentGreen,
-                                  duration: const Duration(seconds: 5),
-                                ),
-                              );
-                            }
-                          } on FirebaseAuthException catch (e) {
-                            setS(() => sending = false);
-                            String msg = tr('שגיאה - בדוק את האימייל', 'Error - check email');
-                            if (e.code == 'user-not-found') {
-                              msg = tr('משתמש לא נמצא', 'User not found');
-                            } else if (e.code == 'invalid-email') {
-                              msg = tr('אימייל לא תקין', 'Invalid email');
-                            }
-                            if (ctx.mounted) {
-                              ScaffoldMessenger.of(ctx).showSnackBar(
-                                SnackBar(content: Text(msg), backgroundColor: colorError),
-                              );
-                            }
-                          }
-                        },
-                        icon: sending
-                            ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: bgColor))
-                            : const Icon(Icons.send_rounded, size: 18),
-                        label: Text(
-                          sending ? tr('שולח...', 'Sending...') : tr('שלח קישור', 'Send Link'),
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: accentGreen,
-                          foregroundColor: bgColor, iconColor: bgColor,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-                          elevation: 0,
-                        ),
-                      ),
-                    ),
-                  ]),
-                ],
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setS) {
+        Future<void> send() async {
+          final email = emailCtrl.text.trim();
+          if (email.isEmpty) return;
+          setS(() => sending = true);
+          try {
+            await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+            if (ctx.mounted) {
+              Navigator.pop(ctx);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(tr('נשלח אימייל איפוס ל-$email. בדוק גם בספאם',
+                                    'Reset email sent to $email. Check spam too')),
+                  duration: const Duration(seconds: 5),
+                ),
+              );
+            }
+          } on FirebaseAuthException catch (e) {
+            setS(() => sending = false);
+            String msg = tr('שגיאה. בדוק את האימייל', 'Error. Check the email');
+            if (e.code == 'user-not-found') {
+              msg = tr('משתמש לא נמצא', 'User not found');
+            } else if (e.code == 'invalid-email') {
+              msg = tr('אימייל לא תקין', 'Invalid email');
+            }
+            if (ctx.mounted) {
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                SnackBar(content: Text(msg), backgroundColor: colorError),
+              );
+            }
+          }
+        }
+
+        return AlertDialog(
+          title: Text(tr('שיחזור סיסמה', 'Reset password')),
+          content: SizedBox(width: 400, child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                tr('הזן את האימייל שלך ונשלח לך קישור איפוס. לא רואה אותו? בדוק בספאם.',
+                   "Enter your email and we'll send you a reset link. Not in the inbox? Check spam."),
+                style: uiText.body.copyWith(color: textSecondary),
               ),
-            ),
-          ),
-        ),
-      ),
+              const SizedBox(height: AppSpace.s20),
+              AppTextField(
+                controller: emailCtrl,
+                label: tr('אימייל', 'Email'),
+                prefixIcon: Icons.email_outlined,
+                keyboardType: TextInputType.emailAddress,
+                onSubmitted: (_) { if (!sending) send(); },
+              ),
+              const SizedBox(height: AppSpace.s24),
+              PrimaryButton(label: tr('שלח קישור', 'Send link'), loading: sending, onPressed: send),
+              const SizedBox(height: AppSpace.s8),
+              GhostButton(label: tr('ביטול', 'Cancel'), onPressed: () => Navigator.pop(ctx)),
+            ],
+          )),
+        );
+      }),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final isMobile = width < 700;
-
+    final t = context.text;
     return Scaffold(
-      backgroundColor: bgColor,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: isMobile ? spaceMd : spaceXl,
-              vertical: spaceLg,
-            ),
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s32),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
               child: Form(
@@ -267,271 +158,91 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: AppLogo(size: 84, radius: 20, glow: true),
-                    ),
-                    const SizedBox(height: spaceLg),
-                    Text(
-                      'STADIUM',
-                      style: TextStyle(
-                        color: textPrimary,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 4,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: spaceXs),
+                    const Center(child: AppLogo(size: 84, radius: 20, glow: true)),
+                    const SizedBox(height: AppSpace.s20),
+                    Text('STADIUM', style: t.display, textAlign: TextAlign.center),
+                    const SizedBox(height: AppSpace.s4),
                     Text(
                       tr('מזמינים מגרש בכמה לחיצות', 'Book a court in a few taps'),
-                      style: TextStyle(
-                        color: textSecondary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
+                      style: t.body.copyWith(color: context.colors.textSecondary),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: spaceXl),
-
-                    Container(
-                      padding: const EdgeInsets.all(spaceLg),
-                      decoration: BoxDecoration(
-                        color: cardColor,
-                        borderRadius: BorderRadius.circular(radiusXl),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            tr('כניסה לחשבון', 'Sign In'),
-                            style: TextStyle(
-                              color: textPrimary,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            tr('הזן את פרטיך כדי להמשיך', 'Enter your credentials to continue'),
-                            style: TextStyle(
-                              color: textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const SizedBox(height: spaceLg),
-                          appTextField(
-                            controller: _emailCtrl,
-                            label: tr('אימייל', 'Email'),
-                            icon: Icons.email_outlined,
-                            keyboardType: TextInputType.emailAddress,
-                            validator: (v) => (v == null || v.isEmpty) ? tr('שדה חובה', 'Required') : null,
-                            identifier: 'login_email_field',
-                            // Enter moves on to the password.
-                            textInputAction: TextInputAction.next,
-                          ),
-                          const SizedBox(height: spaceMd),
-                          Semantics(
-                            identifier: 'login_password_field',
-                            container: true,
-                            child: TextFormField(
-                              controller: _passCtrl,
-                              obscureText: _obscurePass,
-                              textDirection: TextDirection.ltr,
-                              // Enter = "התחבר".
-                              textInputAction: TextInputAction.go,
-                              onFieldSubmitted: (_) { if (!_loading) _login(); },
-                              style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w500),
-                              validator: (v) => (v == null || v.isEmpty) ? tr('שדה חובה', 'Required') : null,
-                              decoration: InputDecoration(
-                                labelText: tr('סיסמה', 'Password'),
-                                prefixIcon: Icon(Icons.lock_outline, color: textSecondary, size: 20),
-                                suffixIcon: IconButton(
-                                  onPressed: () => setState(() => _obscurePass = !_obscurePass),
-                                  icon: Icon(
-                                    _obscurePass ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                                    color: textSecondary, size: 20,
-                                  ),
-                                ),
-                                labelStyle: TextStyle(color: textSecondary, fontSize: 13),
-                                filled: true,
-                                fillColor: cardColor,
-                                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(radiusMd),
-                                  borderSide: BorderSide(color: borderColor),
-                                ),
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(radiusMd),
-                                  borderSide: BorderSide(color: borderColor),
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(radiusMd),
-                                  borderSide: BorderSide(color: accentGreen, width: 2),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: spaceLg),
-                          appPrimaryButton(
-                            label: _loading ? tr('מתחבר...', 'Signing in...') : tr('התחבר', 'Sign In'),
-                            icon: _loading ? null : Icons.login,
-                            onPressed: _loading ? null : _login,
-                            identifier: 'login_submit_button',
-                          ),
-                        ],
-                      ),
+                    const SizedBox(height: AppSpace.section),
+                    AppTextField(
+                      controller: _emailCtrl,
+                      label: tr('אימייל', 'Email'),
+                      prefixIcon: Icons.email_outlined,
+                      keyboardType: TextInputType.emailAddress,
+                      validator: (v) => (v == null || v.isEmpty) ? tr('שדה חובה', 'Required') : null,
+                      semanticsId: 'login_email_field',
+                      // Enter moves on to the password.
+                      textInputAction: TextInputAction.next,
                     ),
-
-                    const SizedBox(height: spaceMd),
-
-                    Row(children: [
-                      Expanded(child: Divider(color: borderColor)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: spaceSm),
-                        child: Text(tr('או', 'or'), style: TextStyle(color: textSecondary, fontSize: 12)),
-                      ),
-                      Expanded(child: Divider(color: borderColor)),
-                    ]),
-                    const SizedBox(height: spaceMd),
-                    Semantics(
-                      identifier: 'login_google_button',
-                      button: true,
-                      container: true,
-                      child: OutlinedButton(
-                        onPressed: _loading ? null : () => signInWithGoogle(context),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: cardColor,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          side: BorderSide(color: borderColor),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-                        ),
-                        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          const Text('G', style: TextStyle(color: Color(0xFF4285F4), fontSize: 18, fontWeight: FontWeight.w900)),
-                          const SizedBox(width: 10),
-                          Text(tr('המשך עם Google', 'Continue with Google'),
-                            style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w800)),
-                        ]),
-                      ),
+                    const SizedBox(height: AppSpace.s16),
+                    AppPasswordField(
+                      controller: _passCtrl,
+                      label: tr('סיסמה', 'Password'),
+                      // Enter = "התחבר".
+                      textInputAction: TextInputAction.go,
+                      onSubmitted: (_) { if (!_loading) _login(); },
+                      validator: (v) => (v == null || v.isEmpty) ? tr('שדה חובה', 'Required') : null,
+                      semanticsId: 'login_password_field',
                     ),
-                    const SizedBox(height: spaceSm),
-
                     Align(
                       alignment: AlignmentDirectional.centerEnd,
-                      child: TextButton(
-                        onPressed: () => _showForgotPasswordDialog(),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          minimumSize: const Size(50, 28),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: Text(
-                          tr('שכחתי סיסמה?', 'Forgot password?'),
-                          style: TextStyle(
-                            color: accentGreen,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
+                      child: GhostButton(label: tr('שכחתי סיסמה?', 'Forgot password?'), onPressed: _showForgotPasswordDialog),
                     ),
-                    const SizedBox(height: spaceXs),
-
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    const SizedBox(height: AppSpace.s8),
+                    PrimaryButton(
+                      label: tr('התחבר', 'Sign in'),
+                      loading: _loading,
+                      onPressed: _login,
+                      semanticsId: 'login_submit_button',
+                    ),
+                    const SizedBox(height: AppSpace.s20),
+                    Row(children: [
+                      const Expanded(child: Divider()),
+                      Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.s12),
+                        child: Text(tr('או', 'or'), style: t.label),
+                      ),
+                      const Expanded(child: Divider()),
+                    ]),
+                    const SizedBox(height: AppSpace.s20),
+                    BrandButton(
+                      brand: Brand.google,
+                      label: tr('המשך עם Google', 'Continue with Google'),
+                      onPressed: _loading ? null : () => signInWithGoogle(context),
+                      semanticsId: 'login_google_button',
+                    ),
+                    const SizedBox(height: AppSpace.item),
+                    SecondaryButton(
+                      label: tr('המשך כאורח, רק לצפייה', 'Continue as guest, view only'),
+                      icon: Icons.visibility_outlined,
+                      onPressed: _loading ? null : () => continueAsGuest(context),
+                      semanticsId: 'login_guest_button',
+                    ),
+                    const SizedBox(height: AppSpace.s16),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(
-                          tr('אין לך חשבון? ', "Don't have an account? "),
-                          style: TextStyle(color: textSecondary, fontSize: 13),
-                        ),
-                        InkWell(
-                          onTap: () {
-                            navigateTo(context, const RegisterScreen(),);
-                          },
-                          child: Text(
-                            tr('הירשם', 'Register'),
-                            style: TextStyle(
-                              color: accentGreen,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
+                        Text(tr('אין לך חשבון?', "Don't have an account?"), style: t.label),
+                        GhostButton(label: tr('הירשם', 'Register'), onPressed: () => navigateTo(context, const RegisterScreen())),
                       ],
                     ),
-
-                    const SizedBox(height: spaceSm),
-                    Center(
-                      child: Semantics(
-                        identifier: 'login_guest_button',
-                        button: true,
-                        container: true,
-                        child: TextButton.icon(
-                          onPressed: _loading ? null : () => continueAsGuest(context),
-                          icon: Icon(Icons.visibility_outlined, size: 16, color: textSecondary),
-                          label: Text(tr('המשך כאורח — רק לצפייה', 'Continue as guest — view only'),
-                            style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w700)),
-                        ),
-                      ),
-                    ),
-                    Center(child: privacyLink(context)),
-
-                    const SizedBox(height: spaceLg),
-
-                    Center(
-                      child: Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-                      InkWell(
-                        onTap: () => toggleAppLanguage(context),
-                        borderRadius: BorderRadius.circular(radiusSm),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: cardColor,
-                            borderRadius: BorderRadius.circular(radiusSm),
-                            border: Border.all(color: borderColor),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.language, color: textSecondary, size: 14),
-                              const SizedBox(width: 6),
-                              Text(
-                                isHebrew ? 'English' : 'עברית',
-                                style: TextStyle(
-                                  color: textPrimary,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      InkWell(
-                        onTap: toggleAppTheme,
-                        borderRadius: BorderRadius.circular(radiusSm),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: cardColor,
-                            borderRadius: BorderRadius.circular(radiusSm),
-                            border: Border.all(color: borderColor),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(isLightMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined, color: textSecondary, size: 14),
-                              const SizedBox(width: 6),
-                              Text(
-                                isLightMode ? tr('מצב כהה', 'Dark mode') : tr('מצב בהיר', 'Light mode'),
-                                style: TextStyle(color: textPrimary, fontSize: 12, fontWeight: FontWeight.w700),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      ]),
+                    const SizedBox(height: AppSpace.s16),
+                    const Divider(),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpace.s8,
+                      children: [
+                        _quiet(Icons.language_rounded, isHebrew ? 'English' : 'עברית', () => toggleAppLanguage(context)),
+                        _quiet(isLightMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+                          isLightMode ? tr('מצב כהה', 'Dark mode') : tr('מצב בהיר', 'Light mode'), toggleAppTheme),
+                        privacyLink(context),
+                      ],
                     ),
                   ],
                 ),
@@ -542,4 +253,11 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+
+  /// Language and theme: small and muted, under the sign-in choices.
+  Widget _quiet(IconData icon, String label, VoidCallback onTap) => TextButton.icon(
+    onPressed: onTap,
+    icon: Icon(icon, size: 18, color: context.colors.textSecondary),
+    label: Text(label, style: context.text.label),
+  );
 }

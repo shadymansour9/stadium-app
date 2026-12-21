@@ -1,15 +1,19 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dev/emulators.dart';
 import 'firebase_options.dart';
 import 'games/games_logic.dart';
+import 'theme/app_theme.dart';
 import 'theme/colors.dart';
+import 'screens/design_preview_screen.dart';
 import 'services/lang.dart';
 import 'services/navigation.dart';
 import 'services/push_service.dart';
+import 'services/roles.dart';
 import 'screens/splash_screen.dart';
 
 void main() async {
@@ -33,9 +37,12 @@ void main() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     isLightMode = prefs.getBool('lightMode') ?? false;
+    // Debug builds: a design preview ending in /en opens in English.
+    if (kDebugMode && Uri.base.fragment.startsWith('/design-preview') && Uri.base.fragment.endsWith('/en')) isHebrew = false;
     seenWelcome = prefs.getBool('seenWelcome') ?? false;
   } catch (_) {/* keep the default look */}
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(options: kUseEmulators
+    ? emulatorOptions(DefaultFirebaseOptions.currentPlatform) : DefaultFirebaseOptions.currentPlatform);
 
   // Offline persistence — must be set before any Firestore call.
   // Reads are served from local cache when offline, and writes are queued
@@ -47,6 +54,8 @@ void main() async {
     persistenceEnabled: !kIsWeb,
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
   );
+
+  if (kUseEmulators) await connectEmulators(ownerEmail: kOwnerEmail);
 
   // Push notifications: tokens are saved once someone signed in (see
   // syncPushToken); here only notifications arriving while the app is open.
@@ -65,11 +74,22 @@ class _StadiumAppState extends State<StadiumApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'STADIUM', debugShowCheckedModeBanner: false,
     scaffoldMessengerKey: appMessengerKey,
-    theme: appThemeData(),
+    theme: AppTheme.light(),
+    darkTheme: AppTheme.dark(),
+    themeMode: isLightMode ? ThemeMode.light : ThemeMode.dark,
+    // Debug builds only: #/design-preview (and its screen fixtures, such as
+    // #/design-preview/home-yes) opens straight away (the splash would
+    // navigate away from it).
+    // Every other route name (the app pushes widgets, not names) is the splash.
+    onGenerateInitialRoutes: (name) => [
+      MaterialPageRoute<void>(builder: (_) =>
+        kDebugMode && name.startsWith('/design-preview') ? designPreviewFor(name) : const SplashScreen()),
+    ],
+    onGenerateRoute: (r) => MaterialPageRoute<void>(builder: (_) =>
+      kDebugMode && (r.name ?? '').startsWith('/design-preview') ? designPreviewFor(r.name!) : const SplashScreen()),
     builder: (context, child) => Directionality(
       textDirection: isHebrew ? TextDirection.rtl : TextDirection.ltr,
       child: child!,
     ),
-    home: const SplashScreen(),
   );
 }

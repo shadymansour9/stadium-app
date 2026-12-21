@@ -3,16 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'school_logic.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/design_widgets.dart';
 import 'school_admin.dart';
 import 'school_registrations.dart';
 import 'school_parent.dart';
+import '../widgets/design/design.dart';
 
 // ==================== KIDS SCHOOL: ATTENDANCE (optional) ====================
 // The venue admin or the group's coach can mark who came to a session. It is
@@ -63,13 +61,12 @@ class SchoolAttendanceGroupsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: bgColor,
       appBar: schoolAppBar(tr('נוכחות', 'Attendance'), 'school_attendance_groups_screen'),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: schoolDb.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
         builder: (context, snap) {
-          if (snap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
-          if (!snap.hasData) return appLoading();
+          if (snap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
+          if (!snap.hasData) return const SkeletonList();
           final today = DateTime.now().weekday;
           final groups = snap.data!.docs
               .where((g) => g.data()['active'] != false && (coachGroupIds == null || coachGroupIds!.contains(g.id)))
@@ -81,25 +78,22 @@ class SchoolAttendanceGroupsScreen extends StatelessWidget {
               if (ta != tb) return ta - tb;
               return ((a.data()['startTime'] as String?) ?? '').compareTo((b.data()['startTime'] as String?) ?? '');
             });
-          if (groups.isEmpty) return appEmptyState(icon: Icons.groups_outlined, title: tr('אין קבוצות פעילות', 'No active groups'));
-          return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
-            padding: const EdgeInsets.all(spaceMd),
-            children: [
-              adminHint(tr('לא חובה לסמן נוכחות. מי שמסמן — בכרטיסייה יורד אימון אוטומטית, וההורה רואה כמה נשארו.',
+          if (groups.isEmpty) return EmptyState(icon: Icons.groups_outlined, title: tr('אין קבוצות פעילות', 'No active groups'));
+          return PageList(maxWidth: AppSize.wide, top: AppSpace.s16, children: [
+              AppNotice(tone: StatusTone.info, text: tr('לא חובה לסמן נוכחות. כשמסמנים, בכרטיסייה יורד אימון אוטומטית וההורה רואה כמה נשארו.',
                   "Marking attendance is optional. When you mark it, punch cards go down by one and parents see what's left.")),
-              const SizedBox(height: spaceMd),
+              const SizedBox(height: AppSpace.s16),
               AdaptiveGrid(children: [
                 for (final g in groups)
                   schoolMenuTile(context,
                     id: 'school_attendance_${g.id}',
-                    icon: ((g.data()['days'] as List?) ?? const []).contains(today) ? Icons.today_rounded : Icons.groups_rounded,
+                    icon: ((g.data()['days'] as List?) ?? const []).contains(today) ? Icons.today_outlined : Icons.groups_outlined,
                     title: groupTitle(g.data()),
                     subtitle: groupWhenLabel(g.data()),
                     onTap: () => navigateTo(context, SchoolAttendanceScreen(venueId: venueId, groupId: g.id, group: g.data())),
                   ),
               ]),
-            ],
-          )));
+            ]);
         },
       ),
     );
@@ -150,7 +144,6 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
       initialDate: _day,
       firstDate: DateTime(now.year - 1),
       lastDate: now,
-      builder: (_, child) => Theme(data: appThemeData(), child: child!),
     );
     if (picked != null) setState(() => _day = picked);
   }
@@ -169,15 +162,14 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
   Widget build(BuildContext context) {
     final days = {..._recent, _day}.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: schoolAppBar('${tr('נוכחות', 'Attendance')} · ${groupTitle(widget.group)}', 'school_attendance_screen'),
+      appBar: schoolAppBar('${tr('נוכחות', 'Attendance')} · ${groupTitle(widget.group)}', 'school_attendance_screen', maxWidth: AppSize.column),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _regs,
         builder: (context, rSnap) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           stream: schoolDb.collection('school_sessions').doc(sessionId(widget.groupId, _day)).snapshots(),
           builder: (context, sSnap) {
-            if (rSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
-            if (!rSnap.hasData) return appLoading();
+            if (rSnap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
+            if (!rSnap.hasData) return const SkeletonList();
             final kids = rSnap.data!.docs.where((r) {
               final s = r.data()['status'] as String? ?? '';
               return s == kRegApproved || s == kRegPending;
@@ -185,55 +177,35 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
               ..sort((a, b) => ((a.data()['childName'] as String?) ?? '').compareTo((b.data()['childName'] as String?) ?? ''));
             final att = (sSnap.data?.data()?['attendance'] as Map?) ?? const {};
             final here = kids.where((k) => att[k.id] == true).toList();
-            return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 700), child: Column(children: [
+            return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: AppSize.column), child: Column(children: [
               SizedBox(height: 56, child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s8),
                 children: [
                   for (final d in days)
                     Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8),
-                      child: ChoiceChip(
-                        selected: d == _day,
-                        onSelected: (_) => setState(() => _day = d),
-                        label: Text(_dayLabel(d)),
-                        showCheckmark: false,
-                        selectedColor: accentGreen,
-                        backgroundColor: cardColor,
-                        labelStyle: TextStyle(color: d == _day ? onAccent : textPrimary, fontWeight: FontWeight.w800),
-                        side: BorderSide(color: d == _day ? accentGreen : borderColor),
-                      ),
+                      padding: const EdgeInsetsDirectional.only(end: AppSpace.s8),
+                      child: AppChip(label: _dayLabel(d), selected: d == _day, onTap: () => setState(() => _day = d)),
                     ),
-                  Semantics(identifier: 'school_attendance_pick_day', button: true, container: true, child: ActionChip(
-                    onPressed: _pickDay,
-                    avatar: Icon(Icons.calendar_month_rounded, size: 18, color: accentGreen),
-                    label: Text(tr('תאריך אחר', 'Other date')),
-                    backgroundColor: cardColor,
-                    labelStyle: TextStyle(color: textPrimary, fontWeight: FontWeight.w700),
-                    side: BorderSide(color: borderColor),
-                  )),
+                  AppChip(semanticsId: 'school_attendance_pick_day', label: tr('תאריך אחר', 'Other date'), icon: Icons.calendar_month_outlined, onTap: _pickDay),
                 ],
               )),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: spaceMd),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
                 child: Row(children: [
                   Expanded(child: Text(tr('${here.length} מתוך ${kids.length} הגיעו', '${here.length} of ${kids.length} came'),
-                    style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
+                    style: uiText.bodyStrong)),
                   if (kids.isNotEmpty && here.length < kids.length)
-                    Semantics(identifier: 'school_attendance_all', button: true, container: true, child: TextButton.icon(
-                      onPressed: () async {
+                    GhostButton(semanticsId: 'school_attendance_all', label: tr('כולם הגיעו', 'Everyone came'), icon: Icons.done_all_rounded, onPressed: () async {
                         for (final k in kids.where((k) => att[k.id] != true)) {
                           await _mark(k.id, true);
                         }
-                      },
-                      icon: Icon(Icons.done_all_rounded, color: accentGreen),
-                      label: Text(tr('כולם הגיעו', 'Everyone came'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-                    )),
+                      }),
                 ]),
               ),
               Expanded(child: kids.isEmpty
-                  ? appEmptyState(icon: Icons.groups_outlined, title: tr('אין עדיין ילדים בקבוצה', 'No children in this group yet'))
-                  : ListView(padding: const EdgeInsets.fromLTRB(spaceMd, spaceXs, spaceMd, spaceXl), children: [
+                  ? EmptyState(icon: Icons.groups_outlined, title: tr('אין עדיין ילדים בקבוצה', 'No children in this group yet'))
+                  : ListView(padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.screen, AppSpace.s8, AppSpace.screen, AppSpace.s32), children: [
                       for (final k in kids) _row(k.id, k.data(), att[k.id] == true),
                     ])),
             ])));
@@ -247,36 +219,28 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
     final punch = r['planType'] == kPlanPunch;
     final left = (r['sessionsLeft'] as num?)?.toInt() ?? 0;
     final busy = _busy.contains(id);
+    final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(bottom: spaceXs),
-      child: Semantics(identifier: 'school_attendance_$id', button: true, selected: present, container: true, child: Material(
-        color: present ? accentGreen.withValues(alpha: 0.12) : cardColor,
-        borderRadius: BorderRadius.circular(radiusLg),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radiusLg),
-          onTap: busy ? null : () => _mark(id, !present),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radiusLg),
-              border: Border.all(color: present ? accentGreen : borderColor, width: present ? 2 : 1),
-            ),
-            child: Row(children: [
-              busy
-                  ? SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2, color: accentGreen))
-                  : Icon(present ? Icons.check_circle_rounded : Icons.radio_button_unchecked, color: present ? accentGreen : textSecondary, size: 26),
-              const SizedBox(width: spaceSm),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text((r['childName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w800)),
-                if (r['status'] == kRegPending)
-                  Text(tr('עוד לא אושר', 'Not approved yet'), style: TextStyle(color: accentAmber, fontSize: 11, fontWeight: FontWeight.w700)),
-              ])),
-              if (punch)
-                schoolTag(left > 0 ? tr('נשארו $left', '$left left') : tr('הכרטיסייה נגמרה', 'Card used up'), left > 0 ? colorInfo : colorError),
-            ]),
-          ),
-        ),
-      )),
+      padding: const EdgeInsetsDirectional.only(bottom: AppSpace.s8),
+      child: StadiumCard(
+        semanticsId: 'school_attendance_$id',
+        selected: present,
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.s16, vertical: AppSpace.s12),
+        onTap: busy ? null : () => _mark(id, !present),
+        child: Row(children: [
+          busy
+              ? const SizedBox.square(dimension: 24, child: CircularProgressIndicator(strokeWidth: 2))
+              : Icon(present ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: present ? c.accentText : c.textSecondary, size: 24),
+          const SizedBox(width: AppSpace.s12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((r['childName'] as String?) ?? '', style: context.text.bodyStrong),
+            if (r['status'] == kRegPending)
+              Text(tr('עוד לא אושר', 'Not approved yet'), style: context.text.label.copyWith(color: c.warning)),
+          ])),
+          if (punch)
+            schoolTag(left > 0 ? tr('נשארו $left', '$left left') : tr('הכרטיסייה נגמרה', 'Card used up'), left > 0 ? colorInfo : colorError),
+        ]),
+      ),
     );
   }
 }
@@ -285,25 +249,19 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
 Future<void> editPunchCard(BuildContext context, String regId, Map<String, dynamic> r) async {
   var left = (r['sessionsLeft'] as num?)?.toInt() ?? 0;
   final ok = await showDialog<bool>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setD) => AlertDialog(
-    backgroundColor: cardColor,
-    title: Text(tr('כרטיסייה של ${r['childName'] ?? ''}', "${r['childName'] ?? ''}'s punch card"),
-      style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+    title: Text(tr('כרטיסייה של ${r['childName'] ?? ''}', "${r['childName'] ?? ''}'s punch card")),
     content: Column(mainAxisSize: MainAxisSize.min, children: [
-      Text(tr('כמה אימונים נשארו?', 'Sessions left?'), style: TextStyle(color: textSecondary)),
-      const SizedBox(height: spaceSm),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        IconButton(onPressed: left > 0 ? () => setD(() => left--) : null, icon: Icon(Icons.remove_circle_outline, color: accentGreen, size: 32)),
-        SizedBox(width: 64, child: Text('$left', textAlign: TextAlign.center, style: TextStyle(color: textPrimary, fontSize: 28, fontWeight: FontWeight.w900))),
-        IconButton(onPressed: left < 200 ? () => setD(() => left++) : null, icon: Icon(Icons.add_circle_outline, color: accentGreen, size: 32)),
-      ]),
-      const SizedBox(height: spaceXs),
+      Text(tr('כמה אימונים נשארו?', 'Sessions left?')),
+      const SizedBox(height: AppSpace.s12),
+      AppStepper(value: left, max: 200, onChanged: (v) => setD(() => left = v)),
+      const SizedBox(height: AppSpace.s8),
       Text(tr('למשל כשההורה קנה כרטיסייה חדשה, או כשלא סימנתם נוכחות.', 'E.g. when the parent bought a new card, or attendance wasn\'t marked.'),
-        textAlign: TextAlign.center, style: TextStyle(color: textSecondary, fontSize: 12)),
+        textAlign: TextAlign.center, style: uiText.label),
     ]),
     actions: [
       TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'))),
       TextButton(onPressed: () => Navigator.pop(ctx, true),
-        child: Text(tr('שמור', 'Save'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900))),
+        child: Text(tr('שמור', 'Save'))),
     ],
   )));
   if (ok != true) return;

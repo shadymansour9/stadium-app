@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../models/enums.dart';
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
@@ -12,16 +10,16 @@ import '../services/contact_share.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/app_bars.dart';
-import '../widgets/design_widgets.dart';
 import 'admin_stadium_tab.dart';
 import 'court_bookings_view.dart';
 import 'court_settings_screen.dart';
 import 'fixed_requests_admin_view.dart';
 import '../modules/crm_screens.dart';
 import '../modules/venue_modules.dart';
+import '../widgets/design/design.dart';
 
-/// Top of the court admin screen: a red "players can't see your court yet"
-/// banner until a price is set, otherwise a small "court settings" row.
+/// The court's settings: "players can't see your court yet" in danger
+/// until a price is set, otherwise a row with the price and hours.
 class _CourtSetupBar extends StatelessWidget {
   final Map<String, dynamic> court;
   final VoidCallback onSaved;
@@ -34,45 +32,32 @@ class _CourtSetupBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
     final ready = courtIsReady(court);
     final price = (court['pricePerHour'] as num?)?.round();
     final summary = [
-      if (price != null) '₪$price / ${tr('שעה', 'hour')}',
-      '${court['openTime'] ?? '08:00'}–${court['closeTime'] ?? '23:00'}',
+      if (price != null) tr('₪$price לשעה', '₪$price an hour'),
+      '\u2066${court['openTime'] ?? '08:00'}–${court['closeTime'] ?? '23:00'}\u2069',
       slotLengthLabel((court['slotMinutes'] as int?) ?? (sportDefaults[sportOf(court)]!['defaultSlotMinutes'] as int)),
       tr('עד ${courtMaxPlayers(court)} שחקנים', 'up to ${courtMaxPlayers(court)} players'),
-    ].join('  ·  ');
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
-      child: Semantics(
-        identifier: ready ? 'court_settings_open' : 'court_setup_needed',
-        button: true,
-        container: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radiusMd),
-          onTap: () => _open(context),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: 12),
-            decoration: BoxDecoration(
-              color: ready ? cardColor : colorError.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(radiusMd),
-              border: Border.all(color: ready ? borderColor : colorError, width: ready ? 1 : 2),
-            ),
-            child: Row(children: [
-              Icon(ready ? Icons.settings_outlined : Icons.warning_amber_rounded, color: ready ? textSecondary : colorError),
-              const SizedBox(width: spaceSm),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(ready ? tr('הגדרות המגרש', 'Court settings') : tr('קבע מחיר ושעות פתיחה', 'Set the price and opening hours'),
-                  style: TextStyle(color: ready ? textPrimary : colorError, fontWeight: FontWeight.w900, fontSize: 14)),
-                const SizedBox(height: 2),
-                Text(ready ? summary : tr('השחקנים לא רואים את המגרש עד שתקבע מחיר', "Players can't see the court until you set a price"),
-                  style: TextStyle(color: textSecondary, fontSize: 12)),
-              ])),
-              Icon(Icons.chevron_left_rounded, color: textSecondary),
-            ]),
-          ),
-        ),
-      ),
+    ].join(' · ');
+    return StadiumCard(
+      semanticsId: ready ? 'court_settings_open' : 'court_setup_needed',
+      onTap: () => _open(context),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.card, vertical: AppSpace.s12),
+      child: Row(children: [
+        Icon(ready ? Icons.tune_rounded : Icons.warning_amber_rounded, size: AppSize.icon, color: ready ? c.textSecondary : c.danger),
+        const SizedBox(width: AppSpace.s12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(ready ? tr('הגדרות המגרש', 'Court settings') : tr('קבע מחיר ושעות פתיחה', 'Set the price and opening hours'),
+            style: t.bodyStrong.copyWith(color: ready ? c.textPrimary : c.danger)),
+          Text(ready ? summary : tr('השחקנים לא רואים את המגרש עד שתקבע מחיר', "Players can't see the court until you set a price"),
+            style: t.label.tabular),
+        ])),
+        const SizedBox(width: AppSpace.s8),
+        Icon(Icons.arrow_forward_ios_rounded, size: 14, color: c.textSecondary),
+      ]),
     );
   }
 }
@@ -85,18 +70,20 @@ class _CourtLinkBar extends StatelessWidget {
 
   void _qr(BuildContext context, String link, String name) {
     showDialog(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Text(name, textAlign: TextAlign.center, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+      title: Text(name, textAlign: TextAlign.center),
       content: Column(mainAxisSize: MainAxisSize.min, children: [
+        // A QR code scans only as dark on white, in both themes.
         Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(radiusMd)),
-          child: QrImageView(data: link, size: 220, backgroundColor: Colors.white, padding: EdgeInsets.zero),
+          padding: const EdgeInsetsDirectional.all(AppSpace.s12),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppRadius.md)),
+          // The fixed box lets the dialog measure itself; the QR widget can't.
+          child: SizedBox(width: 220, height: 220,
+            child: QrImageView(data: link, size: 220, backgroundColor: Colors.white, padding: EdgeInsets.zero)),
         ),
-        const SizedBox(height: spaceSm),
+        const SizedBox(height: AppSpace.s12),
         Text(tr('סורקים במצלמה ומגיעים ישר להזמנת המגרש. אפשר לצלם מסך ולהדפיס.',
             'Scan with the camera to book this court. Take a screenshot to print it.'),
-          textAlign: TextAlign.center, style: TextStyle(color: textSecondary, fontSize: 12)),
+          textAlign: TextAlign.center, style: ctx.text.label),
       ]),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('סגור', 'Close')))],
     ));
@@ -108,52 +95,29 @@ class _CourtLinkBar extends StatelessWidget {
     final name = (court['name'] as String?) ?? '';
     final link = courtBookingLink(id);
     final message = tr('להזמנת $name בקליק: $link', 'Book $name in one tap: $link');
-    Widget btn(String sid, IconData icon, String label, Color color, VoidCallback onTap) => Semantics(
-      identifier: sid, button: true, container: true,
-      child: TextButton.icon(
-        onPressed: onTap,
-        style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 8), visualDensity: VisualDensity.compact),
-        icon: Icon(icon, size: 18, color: color),
-        label: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 13)),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(spaceMd, spaceXs, spaceMd, 0),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 4),
-        decoration: BoxDecoration(
-          color: colorInfo.withValues(alpha: 0.07),
-          borderRadius: BorderRadius.circular(radiusMd),
-          border: Border.all(color: colorInfo.withValues(alpha: 0.3)),
-        ),
-        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 6),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.link_rounded, color: colorInfo, size: 20),
-              const SizedBox(width: 6),
-              Text(tr('קישור להזמנה ישירה', 'Direct booking link'),
-                style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 14)),
-            ]),
-          ),
-          btn('court_link_whatsapp', Icons.chat_rounded, tr('וואטסאפ', 'WhatsApp'), const Color(0xFF25D366), () => sendWhatsApp(context, message)),
-          btn('court_link_copy', Icons.copy_rounded, tr('העתק', 'Copy'), colorInfo, () async {
+    return StadiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('קישור להזמנה ישירה', 'Direct booking link'), style: context.text.bodyStrong),
+      Text(tr('שלח לשחקנים, והם מגיעים ישר להזמנת המגרש', 'Send it to players and they land on this court'), style: context.text.label),
+      const SizedBox(height: AppSpace.s12),
+      Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+        CompactButton(leading: const BrandLogo(Brand.whatsapp, size: 20), label: tr('וואטסאפ', 'WhatsApp'), semanticsId: 'court_link_whatsapp',
+          onPressed: () => sendWhatsApp(context, message)),
+        CompactButton(icon: Icons.copy_rounded, label: tr('העתק', 'Copy'), semanticsId: 'court_link_copy', onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: link));
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied'))));
+          }
+        }),
+        CompactButton(icon: Icons.share_outlined, label: tr('שתף', 'Share'), semanticsId: 'court_link_share', onPressed: () async {
+          try {
+            await SharePlus.instance.share(ShareParams(text: message, subject: name));
+          } catch (_) {
             await Clipboard.setData(ClipboardData(text: link));
-            if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied')), backgroundColor: accentGreen));
-            }
-          }),
-          btn('court_link_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
-            try {
-              await SharePlus.instance.share(ShareParams(text: message, subject: name));
-            } catch (_) {
-              await Clipboard.setData(ClipboardData(text: link));
-            }
-          }),
-          btn('court_link_qr', Icons.qr_code_2_rounded, 'QR', textPrimary, () => _qr(context, link, name)),
-        ]),
-      ),
-    );
+          }
+        }),
+        CompactButton(icon: Icons.qr_code_2_rounded, label: 'QR', semanticsId: 'court_link_qr', onPressed: () => _qr(context, link, name)),
+      ]),
+    ]));
   }
 }
 
@@ -177,53 +141,22 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
   Widget _title(String text) => Semantics(
         identifier: 'court_admin_screen',
         container: true,
-        child: Text(text, style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+        child: Text(text),
       );
 
-  Widget _navItem(String id, IconData icon, String label) {
-    final sel = _tab == id;
-    return Expanded(
-      child: Semantics(
-        identifier: 'admin_tab_$id',
-        button: true,
-        selected: sel,
-        container: true,
-        child: InkWell(
-          onTap: () => setState(() => _tab = id),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                decoration: BoxDecoration(
-                  color: sel ? accentGreen.withValues(alpha: 0.15) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Icon(icon, size: 24, color: sel ? accentGreen : textSecondary),
-              ),
-              const SizedBox(height: 3),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? accentGreen : textSecondary)),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
+  static const _tabs = ['today', 'schedule', 'requests', 'customers', 'more'];
 
   @override
   Widget build(BuildContext context) {
     if (!_loaded) {
-      return Scaffold(backgroundColor: bgColor, appBar: AdminAppBar(title: _title(tr('ניהול המגרש', 'MY COURT'))), body: appLoading());
+      return Scaffold(appBar: AdminAppBar(title: _title(tr('ניהול המגרש', 'My court'))), body: const SkeletonList());
     }
     final courts = allStadiums.where((s) => widget.stadiumIds.contains(s['id'])).toList();
     if (courts.isEmpty) {
       return Scaffold(
-        backgroundColor: bgColor,
-        appBar: AdminAppBar(title: _title(tr('ניהול המגרש', 'MY COURT'))),
-        body: appEmptyState(
-          icon: Icons.sports_tennis,
+        appBar: AdminAppBar(title: _title(tr('ניהול המגרש', 'My court'))),
+        body: EmptyState(
+          icon: Icons.sports_tennis_rounded,
           title: tr('אין מגרשים פעילים', 'No active courts'),
           subtitle: tr('פנה לבעל המערכת', 'Contact the app owner'),
         ),
@@ -236,6 +169,9 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
     final price = (court['price'] as num?)?.round() ?? 0;
     final venue = venueForStadium(id);
     if (_tab == 'school' || _tab == 'reports') _tab = 'more';
+
+    final ready = courtIsReady(court);
+    final setup = _CourtSetupBar(court: court, onSaved: () => loadCatalog().then((_) { if (mounted) setState(() {}); }));
 
     final Widget body;
     switch (_tab) {
@@ -254,62 +190,49 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
           onChanged: () => loadCatalog().then((_) { if (mounted) setState(() {}); }));
         break;
       default:
-        body = CourtBookingsView(key: ValueKey('today_$id'), court: court, onOpenRequests: () => setState(() => _tab = 'requests'));
+        body = CourtBookingsView(key: ValueKey('today_$id'), court: court, onOpenRequests: () => setState(() => _tab = 'requests'),
+          // They scroll away with the page, so the bookings get the screen.
+          header: [if (ready) ...[setup, const SizedBox(height: AppSpace.item), _CourtLinkBar(court: court), const SizedBox(height: AppSpace.item)]]);
     }
 
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AdminAppBar(title: _title((venue?['name'] as String?) ?? tr('ניהול המגרש', 'MY COURT'))),
-      // On a computer the page uses the screen (up to kAdminMaxWidth); lists go two per row.
-      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: Column(children: [
-        if (courts.length > 1)
-          SizedBox(
-            height: 56,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: spaceMd, vertical: 8),
-              children: [
-                for (var i = 0; i < courts.length; i++)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 8),
-                    child: Semantics(
-                      identifier: 'admin_court_${courts[i]['id']}',
-                      button: true,
-                      selected: i == _courtIdx,
-                      container: true,
-                      child: ChoiceChip(
-                        selected: i == _courtIdx,
-                        onSelected: (_) => setState(() => _courtIdx = i),
-                        avatar: Icon(sportIcon(sportOf(courts[i])), size: 16, color: i == _courtIdx ? bgColor : accentGreen),
-                        label: Text(courts[i]['name'] as String),
-                        showCheckmark: false,
-                        labelStyle: TextStyle(color: i == _courtIdx ? bgColor : textPrimary, fontWeight: FontWeight.w800),
-                        selectedColor: accentGreen,
-                        backgroundColor: cardColor,
-                        side: BorderSide(color: i == _courtIdx ? accentGreen : borderColor),
-                      ),
-                    ),
-                  ),
-              ],
+      appBar: AdminAppBar(title: _title((venue?['name'] as String?) ?? tr('ניהול המגרש', 'My court'))),
+      body: Column(children: [
+        if (courts.length > 1) _column(SizedBox(
+          height: AppSize.touch,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: courts.length,
+            separatorBuilder: (_, __) => const SizedBox(width: AppSpace.s8),
+            itemBuilder: (_, i) => AppChip(
+              label: courts[i]['name'] as String,
+              icon: sportIcon(sportOf(courts[i])),
+              selected: i == _courtIdx,
+              onTap: () => setState(() => _courtIdx = i),
+              semanticsId: 'admin_court_${courts[i]['id']}',
             ),
           ),
-        _CourtSetupBar(court: court, onSaved: () => loadCatalog().then((_) { if (mounted) setState(() {}); })),
-        if (_tab == 'today' && courtIsReady(court)) _CourtLinkBar(court: court),
+        )),
+        // Until there's a price, on every tab; then on the first and the last.
+        if (!ready || _tab == 'more') _column(Padding(padding: const EdgeInsetsDirectional.only(top: AppSpace.s8), child: setup)),
         Expanded(child: body),
-      ]))),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(color: cardColor, border: Border(top: BorderSide(color: borderColor))),
-        child: SafeArea(
-          top: false,
-          child: Row(children: [
-            _navItem('today', Icons.event_note_rounded, tr('הזמנות', 'Bookings')),
-            _navItem('schedule', Icons.calendar_month_rounded, tr('לוח שעות', 'Schedule')),
-            _navItem('requests', Icons.event_repeat_rounded, tr('בקשות', 'Requests')),
-            _navItem('customers', Icons.people_alt_rounded, tr('לקוחות', 'Customers')),
-            _navItem('more', Icons.grid_view_rounded, tr('עוד', 'More')),
-          ]),
-        ),
+      ]),
+      bottomNavigationBar: AppBottomNav(
+        items: [
+          AppNavItem(0, 'admin_tab_today', Icons.event_note_outlined, tr('הזמנות', 'Bookings')),
+          AppNavItem(1, 'admin_tab_schedule', Icons.calendar_month_outlined, tr('לוח שעות', 'Schedule')),
+          AppNavItem(2, 'admin_tab_requests', Icons.event_repeat_outlined, tr('בקשות', 'Requests')),
+          AppNavItem(3, 'admin_tab_customers', Icons.people_alt_outlined, tr('לקוחות', 'Customers')),
+          AppNavItem(4, 'admin_tab_more', Icons.grid_view_outlined, tr('עוד', 'More')),
+        ],
+        current: _tabs.indexOf(_tab),
+        onSelect: (i) => setState(() => _tab = _tabs[i]),
       ),
     );
   }
+
+  Widget _column(Widget child) => Center(heightFactor: 1, child: ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: AppSize.wide),
+    child: Padding(padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen), child: child),
+  ));
 }

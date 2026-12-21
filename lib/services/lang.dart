@@ -19,6 +19,11 @@ String hebrewWeekday(int weekday, bool isHebrew) {
   }
 }
 
+/// "Dec" / "דצמ׳", under a day number.
+String shortMonth(int month) => (isHebrew
+    ? const ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳']
+    : const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])[month - 1];
+
 /// Tidies a person's name: single spaces, and a name entered twice in a row
 /// ("Dana Levi Dana Levi", e.g. typed after the name Google filled in) is
 /// kept once.
@@ -72,3 +77,11 @@ void toggleAppLanguage(BuildContext context) {
     return true;
   });
 }
+
+/// For texts that are saved ready-made, in the language they were written in: a
+/// Hebrew one also reads right on an English screen, and "20:00 - 21:30" keeps
+/// its order inside it (it would show as "21:30 - 20:00").
+String savedText(String text) => text.isEmpty ? '' : '\u2068${keepTimeRanges(text)}\u2069';
+
+String keepTimeRanges(String text) =>
+    text.replaceAllMapped(RegExp(r'(?<![\u2066\d])\d{1,2}:\d{2} ?[-–] ?\d{1,2}:\d{2}'), (m) => '\u2066${m[0]}\u2069');

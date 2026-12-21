@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../school/school_logic.dart';
+import '../excel_report.dart' show reportBookingStart;
+import '../theme/app_colors.dart' show TeamColors;
 import '../theme/colors.dart';
 import 'errors.dart';
 import 'lang.dart';
@@ -75,15 +77,6 @@ Future<void> fillBookingSlots() async {
 String bookingJoinLink(String bookingId) {
   final origin = kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app';
   return '$origin/?${Uri(queryParameters: {'join': bookingId}).query}';
-}
-
-Color _colorForVenue(String? color) {
-  switch (color) {
-    case 'blue':   return Colors.blue;
-    case 'purple': return Colors.purple;
-    case 'orange': return colorWarning;
-    default:       return accentGreen;
-  }
 }
 
 int weekdayFromDateString(String date) {
@@ -249,7 +242,7 @@ String? recurringReasonForSlot(List<Map<String, dynamic>> blocks, String stadium
   final b = fixedBlockForSlot(blocks, stadiumId, dateStr, slotLabel);
   if (b == null) return null;
   final r = ((b['reason'] as String?) ?? '').trim();
-  return r.isEmpty ? tr('קבוע', 'FIXED') : r;
+  return r.isEmpty ? tr('קבוע', 'Fixed') : r;
 }
 
 String? recurringIdForSlot(List<Map<String, dynamic>> blocks, String stadiumId, String dateStr, String slotLabel) =>
@@ -284,12 +277,6 @@ String fixedKindLabel(String? kind) => switch (kind) {
       'school' => tr('בית ספר', 'School'),
       'other' => tr('אחר', 'Other'),
       _ => tr('קבוצה', 'Group'),
-    };
-
-Color fixedKindColor(String? kind) => switch (kind) {
-      'school' => Colors.blue,
-      'other' => Colors.blueGrey,
-      _ => Colors.purple,
     };
 
 /// Dates ("d/M") a weekly fixed slot is free this once: the group isn't
@@ -365,9 +352,9 @@ IconData iconForType(String? icon) {
 
 Color colorForType(String? color) {
   switch (color) {
-    case 'pink':   return Colors.pink;
-    case 'purple': return Colors.purple;
-    case 'blue':   return Colors.blue;
+    case 'pink':   return colorError;
+    case 'purple': return TeamColors.c;
+    case 'blue':   return colorInfo;
     case 'orange': return colorWarning;
     default:       return accentGreen;
   }
@@ -466,21 +453,7 @@ int bookingAmount(Map<String, dynamic> b) =>
     int.tryParse((b['price']?.toString() ?? '0').split('/').first.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 
 /// Start of a booking ("d/m" + "HH:MM - HH:MM"), or null if it can't be read.
-DateTime? bookingStart(Map<String, dynamic> b) {
-  try {
-    final d = (b['date'] as String).split('/');
-    final t = (b['time'] as String).split('-').first.trim().split(':');
-    final now = DateTime.now();
-    var start = DateTime(now.year, int.parse(d[1]), int.parse(d[0]), int.parse(t[0]), int.parse(t[1]));
-    // "2/1" seen in late December means next year.
-    if (start.isBefore(now.subtract(const Duration(days: 180)))) {
-      start = DateTime(now.year + 1, start.month, start.day, start.hour, start.minute);
-    }
-    return start;
-  } catch (_) {
-    return null;
-  }
-}
+DateTime? bookingStart(Map<String, dynamic> b) => reportBookingStart(b, DateTime.now());
 
 /// 06:00 … 23:30, then 00:00 for closing at midnight.
 final List<String> kCourtTimes = [
