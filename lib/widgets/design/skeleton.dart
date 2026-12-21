@@ -57,11 +57,11 @@ class SkeletonList extends StatelessWidget {
     this.padding = const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s16)});
 
   @override
-  Widget build(BuildContext context) => Align(
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) => Align(
     alignment: Alignment.topCenter,
     heightFactor: 1,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: AppSize.wide),
+      constraints: BoxConstraints(maxWidth: AppSize.columnFor(box.maxWidth, AppSize.wide)),
       child: SingleChildScrollView(
         physics: const NeverScrollableScrollPhysics(),
         padding: padding,
@@ -73,5 +73,5 @@ class SkeletonList extends StatelessWidget {
         ]),
       ),
     ),
-  );
+  ));
 }

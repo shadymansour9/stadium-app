@@ -13,7 +13,7 @@ class PageList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-    final gutter = box.maxWidth > maxWidth ? (box.maxWidth - maxWidth) / 2 : 0.0;
+    final gutter = (box.maxWidth - AppSize.columnFor(box.maxWidth, maxWidth)) / 2;
     return ListView(
       controller: controller,
       // Also a short page can be pulled down to refresh.
@@ -22,4 +22,18 @@ class PageList extends StatelessWidget {
       children: children,
     );
   });
+}
+
+/// The same centered column for what isn't a scrolling page: a search field
+/// or a row of chips above a list. [child] keeps its own side padding.
+class PageColumn extends StatelessWidget {
+  final Widget child;
+  final double maxWidth;
+  const PageColumn({super.key, required this.child, this.maxWidth = AppSize.wide});
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) => Center(heightFactor: 1, child: ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: AppSize.columnFor(box.maxWidth, maxWidth)),
+    child: child,
+  )));
 }

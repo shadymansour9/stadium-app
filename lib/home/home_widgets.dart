@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../services/lang.dart';
 import '../widgets/app_logo.dart';
+import '../widgets/adaptive_grid.dart';
 import '../widgets/design/design.dart';
 import 'attendance.dart';
 import 'hero_video_band.dart';
@@ -162,21 +163,21 @@ class _NextGameViewState extends State<NextGameView> {
         if (ask) ...[
           Text(tr('אתה מגיע למשחק?', 'Are you coming?'), style: t.bodyStrong),
           const SizedBox(height: AppSpace.s12),
-          Row(children: [
+          ButtonWidth(maxWidth: ButtonWidth.pair, child: Row(children: [
             Expanded(child: PrimaryButton(label: tr('מגיע', "I'm in"), semanticsId: 'home_rsvp_yes',
               loading: _saving == kAttendYes, onPressed: _saving != null ? null : () => _answer(kAttendYes))),
             const SizedBox(width: AppSpace.s12),
             Expanded(child: SecondaryButton(label: tr('לא מגיע', "Can't make it"), semanticsId: 'home_rsvp_no',
               onPressed: _saving != null ? null : () => _answer(kAttendNo))),
-          ]),
+          ])),
         ] else
-          Row(children: [
+          ButtonWidth(maxWidth: ButtonWidth.pair, child: Row(children: [
             Expanded(child: PrimaryButton(label: tr('לחדר המשחק', 'Match room'), semanticsId: 'home_match_room',
               onPressed: widget.onOpenRoom)),
             const SizedBox(width: AppSpace.s12),
             Expanded(child: SecondaryButton(label: tr('שינוי', 'Change'), semanticsId: 'home_rsvp_change',
               onPressed: () => setState(() => _changing = true))),
-          ]),
+          ])),
       ]),
     );
   }
@@ -196,7 +197,7 @@ class NoGameCard extends StatelessWidget {
       Text(tr('הזמן מגרש ושלח לחברים קישור להצטרפות.', 'Book a court and send your friends a join link.'),
         style: context.text.body.copyWith(color: context.colors.textSecondary)),
       const SizedBox(height: AppSpace.s16),
-      PrimaryButton(label: tr('מצא מגרש', 'Find a court'), semanticsId: 'home_find_court', onPressed: onFind),
+      ButtonWidth(child: PrimaryButton(label: tr('מצא מגרש', 'Find a court'), semanticsId: 'home_find_court', onPressed: onFind)),
     ]),
   );
 }
@@ -216,7 +217,7 @@ class GamesFailedCard extends StatelessWidget {
       Text(tr('בדוק את החיבור לאינטרנט ונסה שוב.', 'Check your internet connection and try again.'),
         style: context.text.body.copyWith(color: context.colors.textSecondary)),
       const SizedBox(height: AppSpace.s16),
-      SecondaryButton(label: tr('נסה שוב', 'Try again'), semanticsId: 'home_games_retry', onPressed: onRetry),
+      ButtonWidth(child: SecondaryButton(label: tr('נסה שוב', 'Try again'), semanticsId: 'home_games_retry', onPressed: onRetry)),
     ]),
   );
 }
@@ -239,7 +240,7 @@ class GuestCard extends StatelessWidget {
       Text(tr('כדי להזמין מגרש ולאשר הגעה למשחקים צריך להתחבר.', 'Sign in to book courts and answer game invites.'),
         style: context.text.body.copyWith(color: context.colors.textSecondary)),
       const SizedBox(height: AppSpace.s16),
-      PrimaryButton(label: tr('כניסה / הרשמה', 'Sign in / Register'), semanticsId: 'guest_sign_in', onPressed: onSignIn),
+      ButtonWidth(child: PrimaryButton(label: tr('כניסה / הרשמה', 'Sign in / Register'), semanticsId: 'guest_sign_in', onPressed: onSignIn)),
     ]),
   );
 }
@@ -328,17 +329,16 @@ class HomeLayout extends StatelessWidget {
 
   static const double maxWidth = AppSize.wide;
 
-  Widget _limit(Widget child) => Center(child: ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: maxWidth),
-    child: Padding(padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen), child: child),
-  ));
+  Widget _limit(Widget child) => PageColumn(maxWidth: maxWidth,
+    child: Padding(padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen), child: child));
 
   @override
   Widget build(BuildContext context) {
     final t = context.text;
     return LayoutBuilder(builder: (context, box) {
-      final width = (box.maxWidth > maxWidth ? maxWidth : box.maxWidth) - AppSpace.screen * 2;
-      final cols = box.maxWidth < 700 ? 1 : box.maxWidth < 1100 ? 2 : 3;
+      final width = AppSize.columnFor(box.maxWidth, maxWidth) - AppSpace.screen * 2;
+      // A tile is never narrower than on a phone.
+      final cols = width < 660 ? 1 : width < 1000 ? 2 : 3;
       final tileW = (width - AppSpace.item * (cols - 1)) / cols;
       return ListView(controller: scroll, padding: EdgeInsets.zero, children: [
         // The hero's text sits in the same centred column as the content
@@ -360,10 +360,7 @@ class HomeLayout extends StatelessWidget {
         // Light mode: the dark band ends above the first card.
         if (context.isLight) const SizedBox(height: AppSpace.s16),
         _limit(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (var i = 0; i < cards.length; i++) ...[
-            if (i > 0) const SizedBox(height: AppSpace.item),
-            cards[i],
-          ],
+          AdaptiveGrid(maxColumns: 2, equalHeights: true, children: cards),
           const SizedBox(height: AppSpace.section),
           if (filters != null) ...[
             filters!,

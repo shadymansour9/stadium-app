@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_dimens.dart';
 
 /// Cards one under the other on a phone; two (or three) per row on a
-/// computer, so admin pages use the screen instead of a phone-width strip.
+/// computer or a tablet, so admin pages use the screen instead of a phone-width strip.
 /// The grid keeps the space between the cards: they need no margin.
 class AdaptiveGrid extends StatelessWidget {
   final List<Widget> children;
@@ -11,7 +11,7 @@ class AdaptiveGrid extends StatelessWidget {
   final int maxColumns;
   /// Every card in a row as tall as the tallest (number tiles).
   final bool equalHeights;
-  const AdaptiveGrid({super.key, required this.children, this.minItemWidth = 460, this.gap = AppSpace.item, this.maxColumns = 3, this.equalHeights = false});
+  const AdaptiveGrid({super.key, required this.children, this.minItemWidth = 400, this.gap = AppSpace.item, this.maxColumns = 3, this.equalHeights = false});
 
   @override
   Widget build(BuildContext context) {

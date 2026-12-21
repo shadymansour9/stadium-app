@@ -667,25 +667,19 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
 
   Widget _daySelector() => Padding(
     padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpace.s12),
-    child: Center(child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: AppSize.wide),
-      child: Padding(
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
-        child: DateStrip(days: _dates, selected: _selDay, onSelect: (i) => setState(() => _selDay = i)),
-      ),
+    child: PageColumn(child: Padding(
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
+      child: DateStrip(days: _dates, selected: _selDay, onSelect: (i) => setState(() => _selDay = i)),
     )),
   );
 
-  Widget _searchField(String id, String hint) => Center(child: ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: AppSize.wide),
-    child: Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.screen, AppSpace.s12, AppSpace.screen, 0),
-      child: AppTextField(
-        hint: hint,
-        prefixIcon: Icons.search_rounded,
-        onChanged: (v) => setState(() => _search = v),
-        semanticsId: id,
-      ),
+  Widget _searchField(String id, String hint) => PageColumn(child: Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.screen, AppSpace.s12, AppSpace.screen, 0),
+    child: AppTextField(
+      hint: hint,
+      prefixIcon: Icons.search_rounded,
+      onChanged: (v) => setState(() => _search = v),
+      semanticsId: id,
     ),
   ));
 
@@ -721,9 +715,7 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
         _searchField('booking_search', tr('חפש לפי שם, תאריך, טלפון...', 'Search by name, date, phone...')),
       ],
       // Tabs
-      Center(heightFactor: 1, child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: AppSize.wide),
-        child: TabBar(
+      PageColumn(child: TabBar(
         controller: _tabController,
         isScrollable: true,
         tabAlignment: TabAlignment.start,
@@ -734,7 +726,6 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
           Tab(text: tr('היסטוריה','History')),
           Tab(text: tr('דוחות','Reports')),
         ],
-      ),
       )),
       Expanded(child: TabBarView(controller: _tabController, children: [
         _buildScheduleView(),
@@ -783,11 +774,11 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
               Expanded(child: StatTile(value: '₪$totalRevenue', label: tr('הכנסות', 'Income'))),
             ]),
             const SizedBox(height: AppSpace.s16),
-            PrimaryButton(
+            ButtonWidth(child: PrimaryButton(
               label: simple ? tr('הוספת הזמנה', 'Add a booking') : tr('הוסף הזמנה ידנית','Add a manual booking'),
               icon: Icons.add_rounded,
               onPressed: () => showManualBookingDialog(context, widget.stadiumName, widget.stadiumId, widget.price),
-            ),
+            )),
             const SizedBox(height: AppSpace.item),
             Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
               CompactButton(

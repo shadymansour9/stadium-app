@@ -89,7 +89,7 @@ class _StadiumAppState extends State<StadiumApp> {
       kDebugMode && (r.name ?? '').startsWith('/design-preview') ? designPreviewFor(r.name!) : const SplashScreen()),
     builder: (context, child) => Directionality(
       textDirection: isHebrew ? TextDirection.rtl : TextDirection.ltr,
-      child: child!,
+      child: Theme(data: AppTheme.forWidth(Theme.of(context), MediaQuery.sizeOf(context).width), child: child!),
     ),
   );
 }

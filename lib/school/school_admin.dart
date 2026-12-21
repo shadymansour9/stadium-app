@@ -187,12 +187,12 @@ class SchoolCoachesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: schoolAppBar(tr('מאמנים', 'Coaches'), 'school_coaches_screen'),
-      bottomNavigationBar: AppBottomBar(child: PrimaryButton(
+      bottomNavigationBar: AppBottomBar(maxWidth: AppSize.wide, child: ButtonWidth(child: PrimaryButton(
         label: tr('מאמן חדש', 'New coach'),
         icon: Icons.person_add_alt_1_outlined,
         semanticsId: 'school_coach_add',
         onPressed: () => navigateTo(context, SchoolCoachEditScreen(venueId: venueId)),
-      )),
+      ))),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: schoolDb.collection('school_groups').where('venueId', isEqualTo: venueId).snapshots(),
         builder: (context, groupSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -497,12 +497,12 @@ class SchoolPlansScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: schoolAppBar(tr('מנויים ומחירים', 'Plans & prices'), 'school_plans_screen'),
-      bottomNavigationBar: AppBottomBar(child: PrimaryButton(
+      bottomNavigationBar: AppBottomBar(maxWidth: AppSize.wide, child: ButtonWidth(child: PrimaryButton(
         label: tr('מנוי חדש', 'New plan'),
         icon: Icons.add_rounded,
         semanticsId: 'school_plan_add',
         onPressed: () => navigateTo(context, SchoolPlanEditScreen(venueId: venueId)),
-      )),
+      ))),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: schoolDb.collection('school_plans').where('venueId', isEqualTo: venueId).snapshots(),
         builder: (context, snap) {
@@ -764,12 +764,12 @@ class SchoolGroupsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: schoolAppBar(tr('קבוצות', 'Groups'), 'school_groups_screen'),
-      bottomNavigationBar: AppBottomBar(child: PrimaryButton(
+      bottomNavigationBar: AppBottomBar(maxWidth: AppSize.wide, child: ButtonWidth(child: PrimaryButton(
         label: tr('קבוצה חדשה', 'New group'),
         icon: Icons.group_add_outlined,
         semanticsId: 'school_group_add',
         onPressed: () => navigateTo(context, SchoolGroupEditScreen(venueId: venueId, defaultCourtId: defaultCourtId)),
-      )),
+      ))),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: venueCoaches(venueId),
         builder: (context, coachSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(

@@ -42,8 +42,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       child: Text(tr('ניהול האפליקציה', 'App owner')),
     )),
     body: Column(children: [
-      Center(heightFactor: 1, child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: AppSize.wide),
+      PageColumn(
         child: SizedBox(height: AppSize.touch, child: ListView(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
@@ -57,7 +56,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             ],
           ],
         )),
-      )),
+      ),
       Expanded(child: switch (_tab) {
         'plans' => const OwnerLicensesView(),
         'community' => const OwnerCommunityCourtsView(),

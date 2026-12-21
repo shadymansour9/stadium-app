@@ -223,15 +223,19 @@ class FieldLabel extends StatelessWidget {
 }
 
 /// On a wide admin page a full-width button stops at 440 and starts where
-/// the content does; on a phone it still fills the row.
+/// the content does; on a phone it still fills the row. Two buttons side by
+/// side get [pair].
 class ButtonWidth extends StatelessWidget {
+  static const double single = 440;
+  static const double pair = 680;
   final Widget child;
-  const ButtonWidth({super.key, required this.child});
+  final double maxWidth;
+  const ButtonWidth({super.key, required this.child, this.maxWidth = single});
 
   @override
   Widget build(BuildContext context) => Align(
     alignment: AlignmentDirectional.centerStart,
     heightFactor: 1,
-    child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: child),
+    child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
   );
 }

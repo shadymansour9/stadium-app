@@ -46,6 +46,17 @@ abstract final class AppSize {
   static const double column = 720;
   /// Widest content on Home, grids and admin screens.
   static const double wide = 1100;
+  /// Dialogs and messages at the bottom stop here.
+  static const double dialog = 560;
+
+  /// How wide a page's centered column is in a window [width] wide, when the
+  /// page may grow to [max]. A [wide] page on a tablet keeps a margin on both
+  /// sides instead of running to the edges: 720 of an iPad's 834, 1027 of its
+  /// 1194; a phone still uses the whole width.
+  static double columnFor(double width, [double max = column]) {
+    if (width <= column || max <= column) return width < max ? width : max;
+    return (width * 0.86).clamp(column, max);
+  }
 }
 
 abstract final class AppMotion {

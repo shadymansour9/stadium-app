@@ -12,13 +12,13 @@ class AppBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    return DecoratedBox(
+    return LayoutBuilder(builder: (context, box) => DecoratedBox(
       decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
       child: SafeArea(top: false, child: Padding(
         padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s12),
         child: Center(heightFactor: 1, child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxWidth - AppSpace.screen * 2), child: child)),
+          constraints: BoxConstraints(maxWidth: AppSize.columnFor(box.maxWidth, maxWidth) - AppSpace.screen * 2), child: child)),
       )),
-    );
+    ));
   }
 }

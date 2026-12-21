@@ -34,7 +34,11 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
     final back = showBack ?? Navigator.of(context).canPop();
     final backTooltip = tr('חזרה', 'Back');
     return LayoutBuilder(builder: (context, box) {
-      final gutter = box.maxWidth > maxWidth ? (box.maxWidth - maxWidth) / 2 : 0.0;
+      final column = AppSize.columnFor(box.maxWidth, maxWidth);
+      // AppBar keeps clear of a phone's notch on its own (a phone held
+      // sideways), so that much of the margin is already there.
+      final notch = MediaQuery.paddingOf(context).left;
+      final gutter = ((box.maxWidth - column) / 2 - notch).clamp(0.0, double.infinity);
       final under = bottom;
       // Buttons are 48 wide with a 44 circle: 18 puts the circle's edge on
       // the content's 20 padding.
@@ -63,7 +67,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
         actions: [...actions, SizedBox(width: gutter + edge)],
         bottom: under == null ? null : PreferredSize(
           preferredSize: under.preferredSize,
-          child: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: under)),
+          child: Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: column), child: under)),
         ),
       );
     });

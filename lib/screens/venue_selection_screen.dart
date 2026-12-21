@@ -297,7 +297,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       Text(tr('פתח את הקישור שקיבלת במייל. בדוק גם בספאם.', 'Open the link in the email. Check SPAM too.'),
         style: context.text.body.copyWith(color: context.colors.textSecondary)),
       const SizedBox(height: AppSpace.s16),
-      Row(children: [
+      ButtonWidth(maxWidth: ButtonWidth.pair, child: Row(children: [
         Expanded(child: SecondaryButton(label: tr('אימתתי', "I've verified"), semanticsId: 'verify_check',
           onPressed: () => _checkVerified(fromButton: true))),
         const SizedBox(width: AppSpace.s12),
@@ -307,7 +307,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
             if (mounted) _say(tr('נשלח שוב', 'Resent'));
           } catch (_) {}
         })),
-      ]),
+      ])),
     ]),
   );
 

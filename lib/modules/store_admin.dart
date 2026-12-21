@@ -122,16 +122,15 @@ class _StoreAdminHomeState extends State<StoreAdminHome> {
   Widget build(BuildContext context) {
     return Scaffold(
       bottomNavigationBar: _tab == 'products' && !widget.readOnly
-          ? AppBottomBar(child: PrimaryButton(
+          ? AppBottomBar(maxWidth: AppSize.wide, child: ButtonWidth(child: PrimaryButton(
               label: tr('מוצר חדש', 'New product'),
               icon: Icons.add_rounded,
               semanticsId: 'store_product_add',
               onPressed: () => navigateTo(context, StoreProductEditScreen(venueId: widget.venueId)),
-            ))
+            )))
           : null,
       body: Column(children: [
-        Center(heightFactor: 1, child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: AppSize.wide),
+        PageColumn(
           child: SizedBox(height: AppSize.touch, child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
@@ -141,7 +140,7 @@ class _StoreAdminHomeState extends State<StoreAdminHome> {
               _tabChip('revenue', Icons.bar_chart_outlined, tr('הכנסות', 'Revenue')),
             ],
           )),
-        )),
+        ),
         Expanded(child: switch (_tab) {
           'products' => _ProductsList(stream: _products, venueId: widget.venueId, readOnly: widget.readOnly),
           'revenue' => _StoreRevenue(stream: _revenue),

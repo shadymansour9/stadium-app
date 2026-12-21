@@ -11,7 +11,8 @@ class AppNavItem {
 }
 
 /// DESIGN.md 6: bg with a 1px top border; the active icon and label in
-/// accent, the others textSecondary; no indicator pill.
+/// accent, the others textSecondary; no indicator pill. The bar is as wide as
+/// the window, the tabs stay together in a centered column of 720.
 class AppBottomNav extends StatelessWidget {
   final List<AppNavItem> items;
   final int current;
@@ -23,7 +24,9 @@ class AppBottomNav extends StatelessWidget {
     final c = context.colors;
     return DecoratedBox(
       decoration: BoxDecoration(color: c.bg, border: Border(top: BorderSide(color: c.border))),
-      child: SafeArea(top: false, child: Row(children: [
+      child: SafeArea(top: false, child: Center(heightFactor: 1, child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: AppSize.column),
+        child: Row(children: [
         for (final it in items)
           Expanded(child: Semantics(
             identifier: it.semanticsId,
@@ -45,7 +48,8 @@ class AppBottomNav extends StatelessWidget {
               ),
             ),
           )),
-      ])),
+        ]),
+      ))),
     );
   }
 }

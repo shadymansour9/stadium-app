@@ -59,13 +59,10 @@ class LockedModuleCard extends StatelessWidget {
 }
 
 /// Shown above a module's screen when the plan is suspended or the trial is over.
-Widget readOnlyBanner() => Center(heightFactor: 1, child: ConstrainedBox(
-  constraints: const BoxConstraints(maxWidth: AppSize.wide),
-  child: Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.screen, AppSpace.s8, AppSpace.screen, 0),
-    child: AppNotice(icon: Icons.visibility_outlined, text: tr('צפייה בלבד כרגע. הנתונים שמורים. לפרטים, צרו קשר.',
-      'View only for now. Your data is kept. Contact us for details.')),
-  ),
+Widget readOnlyBanner() => PageColumn(child: Padding(
+  padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.screen, AppSpace.s8, AppSpace.screen, 0),
+  child: AppNotice(icon: Icons.visibility_outlined, text: tr('צפייה בלבד כרגע. הנתונים שמורים. לפרטים, צרו קשר.',
+    'View only for now. Your data is kept. Contact us for details.')),
 ));
 
 /// A paid module's screen inside its own page: locked card, or the screen

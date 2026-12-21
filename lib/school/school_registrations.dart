@@ -176,7 +176,7 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
                 if ((perGroup[e.key] ?? 0) > 0 && ((e.value['seatCount'] as num?) ?? 0) < ((e.value['capacity'] as num?) ?? 0)) e,
             ];
 
-            return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: AppSize.wide), child: Column(children: [
+            return PageColumn(child: Column(children: [
               SizedBox(height: 56, child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s8),
@@ -234,7 +234,7 @@ class _SchoolRegistrationsScreenState extends State<SchoolRegistrationsScreen> {
                   ]),
                 const SizedBox(height: AppSpace.s32),
               ])),
-            ])));
+            ]));
           },
         ),
       ),

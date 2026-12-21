@@ -289,16 +289,16 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
     final options = (sportDefaults[sportOf(widget.court)]!['slotOptions'] as List).cast<int>();
     final price = int.tryParse(_priceCtrl.text.trim());
     const gap = SizedBox(height: AppSpace.s24);
+    // Two columns side by side from 1000 wide (a computer, a big tablet), else one.
+    final wide = MediaQuery.sizeOf(context).width >= 1000;
     return Scaffold(
       appBar: AppTopBar(
         title: '',
         titleWidget: Semantics(identifier: 'court_settings_screen', container: true,
           child: Text('${tr('הגדרות', 'Settings')} · ${widget.court['name']}', style: context.text.h2, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        maxWidth: AppSize.wide,
+        maxWidth: wide ? AppSize.wide : AppSize.column,
       ),
-      // Phone: one column. Computer: two columns side by side.
-      body: LayoutBuilder(builder: (context, box) {
-        final wide = box.maxWidth >= 1000;
+      body: Builder(builder: (context) {
         final colA = <Widget>[
           AppTextField(
             controller: _phoneCtrl,

@@ -17,6 +17,14 @@ abstract final class AppTheme {
   static ThemeData dark() => _build(AppColors.dark, Brightness.dark);
   static ThemeData light() => _build(AppColors.light, Brightness.light);
 
+  /// On a tablet or a computer the dialogs and the messages at the bottom
+  /// stay 560 wide in the middle: Material stretches them with the window.
+  static ThemeData forWidth(ThemeData theme, double width) => width <= AppSize.dialog + 80 ? theme : theme.copyWith(
+    dialogTheme: theme.dialogTheme.copyWith(
+      insetPadding: EdgeInsets.symmetric(horizontal: (width - AppSize.dialog) / 2, vertical: AppSpace.s24)),
+    snackBarTheme: theme.snackBarTheme.copyWith(width: AppSize.dialog),
+  );
+
   static ThemeData _build(AppColors c, Brightness brightness) {
     final t = AppText.of(c);
     final light = brightness == Brightness.light;

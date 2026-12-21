@@ -231,8 +231,6 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
     );
   }
 
-  Widget _column(Widget child) => Center(heightFactor: 1, child: ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: AppSize.wide),
-    child: Padding(padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen), child: child),
-  ));
+  Widget _column(Widget child) => PageColumn(
+    child: Padding(padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen), child: child));
 }

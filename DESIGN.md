@@ -105,7 +105,7 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **`PrimaryButton`** — full width, height 52, radius md, `accent` fill, `onAccent` text (button style). Loading = small spinner in `onAccent`, same size. Disabled = `surfaceRaised` + `textDisabled`.
 - **`SecondaryButton`** — height 52, transparent, 1px `border`, `textPrimary`.
 - **`CompactButton`** — for actions inside a card: height 44, radius sm, 1px `border`, `label` text, optional icon; `danger: true` for the red one. Two or more sit in a `Wrap`; three equal ones in a row go without icons so the words fit in both languages.
-- **`ButtonWidth`** — wraps a page's main button: full width on a phone, at most 440 on a wide screen, from the start edge.
+- **`ButtonWidth`** — wraps a page's main button: full width on a phone, at most 440 on a wide screen (680 for two side by side), from the start edge.
 - **`GhostButton` / text link** — no border, `accent` (dark) / `accentText` (light).
 - **`DangerButton`** — like Secondary but `danger` text and border. Never a red fill.
 - **Third-party brand buttons** (`brand_button.dart`) — the one exception to "tokens only": a button that opens another company's app keeps that company's identity, the same in both themes.
@@ -135,17 +135,18 @@ Build these once in `lib/widgets/design/` and use them everywhere.
   - **Only real data, counted from finished bookings. No ratings, levels, stars or "form".** Games = in the game, didn't say no, not marked as a no-show. MVP = won the vote, once it closed. Attendance = came ÷ said "coming", no-shows included; "—" under 3 such games. Saying "no" in time costs nothing.
   - Profile shows the full card. Tapping a player in the match room shows the same numbers in the sheet, titled "משחקים ששיחקתם ביחד": only games you were both at, never their other games.
 - **`AppFormDialog`** — title, fields, then ghost cancel + `PrimaryButton`. Errors show inside the dialog. Long forms scroll; the buttons stay.
-- **`PageList`** — the body of every scrolling screen: centered column (720, or 1100 for admin and grids) with 20 px sides. **`AdaptiveGrid`** — cards in 1–3 columns by width, 12 px gaps in both directions; the grid owns the gaps, so cards have no outer margin.
+- **`PageList`** — the body of every scrolling screen: centered column (720, or 1100 for admin and grids) with 20 px sides. **`PageColumn`** — the same column for what sits above a list (search, chips). **`AdaptiveGrid`** — cards in 1–3 columns by width (a card is at least 400 wide before the row splits), 12 px gaps in both directions; the grid owns the gaps, so cards have no outer margin.
 - **`AppTopBar`** — `bg` background, no elevation, no divider, title `h2`. Icons `textSecondary` 22px.
   - Inner screens with a back button (Booking, Match room, …): title **centered**, round bordered back button at the start, optional round action at the end.
   - Main tab screens (Home, My bookings, Profile, …): logo/title at the **start**, no back button.
+  - **Tablets (iPad), upright and sideways:** a page never runs from edge to edge. Its column is 86% of the window, between 720 and its max (`AppSize.columnFor`): 720 of 834, 881 of 1024, 1027 of 1194, 1100 from 1280 up. The top bar, the page and the bottom bar use the same column. Never write a page width by hand; use `PageList`, `PageColumn`, `AppTopBar` and `AppBottomBar` with the same `maxWidth`.
   - Wide screens: the back button, title and actions stay **inside the centered content column** (same max width and 20 px padding as the page below: 720 on inner screens, 1100 on Home, grids and admin), never at the window's edges. Forms that are narrower than 720 pass their own width to the bar (`maxWidth`), so the back button always lines up with the edge of the page. A main tab's title must show in full on every width, up to 2560.
-- **Bottom navigation** — `bg` with 1px top `border`; active icon + label `accent`, inactive `textSecondary`; no indicator pill.
+- **Bottom navigation** — `bg` with 1px top `border`; active icon + label `accent`, inactive `textSecondary`; no indicator pill. The bar is as wide as the window; on a tablet or a computer the tabs stay together in a centered 720.
 - **`SectionHeader`** — `h2` title + optional ghost action at the end ("הכל / See all").
 - **`EmptyState`** — 48px outline icon in `textSecondary`, `h2` title, `body` subtitle, optional PrimaryButton. No emojis, no illustrations with colors. The content is at most 440 px wide, also on a desktop.
 - **Saved texts** (notifications): they stay in the language they were written in. Show them with `savedText()`, so Hebrew reads right on an English screen and "20:00 - 21:30" keeps its order.
 - **Loading** (`Skeleton`, `SkeletonList`) — skeleton blocks in `surfaceRaised` with a slow shimmer, matching the final layout. No full-screen spinners except splash.
-- **Bottom sheets / dialogs** — `surface`, radius lg on top corners, 4×36 grab handle in `border`.
+- **Bottom sheets / dialogs** — `surface`, radius lg on top corners, 4×36 grab handle in `border`. On a tablet or a computer: sheets at most 640, dialogs and snackbars at most 560, centered.
 - **Avatars** — circle, initials in `bodyStrong` on `surfaceRaised` when there's no photo.
 
 Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent set. Directional icons (arrows, chevrons) must flip in RTL.
@@ -169,7 +170,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
     - **Dark mode:** the video fades fully into `bg` BEFORE the next-game card — the card and everything below sit on solid `bg`.
     - **Light mode:** the hero is a dark band with rounded bottom corners (radius `lg` 24) that ends above the first card (16 px gap) — no fade into the light background.
     - **Text:** the header, greeting and subtitle align with the centered content column (same max width and 20 px padding as the cards), also on wide screens. The subtitle is one short line (e.g. "בוא נמצא לך מגרש"), max ~55% of the column width so it never runs over the ball; it truncates rather than wraps.
-  - Greeting `h1` + one muted line, then the **next-game card**: label "המשחק הבא · בעוד X ימים", big `display` time, date · venue, players count `12/14` + avatar stack + "חסרים עוד N".
+  - Greeting `h1` + one muted line, then the **next-game card**: label "המשחק הבא · בעוד X ימים", big `display` time, date · venue, players count `12/14` + avatar stack + "חסרים עוד N". From 1024 wide, Home's cards sit two abreast, equally tall.
   - **RSVP on the card:** if the user hasn't answered → `warning` badge "ממתין לאישור שלך", the line "אתה מגיע למשחק?", and two buttons side by side: `PrimaryButton` "מגיע" + `SecondaryButton` "לא מגיע". After "מגיע" → accent badge with a check icon "אישרת הגעה" and buttons become `PrimaryButton` "לחדר המשחק" + `SecondaryButton` "שינוי". After "לא מגיע" → `danger` badge "לא מגיע" + the same two buttons. "אולי" (answered in the match room) → `warning` badge "ענית אולי" and the card keeps asking. Uses the same attendance data as the match room.
   - **No game / not loaded:** "אין לך משחק בשבוע הקרוב" shows only when both lists (booked and joined) really loaded. If they didn't load → a `StadiumCard` "לא הצלחנו לטעון את המשחקים שלך" + `SecondaryButton` "נסה שוב".
   - Sports `AppChip`s → "מגרשים קרובים" list of `StadiumCard`s.
@@ -202,7 +203,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
 - **Profile:** the player card (below), then `RowGroup`s: personal details, account. Log out and delete account come last, in `danger`.
 - **Admin:** same components, denser: list rows height 56, tables use `label` text, stats cards show one big number (`display`) + caption.
   - Bottom navigation of five: Bookings, Schedule, Requests, Customers, More. The court's `AppChip`s stay on top of each tab.
-  - Grid column of 1100; cards two abreast on a desktop. Rare actions (change sport, remove a court) sit in a menu on the card, not as buttons.
+  - Grid column of 1100; cards two abreast on a desktop and on a tablet from 1024 wide. Rare actions (change sport, remove a court) sit in a menu on the card, not as buttons.
   - Approve, reject and paid are outlined buttons — lime fill is only for the one main action of the screen.
   - Hours, sums and phone numbers are always left-to-right inside Hebrew text (wrap them in `\u2066…\u2069`).
 
