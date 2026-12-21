@@ -65,7 +65,7 @@ async function registerOnce(db, {uid, regId, childId, groupId = "g1", planId = "
 
 before(async () => {
   env = await initializeTestEnvironment({
-    projectId: "demo-stadium",
+    projectId: process.env.RULES_PROJECT || "demo-stadium",
     firestore: {rules: fs.readFileSync(path.join(__dirname, "..", "firestore.rules"), "utf8")},
   });
 });
@@ -476,17 +476,58 @@ describe("match room (a booking's players)", () => {
     await assertFails(p2.doc("bookings/m1").update({"roster.parent1": "Someone"}));
   });
 
-  it("coming or not: only for yourself, only once you're in, only yes or no", async () => {
+  it("coming or not: only for yourself, only once you're in, yes, maybe or no", async () => {
     await assertSucceeds(parent(1).doc("bookings/m1").update({"attending.parent1": "yes"}));
     await assertSucceeds(parent(1).doc("bookings/m1").update({"attending.parent1": "no"}));
     await assertFails(parent(1).doc("bookings/m1").update({"attending.parent0": "no"}));
-    await assertFails(parent(1).doc("bookings/m1").update({"attending.parent1": "maybe"}));
+    await assertSucceeds(parent(1).doc("bookings/m1").update({"attending.parent1": "maybe"}));
+    for (const bad of ["later", "", true, 1]) await assertFails(parent(1).doc("bookings/m1").update({"attending.parent1": bad}));
     await assertFails(parent(3).doc("bookings/m1").update({"attending.parent3": "yes"}));
   });
 
   it("teams: the booker splits them, a player can't", async () => {
     await assertSucceeds(parent(0).doc("bookings/m1").update({teams: {parent0: "A", parent1: "B"}}));
     await assertFails(parent(1).doc("bookings/m1").update({teams: {parent1: "A"}}));
+  });
+
+  it("the booker answers only for themselves", async () => {
+    await assertSucceeds(parent(0).doc("bookings/m1").update({"attending.parent0": "maybe"}));
+    await assertFails(parent(0).doc("bookings/m1").update({"attending.parent1": "yes"}));
+  });
+
+  it("team size: 5, 6 or 7, only by the booker or the court's admin", async () => {
+    for (const n of [5, 6, 7]) await assertSucceeds(parent(0).doc("bookings/m1").update({teamSize: n}));
+    for (const bad of [4, 8, "6", null, 5.5]) await assertFails(parent(0).doc("bookings/m1").update({teamSize: bad}));
+    await assertFails(parent(1).doc("bookings/m1").update({teamSize: 6}));
+    await assertFails(parent(3).doc("bookings/m1").update({teamSize: 6}));
+    await assertSucceeds(admin("admin1@test.com").doc("bookings/m1").update({teamSize: 6}));
+    await assertFails(admin("admin2@test.com").doc("bookings/m1").update({teamSize: 5}));
+  });
+
+  it("teams: A, B and the bench C, nothing else; clearing works", async () => {
+    const m1 = parent(0).doc("bookings/m1");
+    await assertSucceeds(m1.update({teamSize: 5, teams: {parent0: "A", parent1: "C"}}));
+    await assertSucceeds(m1.update({"teams.parent1": "B"}));
+    await assertFails(m1.update({"teams.parent1": "D"}));
+    await assertFails(m1.update({teams: "A"}));
+    await assertFails(m1.update({teams: Object.fromEntries(Array.from({length: 31}, (_, i) => [`p${i}`, "A"]))}));
+    await assertSucceeds(m1.update({teams: require("firebase/compat/app").default.firestore.FieldValue.delete()}));
+  });
+
+  it("an older booking with odd team data can still be joined, left and paid", async () => {
+    const {FieldValue} = require("firebase/compat/app").default.firestore;
+    await seed({"bookings/m2": {userId: "parent0", playerIds: ["parent0", "parent1"], players: ["Dana", "Avi"],
+      roster: {parent0: "Dana", parent1: "Avi"}, teams: {parent0: "A", gone: "X"}, stadiumId: "s1", date: "5/12", time: "18:00 - 20:00", maxPlayers: 15}});
+    await assertSucceeds(parent(2).doc("bookings/m2").update({players: FieldValue.arrayUnion("Moshe"), playerIds: FieldValue.arrayUnion("parent2"), "roster.parent2": "Moshe"}));
+    await assertSucceeds(parent(1).doc("bookings/m2").update({"attending.parent1": "yes"}));
+    await assertSucceeds(admin("admin1@test.com").doc("bookings/m2").update({paymentStatus: "paid"}));
+  });
+
+  it("a new booking can't start with made-up teams", async () => {
+    const booking = {userId: "parent0", playerIds: ["parent0"], players: ["Dana"], stadiumId: "s1", date: "6/12", time: "18:00 - 20:00", maxPlayers: 15};
+    await assertSucceeds(parent(0).doc("bookings/n1").set(booking));
+    await assertFails(parent(0).doc("bookings/n2").set({...booking, teamSize: 9}));
+    await assertFails(parent(0).doc("bookings/n3").set({...booking, teams: {parent0: "Z"}}));
   });
 
   it("MVP: one vote each, not for yourself, only players vote and get votes", async () => {

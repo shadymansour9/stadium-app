@@ -4,6 +4,7 @@ import '../theme/colors.dart' show toggleAppTheme;
 import '../widgets/design/design.dart';
 import 'booking_preview_screen.dart';
 import 'home_preview_screen.dart';
+import 'match_preview_screen.dart';
 
 // ==================== DESIGN PREVIEW (debug builds only) ====================
 // Every Night Match token and component in every state, in the current
@@ -12,11 +13,12 @@ import 'home_preview_screen.dart';
 
 /// The preview page for a route name: /design-preview, or a screen
 /// fixture (/design-preview/home, home-yes, home-no, home-nogame,
-/// home-guest, booking).
+/// home-guest, booking, match and its variants; add /en for English).
 Widget designPreviewFor(String name) {
   final page = Uri.parse(name).pathSegments;
   if (page.length > 1 && page[1].startsWith('home')) return HomePreviewScreen(variant: page[1]);
   if (page.length > 1 && page[1] == 'booking') return const BookingPreviewScreen();
+  if (page.length > 1 && page[1].startsWith('match')) return MatchPreviewScreen(variant: page[1]);
   return const DesignPreviewScreen();
 }
 

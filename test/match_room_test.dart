@@ -1,0 +1,207 @@
+// The match room on screen: RSVP with "maybe", the pitch in both directions,
+// the bench and the waiting list, the limit note, who may edit, MVP.
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:stadium_app/home/match_pitch.dart';
+import 'package:stadium_app/home/match_room.dart';
+import 'package:stadium_app/screens/match_preview_screen.dart';
+import 'package:stadium_app/services/catalog.dart';
+import 'package:stadium_app/services/lang.dart';
+import 'package:stadium_app/widgets/design/design.dart';
+
+class Saved {
+  final answers = <String>[];
+  final teams = <(Map<String, String>, int)>[];
+  final votes = <String>[];
+}
+
+Future<Saved> pumpRoom(WidgetTester tester, Map<String, dynamic> b, {String uid = 'p0', Map<String, String> votes = const {},
+    bool light = false, bool hebrew = true, bool still = true, Size size = const Size(390, 2400)}) async {
+  isHebrew = hebrew;
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  addTearDown(() => isHebrew = true);
+  final saved = Saved();
+  await tester.pumpWidget(MaterialApp(
+    theme: light ? AppTheme.light() : AppTheme.dark(),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: still),
+      child: Directionality(textDirection: hebrew ? TextDirection.rtl : TextDirection.ltr, child: child!)),
+    home: MatchRoomView(bookingId: 'b1', b: b, uid: uid, votes: votes,
+      onAnswer: (v) async => saved.answers.add(v),
+      onTeams: (t, s) async => saved.teams.add((t, s)),
+      onClearTeams: () async {},
+      onVote: (id) async => saved.votes.add(id)),
+  ));
+  await tester.pump(const Duration(milliseconds: 300));
+  return saved;
+}
+
+void main() {
+  final now = DateTime.now();
+
+  testWidgets('RSVP: three answers, "maybe" is saved', (tester) async {
+    final saved = await pumpRoom(tester, sampleMatch('match', now));
+    await tester.tap(find.text('אולי'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(saved.answers, ['maybe']);
+  });
+
+  testWidgets('maybe players have their own row, off the pitch and the bench', (tester) async {
+    await pumpRoom(tester, sampleMatch('match-waiting', now)); // p17 maybe, p18 no, p19 no answer
+    expect(find.text('אולי · 1'), findsOneWidget);
+    final row = find.bySemanticsIdentifier('answers_maybe');
+    expect(find.descendant(of: row, matching: find.text('ניר אלון')), findsOneWidget);
+    expect(find.descendant(of: find.byType(MatchPitch), matching: find.text('ניר')), findsNothing);
+    expect(find.descendant(of: find.bySemanticsIdentifier('match_bench'), matching: find.text('ניר')), findsNothing);
+  });
+
+  testWidgets('17 in fives: five on the bench, two marked as waiting', (tester) async {
+    await pumpRoom(tester, sampleMatch('match-waiting', now));
+    expect(find.text('17 שחקנים · 3 קבוצות'), findsOneWidget);
+    final bench = find.bySemanticsIdentifier('match_bench');
+    expect(find.descendant(of: bench, matching: find.byType(AppAvatar)), findsNWidgets(7));
+    expect(find.descendant(of: bench, matching: find.text('בהמתנה')), findsOneWidget);
+  });
+
+  testWidgets('8 in fives: 4 against 4 and no bench', (tester) async {
+    await pumpRoom(tester, sampleMatch('match-few', now));
+    expect(find.descendant(of: find.byType(MatchPitch), matching: find.byType(AppAvatar)), findsNWidgets(8));
+    expect(find.bySemanticsIdentifier('match_bench'), findsNothing);
+    expect(find.text('8 שחקנים · 2 קבוצות'), findsOneWidget);
+  });
+
+  testWidgets('the limit note shows only when three teams do not fit', (tester) async {
+    await pumpRoom(tester, sampleMatch('match-limit', now));
+    expect(find.textContaining('המגרש מוגבל ל-15 שחקנים'), findsOneWidget);
+    await pumpRoom(tester, sampleMatch('match-few', now)); // fives, limit 15
+    expect(find.textContaining('מוגבל'), findsNothing);
+  });
+
+  testWidgets('picking sizes: saved with the teams once drawn', (tester) async {
+    final saved = await pumpRoom(tester, sampleMatch('match', now)); // 18 in sixes
+    await tester.tap(find.text('חמישיות'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(saved.teams.single.$2, 5);
+    final t = saved.teams.single.$1;
+    expect([for (final k in ['A', 'B', 'C']) t.values.where((v) => v == k).length], [5, 5, 8]);
+  });
+
+  testWidgets('before the draw: a size and a draw, only coming players', (tester) async {
+    final saved = await pumpRoom(tester, sampleMatch('match-empty', now)); // 6 coming, 6 not
+    expect(find.textContaining('עוד לא הוגרלו קבוצות'), findsOneWidget);
+    await tester.tap(find.text('שביעיות'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(saved.teams, isEmpty);
+    await tester.tap(find.text('הגרל קבוצות'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(saved.teams.single.$2, 7);
+    expect(saved.teams.single.$1.keys.toSet(), {for (var i = 0; i < 6; i++) 'p$i'});
+  });
+
+  testWidgets('a player who is not the booker: no draw, no sizes to pick, no moving', (tester) async {
+    await pumpRoom(tester, sampleMatch('match', now), uid: 'p3');
+    expect(find.text('הגרלה מחדש'), findsNothing);
+    expect(find.text('שישיות'), findsOneWidget);
+    expect(find.text('חמישיות'), findsNothing);
+    await tester.tap(find.text('מוחמד').first);
+    await tester.pumpAndSettle();
+    expect(find.text('מוחמד עלי'), findsOneWidget);
+    expect(find.text('להעביר ל...'), findsNothing);
+  });
+
+  testWidgets('the booker moves a player into a full team by swapping', (tester) async {
+    final saved = await pumpRoom(tester, sampleMatch('match', now), size: const Size(390, 1400));
+    await tester.tap(find.descendant(of: find.bySemanticsIdentifier('match_bench'), matching: find.text('גיא')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsIdentifier('move_to_A'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('מי מתחלף עם גיא רון?'), findsOneWidget);
+    await tester.tap(find.text('יוסי כהן').last);
+    await tester.pumpAndSettle();
+    final t = saved.teams.single.$1;
+    expect((t['p12'], t['p0']), ('A', 'C'));
+  });
+
+  for (final hebrew in [true, false]) {
+    testWidgets('pitch: team A on the start side, B mirrored (${hebrew ? 'Hebrew' : 'English'})', (tester) async {
+      await pumpRoom(tester, sampleMatch('match', now), hebrew: hebrew);
+      final pitch = tester.getRect(find.byType(MatchPitch));
+      double x(String name) => tester.getCenter(find.descendant(of: find.byType(MatchPitch), matching: find.text(name))).dx;
+      final keeperA = x('יוסי'), keeperB = x('אלון');
+      if (hebrew) {
+        expect(keeperA, greaterThan(pitch.center.dx));
+        expect(keeperB, lessThan(pitch.center.dx));
+      } else {
+        expect(keeperA, lessThan(pitch.center.dx));
+        expect(keeperB, greaterThan(pitch.center.dx));
+      }
+      expect((keeperA - pitch.center.dx).abs(), closeTo((keeperB - pitch.center.dx).abs(), 1));
+    });
+  }
+
+  testWidgets('nothing on the pitch overlaps or leaves it, 5 to 7 a side on a phone', (tester) async {
+    for (final n in [5, 6, 7]) {
+      final b = sampleMatch('match', now)..['maxPlayers'] = 21;
+      b['teamSize'] = n;
+      b['teams'] = {for (var i = 0; i < 18; i++) 'p$i': i < n ? 'A' : i < n * 2 ? 'B' : 'C'};
+      await pumpRoom(tester, b, size: const Size(360, 2400));
+      expect(tester.takeException(), isNull);
+      final pitch = tester.getRect(find.byType(MatchPitch));
+      final circles = [for (final e in find.descendant(of: find.byType(MatchPitch), matching: find.byType(AppAvatar)).evaluate())
+        tester.getRect(find.byWidget(e.widget))];
+      expect(circles.length, n * 2);
+      for (var i = 0; i < circles.length; i++) {
+        expect(pitch.contains(circles[i].topLeft) && pitch.contains(circles[i].bottomRight), isTrue);
+        for (var j = i + 1; j < circles.length; j++) {
+          expect(circles[i].overlaps(circles[j]), isFalse, reason: '$n a side: $i and $j');
+        }
+      }
+    }
+  });
+
+  testWidgets('MVP: vote for someone else, then the name on the pitch', (tester) async {
+    final saved = await pumpRoom(tester, sampleMatch('match-vote', now));
+    expect(find.descendant(of: find.bySemanticsIdentifier('mvp_vote'), matching: find.text('יוסי כהן')), findsNothing);
+    expect(find.textContaining('MVP ·'), findsNothing); // hidden until you vote
+    await tester.tap(find.descendant(of: find.bySemanticsIdentifier('mvp_vote'), matching: find.text('דניאל לוי')));
+    expect(saved.votes, ['p2']);
+    await pumpRoom(tester, sampleMatch('match-over', now), votes: {'p0': 'p1', 'p2': 'p1', 'p3': 'p8'});
+    expect(find.text('MVP · מוחמד'), findsOneWidget);
+    expect(find.text('MVP: מוחמד עלי'), findsOneWidget);
+    expect(find.text('הזמן חברים'), findsNothing); // the game is over
+  });
+
+  testWidgets('padel: two sides, no pitch, no sizes, no limit note', (tester) async {
+    final b = sampleMatch('match', now)
+      ..['sport'] = kSportPadel
+      ..['maxPlayers'] = 4
+      ..['playerIds'] = ['p0', 'p1', 'p2', 'p3']
+      ..['teams'] = {'p0': 'A', 'p1': 'B', 'p2': 'A', 'p3': 'B'};
+    await pumpRoom(tester, b);
+    expect(find.byType(MatchPitch), findsNothing);
+    expect(find.text('חמישיות'), findsNothing);
+    expect(find.textContaining('מוגבל'), findsNothing);
+    expect(find.text('קבוצה א׳'), findsOneWidget);
+  });
+
+  testWidgets('the ball rolls, and rests with reduced motion', (tester) async {
+    await pumpRoom(tester, sampleMatch('match', now), still: false);
+    expect(tester.hasRunningAnimations, isTrue);
+    await pumpRoom(tester, sampleMatch('match', now));
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  for (final v in ['match', 'match-waiting', 'match-few', 'match-empty', 'match-limit', 'match-vote', 'match-over']) {
+    for (final (light, hebrew, width) in [(false, true, 360.0), (true, false, 390.0), (true, true, 1440.0)]) {
+      testWidgets('$v fits (${light ? 'light' : 'dark'}, ${hebrew ? 'he' : 'en'}, $width)', (tester) async {
+        await pumpRoom(tester, sampleMatch(v, now), light: light, hebrew: hebrew, size: Size(width, 2400));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+}

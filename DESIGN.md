@@ -115,7 +115,10 @@ Build these once in `lib/widgets/design/` and use them everywhere.
   - selected: `accent` fill + `onAccent` text and dot
   - booked: `bg` fill + 1px `border` + `textDisabled` text and dot, line-through not used
   - mine: 1.5px `accentText` border (= `accent` in dark) + "שלך / Yours" caption + the free dot
-- **`AppChip` (filters, sport type)** — height 36, radius full, unselected `surface` + border; selected `accentSoft` bg + `accent` text. Chips sit in one row that wraps (`Wrap`), never one chip per line. Every label goes through `tr()` — no English in Hebrew mode.
+- **`AppChip` (filters, sport type)** — height 36, radius full, unselected `surface` + border; selected `accentSoft` bg + `accent` text. Chips sit in one row that wraps (`Wrap`), never one chip per line. `dense` (side padding 12) for a short row that shares its line with a title. Every label goes through `tr()` — no English in Hebrew mode.
+- **`AppSegmented`** (RSVP, My bookings tabs) — height 52 track on `surface` + 1px `border`, radius md, equal parts; selected part = `accent` fill + `onAccent`, others `textSecondary`. Nothing selected is allowed (not answered yet).
+- **`AppNotice`** — one short note inside the page: `surface` + 1px `border`, `warning` info icon, `label` text in `textPrimary`. For limits and things to know, not for errors.
+- **`AppBottomBar`** — the sticky bar of an inner screen: `surface`, 1px top `border`, its content inside the centered column, above the safe area.
 - **`StatusBadge`** — caption text, radius sm, padding 4×8, bg = status color @ 14%, text = status color.
 - **`AppTextField`** — height 52, `surface`, 1px `border`, radius md, label above field (label style, `textSecondary`), focus = 1.5px `accent` border. Errors in `danger` label under the field.
 - **`AppTopBar`** — `bg` background, no elevation, no divider, title `h2`. Icons `textSecondary` 22px.
@@ -151,7 +154,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
     - **Light mode:** the hero is a dark band with rounded bottom corners (radius `lg` 24) that ends above the first card (16 px gap) — no fade into the light background.
     - **Text:** the header, greeting and subtitle align with the centered content column (same max width and 20 px padding as the cards), also on wide screens. The subtitle is one short line (e.g. "בוא נמצא לך מגרש"), max ~55% of the column width so it never runs over the ball; it truncates rather than wraps.
   - Greeting `h1` + one muted line, then the **next-game card**: label "המשחק הבא · בעוד X ימים", big `display` time, date · venue, players count `12/14` + avatar stack + "חסרים עוד N".
-  - **RSVP on the card:** if the user hasn't answered → `warning` badge "ממתין לאישור שלך", the line "אתה מגיע למשחק?", and two buttons side by side: `PrimaryButton` "מגיע" + `SecondaryButton` "לא מגיע". After "מגיע" → accent badge with a check icon "אישרת הגעה" and buttons become `PrimaryButton` "לחדר המשחק" + `SecondaryButton` "שינוי". After "לא מגיע" → `danger` badge "לא מגיע" + the same two buttons. Uses the same attendance data as the match room.
+  - **RSVP on the card:** if the user hasn't answered → `warning` badge "ממתין לאישור שלך", the line "אתה מגיע למשחק?", and two buttons side by side: `PrimaryButton` "מגיע" + `SecondaryButton` "לא מגיע". After "מגיע" → accent badge with a check icon "אישרת הגעה" and buttons become `PrimaryButton` "לחדר המשחק" + `SecondaryButton` "שינוי". After "לא מגיע" → `danger` badge "לא מגיע" + the same two buttons. "אולי" (answered in the match room) → `warning` badge "ענית אולי" and the card keeps asking. Uses the same attendance data as the match room.
   - Sports `AppChip`s → "מגרשים קרובים" list of `StadiumCard`s.
 - **Venue / booking:** venue photo (radius md, 16:9) → name `h1` + city `label` → date strip (7 days, selected = accent fill) → grid of `SlotPill`s (3 columns) → sticky bottom bar on `surface` with price (`display` small/`h1`) + PrimaryButton.
   - Inner screen: `AppTopBar` "הזמנת מגרש" centered, round back at the start, one round action at the end: the court's link. On phones it opens the system share sheet (share icon); on the website it copies the link (link icon). Content in one centered column (max 720).
@@ -164,11 +167,20 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
 - **My bookings:** segmented control (Upcoming / Past) → cards: date column at start (day number in `h1`, month in `caption`), details, `StatusBadge` at end.
 - **Match room:**
   - Header card: big time, date · venue, `StatusBadge` "מאושר · בעוד X ימים", join code (tabular, letter-spaced) with copy.
-  - RSVP segmented control: מגיע / אולי / לא מגיע (selected = accent fill).
-  - **Teams — usually 3 teams:** section title "קבוצות" + "N שחקנים · 3 קבוצות", and a team-size selector `AppChip`s: חמישיות (5) / שישיות (6) / שביעיות (7).
-  - **Pitch lineup:** a drawn pitch (`#15301F`, white lines at 22% opacity, faint vertical stripes), height ~280. Team A (accent) on the right half, Team B (blue) on the left half, mirrored. Each player = 34 px circle with initial + name label (11 px, on a dark 55% pill). Formations per half: 5 = GK, 2 DEF, 2 FWD; 6 = GK, 2 DEF, 1 MID, 2 FWD; 7 = GK, 3 DEF, 2 MID, 1 FWD. MVP = white 3 px ring + small accent tag "MVP · name" in the pitch corner. Legend above the pitch: Team A · "על המגרש" · Team B.
-  - **Bench card:** `StadiumCard` "קבוצה ג׳ · על הספסל" with purple dot, caption "עולה נגד המנצחת", and a row of purple player circles.
-  - Footer: `PrimaryButton` "הזמן חברים".
+  - RSVP segmented control: מגיע / אולי / לא מגיע (selected = accent fill). "אולי" is not coming yet: never on the pitch or the bench, never in the draw.
+  - **Teams — usually 3 teams:** section title "קבוצות" + "N שחקנים · 3 קבוצות", and a team-size selector `AppChip`s: חמישיות (5) / שישיות (6) / שביעיות (7) on the same line. Only the booker picks; everyone else sees the size in play as one chip.
+    - The draw uses only players who said they're coming. Two full teams play, the third is on the bench.
+    - Fewer than two full teams: split evenly (8 in fives → 4 and 4), no bench.
+    - More than three full teams: the extra players, in sign-up order, sit at the bottom of the bench card under a `warning` badge "בהמתנה".
+    - Changing the size keeps everyone's team where it can: growing takes from the bench, shrinking sends the latest sign-ups to it.
+    - Three teams above the game's player limit → `AppNotice` "המגרש מוגבל ל-N שחקנים — בקש מבעל המגרש להגדיל". Nobody is cut silently and the limit is never changed for the owner.
+    - `SecondaryButton` "הגרל קבוצות" / "הגרלה מחדש" under the bench + ghost "בטל חלוקה". Booker only, until the game ends.
+  - **Pitch lineup:** a drawn pitch (`#15301F`, white lines at 22% opacity, faint vertical stripes), height ~280. Team A (accent) on the start half (right in Hebrew, left in English), Team B (blue) mirrored on the other. Each player = 34 px circle with initial + name label (11 px, on a dark 55% pill). Formations per half: 5 = GK, 2 DEF, 2 FWD; 6 = GK, 2 DEF, 1 MID, 2 FWD; 7 = GK, 3 DEF, 2 MID, 1 FWD. MVP = white 3 px ring + small accent tag "MVP · name" in the pitch corner. Legend above the pitch: Team A · "על המגרש" · Team B. The ball rests beside a player, never on a name. Tapping a player opens a sheet; the booker can move them, and into a full team it's a swap.
+  - **Bench card:** `StadiumCard` "קבוצה ג׳ · על הספסל" with purple dot, caption "עולה נגד המנצחת", and a row of purple player circles with their names.
+  - **"מי מגיע?" card:** the players bar (12/14 · חסרים 2 · ₪ per player), then one small row each for אולי, עוד לא ענו and לא מגיעים; before the draw also מגיעים. `BrandButton` WhatsApp to ask the group.
+  - **After the game:** no RSVP and no footer. The MVP vote (3 days, one vote each), then the result card; the result stays hidden until you voted.
+  - Padel and tennis: two sides as rows of circles in one card. No pitch lineup, bench or team size.
+  - Footer: `PrimaryButton` "הזמן חברים" in the `AppBottomBar`.
 - **Admin:** same components, denser: list rows height 56, tables use `label` text, stats cards show one big number (`display`) + caption.
 
 ---

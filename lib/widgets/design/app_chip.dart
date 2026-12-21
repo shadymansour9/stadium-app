@@ -10,7 +10,9 @@ class AppChip extends StatelessWidget {
   final VoidCallback? onTap;
   final IconData? icon;
   final String? semanticsId;
-  const AppChip({super.key, required this.label, this.selected = false, this.onTap, this.icon, this.semanticsId});
+  /// Less side padding, for a short row that shares its line with a title.
+  final bool dense;
+  const AppChip({super.key, required this.label, this.selected = false, this.onTap, this.icon, this.semanticsId, this.dense = false});
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +34,7 @@ class AppChip extends StatelessWidget {
             duration: AppMotion.fast,
             curve: AppMotion.curve,
             height: AppSize.chip,
-            padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.s16),
+            padding: EdgeInsetsDirectional.symmetric(horizontal: dense ? AppSpace.s12 : AppSpace.s16),
             decoration: BoxDecoration(
               color: selected ? c.accentSoft : c.surface,
               borderRadius: radius,

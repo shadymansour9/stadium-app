@@ -6,10 +6,11 @@ import '../services/lang.dart';
 // ==================== ATTENDANCE ====================
 // Who is coming to a booking: one source for Home's next-game card and the
 // match room. Lives on the booking doc: roster (uid -> name), attending
-// (uid -> 'yes' | 'no'). Firestore rules let a player change only their own
-// entry, and only to these two values.
+// (uid -> 'yes' | 'maybe' | 'no'). Firestore rules let a player change only
+// their own entry, and only to these values. "Maybe" doesn't count as coming.
 
 const String kAttendYes = 'yes';
+const String kAttendMaybe = 'maybe';
 const String kAttendNo = 'no';
 
 /// uid -> name of a booking's players: the roster, else names by position
@@ -24,7 +25,7 @@ Map<String, String> bookingRoster(Map<String, dynamic> b) {
   };
 }
 
-/// uid -> 'yes' | 'no' for the players who answered.
+/// uid -> 'yes' | 'maybe' | 'no' for the players who answered.
 Map<String, String> bookingAttendance(Map<String, dynamic> b) =>
     ((b['attending'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
 
@@ -37,7 +38,7 @@ class GameAttendance {
   /// Names of the players who said they're coming, in roster order.
   final List<String> coming;
   final int max;
-  /// This player's answer: 'yes', 'no' or null (not answered).
+  /// This player's answer: 'yes', 'maybe', 'no' or null (not answered).
   final String? mine;
   const GameAttendance({required this.coming, required this.max, required this.mine});
 
@@ -51,7 +52,7 @@ GameAttendance attendanceOf(Map<String, dynamic> b, String uid) {
   return GameAttendance(
     coming: [for (final e in roster.entries) if (att[e.key] == kAttendYes) e.value],
     max: bookingMaxPlayers(b),
-    mine: mine == kAttendYes || mine == kAttendNo ? mine : null,
+    mine: const {kAttendYes, kAttendMaybe, kAttendNo}.contains(mine) ? mine : null,
   );
 }
 

@@ -35,6 +35,8 @@ void main() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     isLightMode = prefs.getBool('lightMode') ?? false;
+    // Debug builds: a design preview ending in /en opens in English.
+    if (kDebugMode && Uri.base.fragment.startsWith('/design-preview') && Uri.base.fragment.endsWith('/en')) isHebrew = false;
     seenWelcome = prefs.getBool('seenWelcome') ?? false;
   } catch (_) {/* keep the default look */}
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);

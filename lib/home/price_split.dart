@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../games/games_logic.dart';
-import '../theme/colors.dart';
 import '../services/lang.dart';
 import '../widgets/design/design.dart';
 
@@ -76,29 +75,32 @@ class _PriceSplitRowState extends State<PriceSplitRow> {
 Widget playersFill({required int have, required int max, int amount = 0}) {
   final missing = math.max(0, max - have);
   final share = splitPrice(amount, max);
+  return Builder(builder: (context) {
+  final c = context.colors;
+  final t = context.text;
   return Semantics(
     identifier: 'players_fill',
     container: true,
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
       Row(children: [
-        Text('$have/$max ${tr('שחקנים', 'players')}', style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
-        const SizedBox(width: 6),
-        Text(missing == 0 ? tr('· מלא ✓', '· full ✓') : tr('· חסרים $missing', '· $missing missing'),
-          style: TextStyle(color: missing == 0 ? accentGreen : accentAmber, fontSize: 13, fontWeight: FontWeight.w800)),
-        const Spacer(),
-        if (share > 0)
-          Text(tr('₪$share לשחקן', '₪$share a player'), style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
+        Expanded(child: Text.rich(TextSpan(children: [
+          TextSpan(text: '$have/$max ${tr('שחקנים', 'players')}', style: t.label.tabular.copyWith(color: c.textPrimary)),
+          TextSpan(text: missing == 0 ? tr(' · מלא', ' · full') : tr(' · חסרים $missing', ' · $missing missing'),
+            style: t.label.copyWith(color: missing == 0 ? c.accentText : c.warning)),
+        ]))),
+        if (share > 0) Text(tr('₪$share לשחקן', '₪$share a player'), style: t.label.tabular),
       ]),
-      const SizedBox(height: 6),
+      const SizedBox(height: AppSpace.s8),
       ClipRRect(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(AppRadius.full),
         child: LinearProgressIndicator(
           value: max <= 0 ? 0 : (have / max).clamp(0.0, 1.0),
-          minHeight: 6,
-          backgroundColor: borderColor,
-          color: accentGreen,
+          minHeight: 4,
+          backgroundColor: c.surfaceRaised,
+          color: c.accentText,
         ),
       ),
     ]),
   );
+  });
 }

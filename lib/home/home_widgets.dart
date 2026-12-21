@@ -114,9 +114,11 @@ class _NextGameViewState extends State<NextGameView> {
     final g = widget.game;
     final a = widget.attendance;
     final mine = a.mine;
-    final ask = mine == null || _changing;
+    // "Maybe" isn't an answer the group can count on: Home keeps asking.
+    final ask = mine == null || mine == kAttendMaybe || _changing;
     final badge = switch (mine) {
       kAttendYes => StatusBadge(label: tr('אישרת הגעה', "You're in"), icon: Icons.check_rounded),
+      kAttendMaybe => StatusBadge(label: tr('ענית אולי', 'You said maybe'), tone: StatusTone.warning),
       kAttendNo => StatusBadge(label: tr('לא מגיע', 'Not coming'), tone: StatusTone.danger),
       _ => StatusBadge(label: tr('ממתין לאישור שלך', 'Waiting for you'), tone: StatusTone.warning),
     };

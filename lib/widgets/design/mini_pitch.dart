@@ -6,15 +6,18 @@ import '../../theme/app_colors.dart';
 /// penalty boxes; small thumbnails can leave them out.
 class MiniPitch extends StatelessWidget {
   final bool boxes;
-  const MiniPitch({super.key, this.boxes = true});
+  /// Between the edge and the side lines; by default a tenth of the height.
+  final double? margin;
+  const MiniPitch({super.key, this.boxes = true, this.margin});
 
   @override
-  Widget build(BuildContext context) => CustomPaint(painter: _MiniPitchPainter(boxes), child: const SizedBox.expand());
+  Widget build(BuildContext context) => CustomPaint(painter: _MiniPitchPainter(boxes, margin), child: const SizedBox.expand());
 }
 
 class _MiniPitchPainter extends CustomPainter {
   final bool boxes;
-  const _MiniPitchPainter(this.boxes);
+  final double? margin;
+  const _MiniPitchPainter(this.boxes, this.margin);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -29,7 +32,7 @@ class _MiniPitchPainter extends CustomPainter {
       ..color = Colors.white.withValues(alpha: 0.22)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
-    final m = (w < h ? w : h) * 0.1;
+    final m = margin ?? (w < h ? w : h) * 0.1;
     final field = Rect.fromLTRB(m, m, w - m, h - m);
     canvas.drawRect(field, line);
     // Portrait thumbnails run the pitch top to bottom.
@@ -54,5 +57,5 @@ class _MiniPitchPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_MiniPitchPainter old) => old.boxes != boxes;
+  bool shouldRepaint(_MiniPitchPainter old) => old.boxes != boxes || old.margin != margin;
 }

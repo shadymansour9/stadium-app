@@ -102,7 +102,13 @@ void main() {
     });
 
     test('an unknown answer counts as not answered', () {
-      expect(attendanceOf({...b, 'attending': {'me': 'maybe'}}, 'me').mine, isNull);
+      expect(attendanceOf({...b, 'attending': {'me': 'perhaps'}}, 'me').mine, isNull);
+    });
+
+    test('"maybe" is an answer, but not a coming player', () {
+      final a = attendanceOf({...b, 'attending': {'me': 'maybe'}}, 'me');
+      expect(a.mine, kAttendMaybe);
+      expect(a.coming, isEmpty);
     });
 
     test('no number on the booking: the sport default', () {
@@ -154,6 +160,15 @@ void main() {
       expect(answers, ['room', kAttendNo]);
       // Saved: back to the room button.
       expect(find.text('לחדר המשחק'), findsOneWidget);
+    });
+
+    testWidgets('maybe: a warning badge, and Home keeps asking', (tester) async {
+      final answers = await pump(tester, kAttendMaybe);
+      expect(find.text('ענית אולי'), findsOneWidget);
+      expect(find.text('אתה מגיע למשחק?'), findsOneWidget);
+      await tester.tap(find.text('מגיע'));
+      await tester.pump();
+      expect(answers, [kAttendYes]);
     });
 
     testWidgets('not coming: danger badge', (tester) async {
