@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_dimens.dart';
+import '../../theme/app_theme.dart';
 import 'buttons.dart';
 
 // ==================== BRAND BUTTONS ====================
@@ -12,22 +13,27 @@ enum Brand {
   waze('waze'),
   googleMaps('google_maps'),
   whatsapp('whatsapp'),
-  google('google');
+  google('google'),
+  /// No file: the logo is the font's own Apple icon.
+  apple(null);
 
-  final String file;
+  final String? file;
   const Brand(this.file);
 }
 
-/// The brand's own logo in its own colours, the same in both themes.
+/// The brand's own logo in its own colours, the same in both themes. Only
+/// Apple's changes: black on light, white on dark, as Apple asks.
 class BrandLogo extends StatelessWidget {
   final Brand brand;
   final double size;
   const BrandLogo(this.brand, {super.key, this.size = AppSize.icon});
 
   @override
-  Widget build(BuildContext context) => Image.asset('assets/brands/${brand.file}.png',
-    width: size, height: size, fit: BoxFit.contain, filterQuality: FilterQuality.medium,
-    gaplessPlayback: true, excludeFromSemantics: true);
+  Widget build(BuildContext context) => brand == Brand.apple
+    ? Icon(Icons.apple, size: size, color: context.isLight ? BrandColors.appleOnLight : BrandColors.appleOnDark)
+    : Image.asset('assets/brands/${brand.file}.png',
+      width: size, height: size, fit: BoxFit.contain, filterQuality: FilterQuality.medium,
+      gaplessPlayback: true, excludeFromSemantics: true);
 }
 
 /// A [SecondaryButton] (neutral border and text) with the brand's logo.

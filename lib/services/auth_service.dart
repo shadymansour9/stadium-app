@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -20,9 +20,20 @@ import '../widgets/design/design.dart';
 class _DeleteCancelled implements Exception {}
 
 /// Firebase deletes an account only right after a sign-in, so the person
-/// signs in once more (Google, or their password) before anything is erased.
-Future<void> _reauthenticateForDelete(BuildContext context, User user) async {
+/// signs in once more (Apple, Google, or their password) before anything is
+/// erased. For Apple this returns the code that [_revokeApple] needs.
+Future<String?> _reauthenticateForDelete(BuildContext context, User user) async {
   final providers = user.providerData.map((p) => p.providerId).toSet();
+  if (offersAppleSignIn && providers.contains('apple.com')) {
+    final UserCredential cred;
+    try {
+      cred = await user.reauthenticateWithProvider(AppleAuthProvider());
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'canceled') throw _DeleteCancelled();
+      rethrow;
+    }
+    return cred.additionalUserInfo?.authorizationCode;
+  }
   if (providers.contains('google.com')) {
     if (kIsWeb) {
       await user.reauthenticateWithPopup(GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'}));
@@ -41,7 +52,7 @@ Future<void> _reauthenticateForDelete(BuildContext context, User user) async {
       }
       await user.reauthenticateWithCredential(GoogleAuthProvider.credential(idToken: account.authentication.idToken));
     }
-    return;
+    return null;
   }
   final email = user.email;
   if (email == null) throw _DeleteCancelled();
@@ -58,6 +69,18 @@ Future<void> _reauthenticateForDelete(BuildContext context, User user) async {
   disposeAfterDialog(passCtrl);
   if (pass == null || pass.isEmpty) throw _DeleteCancelled();
   await user.reauthenticateWithCredential(EmailAuthProvider.credential(email: email, password: pass));
+  return null;
+}
+
+/// Apple requires that deleting the account also disconnects it from the
+/// person's Apple ID. If that fails the account is still deleted: they can
+/// disconnect it themselves in the iPhone's settings.
+Future<void> _revokeApple(String authorizationCode) async {
+  try {
+    await FirebaseAuth.instance.revokeTokenWithAuthorizationCode(authorizationCode);
+  } catch (e) {
+    debugPrint('Apple token revoke failed: $e');
+  }
 }
 
 /// Erases what belongs to the person, then the account itself:
@@ -131,8 +154,9 @@ Future<void> deleteMyAccount(BuildContext context) async {
   disposeAfterDialog(confirmCtrl);
   if (ok != true || !context.mounted) return;
 
+  final String? appleCode;
   try {
-    await _reauthenticateForDelete(context, user);
+    appleCode = await _reauthenticateForDelete(context, user);
   } on _DeleteCancelled {
     return;
   } catch (e) {
@@ -158,6 +182,7 @@ Future<void> deleteMyAccount(BuildContext context) async {
   ));
   try {
     await _eraseMyData(user);
+    if (appleCode != null) await _revokeApple(appleCode); // needs the account, so before delete()
     await user.delete();
   } catch (e) {
     nav.pop();
@@ -267,8 +292,6 @@ Future<bool> requireAccount(BuildContext context) async {
   return saved == true;
 }
 
-/// "Continue with Google". New accounts are asked for their phone number
-/// straight away, since courts are only booked with contact details.
 /// Web OAuth client ("client_type": 3 in google-services.json). Native sign-in
 /// needs it to get an ID token Firebase accepts.
 const _googleWebClientId = '252689987865-f34p13d4brf6luis98k92pq0bm7ha82l.apps.googleusercontent.com';
@@ -297,10 +320,31 @@ Future<UserCredential?> _googleCredential() async {
   return FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
 }
 
-Future<void> signInWithGoogle(BuildContext context) async {
+/// Sign in with Apple is only in the iPhone and iPad app: the App Store
+/// requires it next to Google (guideline 4.8).
+bool get offersAppleSignIn => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+/// Apple's own sheet. Apple gives the name only the first time, and the email
+/// may be a private relay address.
+Future<UserCredential?> _appleCredential() async {
   try {
-    final cred = await _googleCredential();
-    if (cred == null) return; // the person closed the account picker
+    return await FirebaseAuth.instance.signInWithProvider(AppleAuthProvider()..addScope('email')..addScope('name'));
+  } on FirebaseAuthException catch (e) {
+    if (e.code == 'canceled') return null;
+    rethrow;
+  }
+}
+
+Future<void> signInWithGoogle(BuildContext context) => _signInWith(context, 'Google', _googleCredential);
+
+Future<void> signInWithApple(BuildContext context) => _signInWith(context, 'Apple', _appleCredential);
+
+/// "Continue with Google / Apple". New accounts are asked for their phone
+/// number straight away, since courts are only booked with contact details.
+Future<void> _signInWith(BuildContext context, String brand, Future<UserCredential?> Function() signIn) async {
+  try {
+    final cred = await signIn();
+    if (cred == null) return; // the person closed the sign-in sheet
     final user = cred.user!;
     final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
     final existing = (await ref.get()).data() ?? {};
@@ -323,14 +367,14 @@ Future<void> signInWithGoogle(BuildContext context) async {
     // Every failure is shown (with its code) so a silent stop never happens.
     final code = e is FirebaseException ? e.code : e.runtimeType.toString();
     final msg = e is FirebaseException ? (e.message ?? '') : e.toString();
-    debugPrint('Google sign-in failed: [$code] $msg');
+    debugPrint('$brand sign-in failed: [$code] $msg');
     if (!context.mounted) return;
     const cancelled = {'popup-closed-by-user', 'cancelled-popup-request', 'web-context-canceled', 'canceled'};
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       duration: const Duration(seconds: 8),
       content: Text(cancelled.contains(code)
-          ? tr('הכניסה עם Google בוטלה או לא חזרה לאפליקציה ($code)', 'Google sign-in was cancelled ($code)')
-          : tr('הכניסה עם Google נכשלה', 'Google sign-in failed') + ' [$code] $msg'),
+          ? tr('הכניסה עם $brand בוטלה או לא חזרה לאפליקציה ($code)', '$brand sign-in was cancelled ($code)')
+          : tr('הכניסה עם $brand נכשלה', '$brand sign-in failed') + ' [$code] $msg'),
       backgroundColor: colorError,
     ));
   }

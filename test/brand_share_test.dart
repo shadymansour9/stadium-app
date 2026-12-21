@@ -1,4 +1,4 @@
-// Brand buttons (Waze, Google Maps, PayBox) keep their identity, links open
+// Brand buttons (Waze, Google Maps, PayBox, Apple) keep their identity, links open
 // the share sheet on phones, and the top bar stays in the content column.
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:stadium_app/screens/login_screen.dart';
 import 'package:stadium_app/services/contact_share.dart';
 import 'package:stadium_app/widgets/court_info.dart';
 import 'package:stadium_app/widgets/design/design.dart';
@@ -40,6 +41,32 @@ void main() {
       expect(taps, 1);
     });
   }
+
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('login offers Apple only on iPhone (${platform.name})', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: const LoginScreen()));
+      final google = find.text('המשך עם Google');
+      final apple = find.text('המשך עם Apple');
+      expect(google, findsOneWidget);
+      if (platform == TargetPlatform.iOS) {
+        expect(tester.getTopLeft(apple).dy, greaterThan(tester.getTopLeft(google).dy));
+        Size button(Finder f) => tester.getSize(find.ancestor(of: f, matching: find.byType(BrandButton)));
+        expect(button(apple), button(google)); // Apple: no smaller than the others
+      } else {
+        expect(apple, findsNothing);
+      }
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets('the Apple logo is black on light and white on dark', (tester) async {
+    for (final light in [false, true]) {
+      await tester.pumpWidget(app(const BrandLogo(Brand.apple), light: light));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Icon>(find.byIcon(Icons.apple)).color, light ? BrandColors.appleOnLight : BrandColors.appleOnDark);
+    }
+  });
 
   group('share or copy a link', () {
     late List<String> calls;

@@ -110,6 +110,7 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **`DangerButton`** — like Secondary but `danger` text and border. Never a red fill.
 - **Third-party brand buttons** (`brand_button.dart`) — the one exception to "tokens only": a button that opens another company's app keeps that company's identity, the same in both themes.
   - Waze, Google Maps, WhatsApp, Google sign-in: `BrandButton` = `SecondaryButton` (neutral border and text) + the brand's own logo in its original colors, 22 px (`assets/brands/`). Never a grey or lime version of the logo.
+  - Sign in with Apple (iPhone app only, right under Google): the same `BrandButton`, with Apple's logo in black on light and white on dark. Apple allows no other color.
   - PayBox pay button: `PayboxButton` = the size and radius of `PrimaryButton`, filled PayBox blue `#00A3E0` with white text. Only for the button that opens the payment.
 - **`StadiumCard`** — `surface`, 1px `border`, radius md, padding 16, no shadow. Optional `onTap` with `surfaceRaised` pressed state.
 - **`SlotPill`** (time slot) — height 44, radius sm, time in `bodyStrong` + tabular.
@@ -197,7 +198,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - **After the game:** no RSVP and no footer. The MVP vote (3 days, one vote each), then the result card; the result stays hidden until you voted.
   - Padel and tennis: two sides as rows of circles in one card. No pitch lineup, bench or team size.
   - Footer: `PrimaryButton` "הזמן חברים" in the `AppBottomBar`.
-- **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google as a `BrandButton`, guest as a `SecondaryButton`.
+- **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google (and Apple, on iPhone) as a `BrandButton`, guest as a `SecondaryButton`.
 - **Profile:** the player card (below), then `RowGroup`s: personal details, account. Log out and delete account come last, in `danger`.
 - **Admin:** same components, denser: list rows height 56, tables use `label` text, stats cards show one big number (`display`) + caption.
   - Bottom navigation of five: Bookings, Schedule, Requests, Customers, More. The court's `AppChip`s stay on top of each tab.

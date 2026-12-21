@@ -215,6 +215,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _loading ? null : () => signInWithGoogle(context),
                       semanticsId: 'login_google_button',
                     ),
+                    if (offersAppleSignIn) ...[
+                      const SizedBox(height: AppSpace.item),
+                      BrandButton(
+                        brand: Brand.apple,
+                        label: tr('המשך עם Apple', 'Continue with Apple'),
+                        onPressed: _loading ? null : () => signInWithApple(context),
+                        semanticsId: 'login_apple_button',
+                      ),
+                    ],
                     const SizedBox(height: AppSpace.item),
                     SecondaryButton(
                       label: tr('המשך כאורח, רק לצפייה', 'Continue as guest, view only'),

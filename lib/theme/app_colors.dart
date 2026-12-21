@@ -19,6 +19,9 @@ abstract final class TeamColors {
 abstract final class BrandColors {
   static const paybox = Color(0xFF00A3E0);
   static const onPaybox = Color(0xFFFFFFFF);
+  /// Apple allows its logo only in black or white.
+  static const appleOnLight = Color(0xFF000000);
+  static const appleOnDark = Color(0xFFFFFFFF);
 }
 
 @immutable
