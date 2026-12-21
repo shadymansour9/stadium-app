@@ -13,6 +13,19 @@ class NextGame {
   const NextGame(this.id, this.booking, this.start);
 }
 
+/// What Home knows about the next game. "No game" ([none]) is said only when
+/// both lists (booked and joined) really arrived; a list that didn't load is
+/// [failed], never "no game".
+class NextGameState {
+  final NextGame? game;
+  final bool loading;
+  final bool failed;
+  const NextGameState.loading() : game = null, loading = true, failed = false;
+  const NextGameState.failed() : game = null, loading = false, failed = true;
+  const NextGameState.none() : game = null, loading = false, failed = false;
+  const NextGameState.found(NextGame this.game) : loading = false, failed = false;
+}
+
 /// The soonest game that hasn't started yet, within [days] calendar days
 /// (today counts as day 0). [docs]: booking id -> booking.
 NextGame? pickNextGame(Map<String, Map<String, dynamic>> docs, DateTime now, {int days = 7}) {
