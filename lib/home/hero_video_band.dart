@@ -1,13 +1,17 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import '../widgets/design/design.dart';
+import 'video_in_page.dart';
 
 // ==================== HOME HERO BAND ====================
 // DESIGN.md 8: the night-kick video behind the header and greeting only.
-// The poster shows until the video is ready, when the device asks for less
-// motion, and if the browser refuses to play. Muted, looping, inline; it
-// pauses when scrolled away, when the app is in the background and when
-// another screen or tab covers Home (TickerMode off).
+// The poster lies over the video until the video really moves, so it also
+// stays when the device asks for less motion and when the video can't load or
+// the browser refuses to play it (debug builds log why). Muted, looping,
+// inline; it pauses when scrolled away, when the app is in the background and
+// when another screen or tab covers Home (TickerMode off).
 
 const String kHeroVideo = 'assets/videos/stadium-hero.mp4';
 const String kHeroPoster = 'assets/videos/stadium-hero-poster.jpg';
@@ -30,16 +34,28 @@ class HeroVideoBand extends StatefulWidget {
   /// Home's scroll position: the video pauses once the band is out of view.
   final ScrollController? scroll;
   final double height;
-  const HeroVideoBand({super.key, required this.child, this.scroll, this.height = kHeroHeight});
+  /// Tests: a player to use instead of the real video.
+  @visibleForTesting
+  final VideoPlayerController Function()? createVideo;
+  const HeroVideoBand({super.key, required this.child, this.scroll, this.height = kHeroHeight, this.createVideo});
 
   @override
   State<HeroVideoBand> createState() => _HeroVideoBandState();
 }
 
 class _HeroVideoBandState extends State<HeroVideoBand> with WidgetsBindingObserver {
+  /// After this many failures in a row the poster stays.
+  static const _maxFailures = 3;
+  static const _retryAfter = Duration(seconds: 2);
+
   VideoPlayerController? _video;
+  /// Loaded: in the page, under the poster.
   bool _ready = false;
-  bool _failed = false;
+  /// Past its first moment: the poster can go.
+  bool _started = false;
+  int _failures = 0;
+  Timer? _retry;
+  Timer? _again;
   bool _reduceMotion = false;
   bool _onScreen = true;
   bool _foreground = true;
@@ -66,25 +82,56 @@ class _HeroVideoBandState extends State<HeroVideoBand> with WidgetsBindingObserv
     super.didChangeDependencies();
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _active = TickerMode.of(context);
-    if (!_reduceMotion && _video == null && !_failed) _load();
     _sync();
   }
 
   Future<void> _load() async {
-    final v = VideoPlayerController.asset(kHeroVideo, videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
+    final v = widget.createVideo?.call()
+        ?? VideoPlayerController.asset(kHeroVideo, videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true));
     _video = v;
+    v.addListener(_onVideo);
     try {
       await v.setVolume(0); // muted: required for autoplay on the web
       await v.initialize();
       await v.setLooping(true);
       await v.setVolume(0);
-      if (!mounted) return;
-      setState(() => _ready = true);
-      _sync();
-    } catch (_) {
-      // No video (unsupported platform, test, blocked): the poster stays.
-      if (mounted) setState(() => _failed = true);
+    } catch (e) {
+      _fail(v, 'loading', e);
+      return;
     }
+    if (!mounted || _video != v) return;
+    setState(() => _ready = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _sync(); });
+  }
+
+  /// The player reports a refused play() or a broken file here, not as an
+  /// exception of the call.
+  void _onVideo() {
+    final v = _video;
+    if (v == null || !mounted) return;
+    if (v.value.hasError) {
+      _fail(v, _ready ? 'playing' : 'loading', v.value.errorDescription);
+    } else if (!_started && _ready && v.value.position > Duration.zero) {
+      setState(() { _started = true; _failures = 0; });
+    } else if (_started && !v.value.isPlaying) {
+      // Paused by us, or stopped by the browser: then it starts again.
+      _syncIn(const Duration(milliseconds: 500));
+    }
+  }
+
+  /// Back to the poster; tries again a little later, a few times.
+  void _fail(VideoPlayerController v, String stage, Object? error) {
+    if (_video != v) return;
+    _failures++;
+    if (kDebugMode) debugPrint('Hero video failed while $stage ($_failures/$_maxFailures): $error');
+    v.removeListener(_onVideo);
+    _video = null;
+    // Not in the middle of the player's own notification.
+    scheduleMicrotask(v.dispose);
+    if (!mounted) return;
+    setState(() { _ready = false; _started = false; });
+    _retry?.cancel();
+    if (_failures < _maxFailures) _retry = Timer(_retryAfter, _sync);
   }
 
   void _onScroll() {
@@ -99,18 +146,31 @@ class _HeroVideoBandState extends State<HeroVideoBand> with WidgetsBindingObserv
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
+    // "inactive" is still on screen: a browser window without the focus.
+    _foreground = state == AppLifecycleState.resumed || state == AppLifecycleState.inactive;
     _sync();
   }
 
+  void _syncIn(Duration wait) {
+    _again?.cancel();
+    _again = Timer(wait, _sync);
+  }
+
   void _sync() {
+    final play = !_reduceMotion && _onScreen && _foreground && _active;
     final v = _video;
-    if (v == null || !_ready) return;
-    final play = !_reduceMotion && _onScreen && _foreground && _active && !_failed;
+    if (v == null) {
+      if (play && _failures < _maxFailures && !(_retry?.isActive ?? false)) _load();
+      return;
+    }
+    if (!_ready) return;
     if (play && !v.value.isPlaying) {
-      v.play().catchError((Object _) {
-        if (mounted) setState(() => _failed = true);
-      });
+      // Just built, or back from another tab: not in the page yet.
+      if (!videoInPage()) {
+        _syncIn(const Duration(milliseconds: 50));
+        return;
+      }
+      v.play().catchError((Object e) => _fail(v, 'playing', e));
     } else if (!play && v.value.isPlaying) {
       v.pause();
     }
@@ -120,6 +180,9 @@ class _HeroVideoBandState extends State<HeroVideoBand> with WidgetsBindingObserv
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.scroll?.removeListener(_onScroll);
+    _retry?.cancel();
+    _again?.cancel();
+    _video?.removeListener(_onVideo);
     _video?.dispose();
     super.dispose();
   }
@@ -129,7 +192,6 @@ class _HeroVideoBandState extends State<HeroVideoBand> with WidgetsBindingObserv
     final bg = kHeroColors.bg;
     final light = context.isLight;
     final v = _video;
-    final showVideo = v != null && _ready && !_failed && !_reduceMotion;
     return Semantics(
       identifier: 'home_hero',
       container: true,
@@ -142,13 +204,18 @@ class _HeroVideoBandState extends State<HeroVideoBand> with WidgetsBindingObserv
           height: widget.height,
           child: Stack(fit: StackFit.expand, children: [
             ColoredBox(color: bg),
-            ExcludeSemantics(child: Image.asset(kHeroPoster, fit: BoxFit.cover, alignment: kHeroFocus, gaplessPlayback: true)),
-            if (showVideo)
+            if (v != null && _ready && !_reduceMotion)
               ClipRect(child: FittedBox(
                 fit: BoxFit.cover,
                 alignment: kHeroFocus,
                 child: SizedBox(width: v.value.size.width, height: v.value.size.height, child: VideoPlayer(v)),
               )),
+            ExcludeSemantics(child: AnimatedOpacity(
+              opacity: _started && !_reduceMotion ? 0 : 1,
+              duration: _reduceMotion ? Duration.zero : AppMotion.normal,
+              curve: AppMotion.curve,
+              child: Image.asset(kHeroPoster, fit: BoxFit.cover, alignment: kHeroFocus, gaplessPlayback: true),
+            )),
             // DESIGN.md 8: top -> bottom, fully (dark) bg at the bottom.
             DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
               begin: Alignment.topCenter,

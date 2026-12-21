@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/errors.dart';
@@ -69,62 +70,175 @@ class _GameCountdownState extends State<GameCountdown> {
   }
 }
 
-/// The signed-in player's next game this week, booked or joined (the same
-/// two queries as My bookings). [builder] gets null while loading is
-/// [loading], and null after it when there's no game.
+/// Booking id -> booking.
+typedef BookingDocs = Map<String, Map<String, dynamic>>;
+
+/// The player's bookings, live: the ones they booked (the organizer) and the
+/// ones they joined, the same two queries as My bookings. A null event means
+/// nothing from the server yet (an empty local copy), so not "no bookings".
+List<Stream<BookingDocs?>> myBookingLists(String uid) {
+  final bookings = FirebaseFirestore.instance.collection('bookings');
+  Stream<BookingDocs?> live(Query<Map<String, dynamic>> q) {
+    var known = false; // once it is, empty means the last game was cancelled
+    return q.snapshots(includeMetadataChanges: true).map((s) {
+      known = known || s.docs.isNotEmpty || !s.metadata.isFromCache;
+      return known ? {for (final d in s.docs) d.id: d.data()} : null;
+    });
+  }
+  return [
+    live(bookings.where('userId', isEqualTo: uid)),
+    live(bookings.where('playerIds', arrayContains: uid)),
+  ];
+}
+
+class _BookingList {
+  StreamSubscription<BookingDocs?>? sub;
+  BookingDocs? docs;
+  bool failed = false;
+}
+
+/// The signed-in player's next game this week, booked or joined. A live list
+/// that fails is over for good, so the feed opens it again: by itself a few
+/// times, when Home is back on screen, and on [NextGameFeed.builder]'s retry.
 class NextGameFeed extends StatefulWidget {
   final String uid;
-  final Widget Function(BuildContext context, NextGame? game, bool loading) builder;
-  const NextGameFeed({super.key, required this.uid, required this.builder});
+  final Widget Function(BuildContext context, NextGameState next, VoidCallback retry) builder;
+  /// Where the lists come from; tests pass their own.
+  final List<Stream<BookingDocs?>> Function(String uid) lists;
+  const NextGameFeed({super.key, required this.uid, required this.builder, this.lists = myBookingLists});
 
   @override
   State<NextGameFeed> createState() => _NextGameFeedState();
 }
 
-class _NextGameFeedState extends State<NextGameFeed> {
-  late Stream<QuerySnapshot<Map<String, dynamic>>> _own;
-  late Stream<QuerySnapshot<Map<String, dynamic>>> _joined;
+class _NextGameFeedState extends State<NextGameFeed> with WidgetsBindingObserver {
+  static const _retryAfter = [2, 5, 15, 30, 60]; // seconds
+  /// The first quick retry happens behind the skeleton.
+  static const _quietTries = 1;
+  /// No answer at all by now (offline): say so. My bookings waits as long.
+  static const _patience = Duration(seconds: 20);
 
-  void _listen() {
-    final bookings = FirebaseFirestore.instance.collection('bookings');
-    _own = bookings.where('userId', isEqualTo: widget.uid).snapshots();
-    _joined = bookings.where('playerIds', arrayContains: widget.uid).snapshots();
-  }
+  List<_BookingList> _lists = [];
+  int _tries = 0;
+  bool _late = false;
+  Timer? _retryTimer;
+  Timer? _lateTimer;
+  bool _active = true;
 
   @override
   void initState() {
     super.initState();
-    _listen();
+    WidgetsBinding.instance.addObserver(this);
+    _start();
   }
 
   @override
   void didUpdateWidget(NextGameFeed old) {
     super.didUpdateWidget(old);
-    if (old.uid != widget.uid) _listen();
+    if (old.uid != widget.uid) _start();
   }
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: _own,
-    builder: (context, own) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: _joined,
-      builder: (context, joined) {
-        final loading = (!own.hasData && !own.hasError) || (!joined.hasData && !joined.hasError);
-        if (loading) return widget.builder(context, null, true);
-        final docs = <String, Map<String, dynamic>>{
-          for (final d in [...?own.data?.docs, ...?joined.data?.docs]) d.id: d.data(),
-        };
-        return widget.builder(context, pickNextGame(docs, DateTime.now()), false);
-      },
-    ),
-  );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Home is covered by another tab or screen: TickerMode is off.
+    final active = TickerMode.of(context);
+    if (active && !_active) _reopen();
+    _active = active;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Also picks again: a game that started meanwhile isn't the next one.
+    if (state == AppLifecycleState.resumed) setState(_reopen);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stop();
+    super.dispose();
+  }
+
+  void _stop() {
+    _retryTimer?.cancel();
+    _lateTimer?.cancel();
+    for (final l in _lists) { l.sub?.cancel(); }
+  }
+
+  void _start() {
+    _stop();
+    _tries = 0;
+    final streams = widget.lists(widget.uid);
+    _lists = [for (final _ in streams) _BookingList()];
+    for (var i = 0; i < streams.length; i++) { _open(_lists[i], streams[i]); }
+    _wait();
+  }
+
+  void _wait() {
+    _late = false;
+    _lateTimer?.cancel();
+    _lateTimer = Timer(_patience, () { if (mounted) setState(() => _late = true); });
+  }
+
+  void _open(_BookingList list, Stream<BookingDocs?> stream) {
+    list.sub?.cancel();
+    list.sub = stream.listen((docs) {
+      if (docs == null || !mounted) return;
+      setState(() {
+        list.docs = docs;
+        list.failed = false;
+        if (!_lists.any((l) => l.failed)) _tries = 0;
+      });
+    }, onError: (Object e) {
+      if (kDebugMode) debugPrint('Next game: a bookings list failed (try ${_tries + 1}): $e');
+      if (!mounted) return;
+      setState(() => list.failed = true);
+      if (_tries < _retryAfter.length && !(_retryTimer?.isActive ?? false)) {
+        _retryTimer = Timer(Duration(seconds: _retryAfter[_tries++]), _openMissing);
+      }
+    });
+  }
+
+  /// Opens the lists that failed or never answered; the others stay as they are.
+  void _openMissing() {
+    if (!mounted) return;
+    _retryTimer?.cancel();
+    final streams = widget.lists(widget.uid);
+    for (var i = 0; i < _lists.length; i++) {
+      if (_lists[i].failed || _lists[i].docs == null) _open(_lists[i], streams[i]);
+    }
+  }
+
+  /// A fresh round of tries, only when something is missing.
+  void _reopen() {
+    if (!_lists.any((l) => l.failed) && !_late) return;
+    _tries = 0;
+    _wait();
+    _openMissing();
+  }
+
+  NextGameState _state() {
+    // A list that isn't here yet may hold a sooner game, so wait for it.
+    if (_lists.any((l) => l.docs == null && !l.failed) && !_late) return const NextGameState.loading();
+    final game = pickNextGame({for (final l in _lists) ...?l.docs}, DateTime.now());
+    if (game != null) return NextGameState.found(game);
+    if (!_lists.any((l) => l.docs == null || l.failed)) return const NextGameState.none();
+    return _tries <= _quietTries && !_late ? const NextGameState.loading() : const NextGameState.failed();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _state(), () => setState(_reopen));
 }
 
-/// Home's card for [game]: a skeleton while loading, "find a court" when
-/// there's no game, else the game with the RSVP.
-Widget nextGameCard(BuildContext context, {required String uid, required NextGame? game, required bool loading,
-    required VoidCallback onFind}) {
-  if (loading) return const Skeleton.card(height: 236);
+/// Home's card for [next]: a skeleton while loading, "try again" when the
+/// games didn't load, "find a court" when there's no game, else the game with
+/// the RSVP.
+Widget nextGameCard(BuildContext context, {required String uid, required NextGameState next,
+    required VoidCallback onFind, required VoidCallback onRetry}) {
+  if (next.loading) return const Skeleton.card(height: 236);
+  if (next.failed) return GamesFailedCard(onRetry: onRetry);
+  final game = next.game;
   if (game == null) return NoGameCard(onFind: onFind);
   return NextGameView(
     key: ValueKey(game.id),

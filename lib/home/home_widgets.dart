@@ -201,6 +201,26 @@ class NoGameCard extends StatelessWidget {
   );
 }
 
+/// The games didn't load (no connection): Home doesn't know, so it doesn't
+/// say "no game".
+class GamesFailedCard extends StatelessWidget {
+  final VoidCallback onRetry;
+  const GamesFailedCard({super.key, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) => StadiumCard(
+    semanticsId: 'games_failed_card',
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(tr('לא הצלחנו לטעון את המשחקים שלך', "Couldn't load your games"), style: context.text.h2),
+      const SizedBox(height: AppSpace.s4),
+      Text(tr('בדוק את החיבור לאינטרנט ונסה שוב.', 'Check your internet connection and try again.'),
+        style: context.text.body.copyWith(color: context.colors.textSecondary)),
+      const SizedBox(height: AppSpace.s16),
+      SecondaryButton(label: tr('נסה שוב', 'Try again'), semanticsId: 'home_games_retry', onPressed: onRetry),
+    ]),
+  );
+}
+
 /// Guests have no games and no RSVP: what they're missing and a way in.
 class GuestCard extends StatelessWidget {
   final VoidCallback onSignIn;

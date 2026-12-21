@@ -227,9 +227,9 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
     return Scaffold(
       body: user == null || user.isAnonymous
           ? page()
-          : NextGameFeed(uid: user.uid, builder: (context, game, loading) => page(
-              line: loading ? null : _gameLine(game),
-              gameCard: nextGameCard(context, uid: user.uid, game: game, loading: loading, onFind: onFind),
+          : NextGameFeed(uid: user.uid, builder: (context, next, retry) => page(
+              line: next.loading || next.failed ? null : _gameLine(next.game),
+              gameCard: nextGameCard(context, uid: user.uid, next: next, onFind: onFind, onRetry: retry),
             )),
     );
   }
