@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'games_logic.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/auth_service.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
@@ -13,13 +12,12 @@ import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
 import '../widgets/app_bars.dart';
 import '../widgets/court_info.dart';
-import '../widgets/design_widgets.dart';
 import 'community_courts.dart';
 import 'game_create.dart';
 import '../school/school_admin.dart';
+import '../widgets/design/design.dart';
 
 // ==================== PLAYER GAMES: THE GAME PAGE ====================
 // What the shared link opens (?game=CODE): the game, who's in, who waits,
@@ -118,16 +116,15 @@ class GameScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: PlayerAppBar(title: tr('משחק', 'GAME')),
+      appBar: PlayerAppBar(title: tr('משחק', 'Game')),
       body: gameId != null ? _GameBody(gameId: gameId!, code: code) : StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('game_codes').doc(code.toUpperCase()).snapshots(),
         builder: (context, cSnap) {
-          if (cSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
-          if (!cSnap.hasData) return appLoading();
+          if (cSnap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
+          if (!cSnap.hasData) return const SkeletonList();
           final gameId = cSnap.data!.data()?['gameId'] as String?;
           if (gameId == null) {
-            return appEmptyState(icon: Icons.search_off_rounded, title: tr('לא מצאנו משחק עם הקוד הזה', 'No game with this code'));
+            return EmptyState(icon: Icons.search_off_rounded, title: tr('לא מצאנו משחק עם הקוד הזה', 'No game with this code'));
           }
           return _GameBody(gameId: gameId, code: code.toUpperCase());
         },
@@ -203,25 +200,24 @@ class _GameBodyState extends State<_GameBody> {
     final name = TextEditingController(), phone = TextEditingController(), email = TextEditingController();
     final key = GlobalKey<FormState>();
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Text(tr('הרשמה למשחק', 'Sign up for the game'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+      title: Text(tr('הרשמה למשחק', 'Sign up for the game')),
       content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        appTextField(controller: name, label: tr('שם מלא', 'Full name'), icon: Icons.person_outline, identifier: 'game_guest_name',
+        AppTextField(controller: name, label: tr('שם מלא', 'Full name'), prefixIcon: Icons.person_outline_rounded, semanticsId: 'game_guest_name',
           validator: (v) => (v ?? '').trim().isEmpty ? tr('כתוב שם', 'Enter a name') : null),
-        const SizedBox(height: spaceSm),
-        appTextField(controller: phone, label: tr('טלפון', 'Phone'), icon: Icons.phone_outlined, keyboardType: TextInputType.phone,
-          identifier: 'game_guest_phone',
+        const SizedBox(height: AppSpace.s12),
+        AppTextField(controller: phone, label: tr('טלפון', 'Phone'), prefixIcon: Icons.phone_outlined, keyboardType: TextInputType.phone,
+          semanticsId: 'game_guest_phone',
           validator: (v) => (v ?? '').replaceAll(RegExp(r'\D'), '').length < 9 ? tr('כתוב מספר טלפון', 'Enter a phone number') : null),
-        const SizedBox(height: spaceSm),
-        appTextField(controller: email, label: tr('מייל לתזכורת (לא חובה)', 'Email for a reminder (optional)'), icon: Icons.alternate_email,
-          keyboardType: TextInputType.emailAddress, identifier: 'game_guest_email'),
-        const SizedBox(height: spaceXs),
-        Text(tr('הטלפון גלוי רק למארגן.', 'Only the organizer sees your phone.'), style: TextStyle(color: textSecondary, fontSize: 12)),
+        const SizedBox(height: AppSpace.s12),
+        AppTextField(controller: email, label: tr('מייל לתזכורת (לא חובה)', 'Email for a reminder (optional)'), prefixIcon: Icons.alternate_email_rounded,
+          keyboardType: TextInputType.emailAddress, semanticsId: 'game_guest_email'),
+        const SizedBox(height: AppSpace.s8),
+        Text(tr('הטלפון גלוי רק למארגן.', 'Only the organizer sees your phone.'), style: uiText.label),
       ])),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('ביטול', 'Cancel'))),
         TextButton(onPressed: () { if (key.currentState!.validate()) Navigator.pop(ctx, true); },
-          child: Text(tr('הירשם', 'Sign up'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900))),
+          child: Text(tr('הירשם', 'Sign up'))),
       ],
     ));
     final out = ok == true ? (name.text.trim(), phone.text.trim(), email.text.trim()) : null;
@@ -265,41 +261,37 @@ class _GameBodyState extends State<_GameBody> {
     final cash = g['payCash'] == true;
     final organizer = (g['organizerName'] as String?) ?? '';
     Widget method(String id, IconData icon, String label, Color color, VoidCallback onTap) =>
-        Expanded(child: adminActionButton('game_pay_$id', icon, label, color, onTap));
-    return Container(
-      margin: const EdgeInsets.only(top: spaceSm),
-      padding: const EdgeInsets.all(spaceSm),
-      decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: CompactButton(semanticsId: 'game_pay_$id', icon: icon, label: label, danger: color == colorError, onPressed: onTap));
+    return Padding(padding: const EdgeInsetsDirectional.only(top: AppSpace.s12), child: StadiumCard(padding: const EdgeInsetsDirectional.all(AppSpace.s12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(child: Text(tr('לשלם ל$organizer: ₪$each', 'Pay $organizer: ₪$each'),
-            style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900))),
+            style: uiText.bodyStrong)),
           schoolTag(switch (paid) {
-            kPaidYes => tr('שולם ✓', 'Paid ✓'),
+            kPaidYes => tr('שולם', 'Paid'),
             kPaidClaimed => tr('ממתין לאישור המארגן', 'Waiting for the organizer'),
             _ => tr('לא שולם', 'Not paid'),
           }, paid == kPaidYes ? accentGreen : paid == kPaidClaimed ? accentAmber : colorError),
         ]),
         Text(tr('מחולק לפי מי שבאמת נרשם, אז הסכום יכול להשתנות עד המשחק.', 'Split by who actually signed up, so it can change until the game.'),
-          style: TextStyle(color: textSecondary, fontSize: 12)),
+          style: uiText.label),
         if (paid != kPaidYes) ...[
-          const SizedBox(height: spaceXs),
+          const SizedBox(height: AppSpace.s8),
           Row(children: [
             if (bit.isNotEmpty)
-              method('bit', Icons.phone_iphone, 'bit', const Color(0xFF0BB5A7), () async {
+              method('bit', Icons.phone_iphone_rounded, 'bit', const Color(0xFF0BB5A7), () async {
                 await Clipboard.setData(ClipboardData(text: bit));
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                     content: Text(tr('המספר $bit הועתק. פתח את bit ושלח ₪$each, ואז לחץ "שילמתי".', 'Number $bit copied. Open bit, send ₪$each, then tap "I paid".')),
-                    backgroundColor: accentGreen, duration: const Duration(seconds: 5)));
+                    duration: const Duration(seconds: 5)));
                 }
               }),
-            if (bit.isNotEmpty && paybox.isNotEmpty) const SizedBox(width: spaceXs),
+            if (bit.isNotEmpty && paybox.isNotEmpty) const SizedBox(width: AppSpace.s8),
             if (paybox.isNotEmpty)
               method('paybox', Icons.link_rounded, 'PayBox', const Color(0xFF00A3E0),
                 () => openExternalLink(context, Uri.parse(paybox.startsWith('http') ? paybox : 'https://$paybox'))),
           ]),
-          const SizedBox(height: spaceXs),
+          const SizedBox(height: AppSpace.s8),
           if (paid == kPaidNo)
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final m in [if (bit.isNotEmpty) 'bit', if (paybox.isNotEmpty) 'paybox', if (cash) 'cash'])
@@ -309,33 +301,26 @@ class _GameBodyState extends State<_GameBody> {
                     'bit' => tr('שילמתי ב-bit', 'I paid with bit'),
                     'paybox' => tr('שילמתי ב-PayBox', 'I paid with PayBox'),
                     _ => tr('אשלם במזומן במגרש', "I'll pay cash at the court"),
-                  }, style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+                  }),
                 )),
             ])
           else
-            Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
-              onPressed: () => _setPaid(uid, {'paid': kPaidNo}),
-              child: Text(tr('עוד לא שילמתי', "I haven't paid yet"), style: TextStyle(color: textSecondary)),
-            )),
+            Align(alignment: AlignmentDirectional.centerEnd, child: GhostButton(label: tr('עוד לא שילמתי', "I haven't paid yet"), onPressed: () => _setPaid(uid, {'paid': kPaidNo}))),
         ],
-      ]),
-    );
+      ])));
   }
 
   /// The organizer: who paid, who says they did, who didn't; tap to mark.
   Widget _organizerPayments(List<MapEntry<String, Map<String, dynamic>>> ins, int each) {
     final sum = paymentSummary(ins.map((e) => e.value), each);
-    return Container(
-      padding: const EdgeInsets.all(spaceSm),
-      decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return StadiumCard(padding: const EdgeInsetsDirectional.all(AppSpace.s12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('שילמו ${sum.paid} מתוך ${ins.length} · ₪${sum.collected} מתוך ₪${sum.expected}',
             '${sum.paid} of ${ins.length} paid · ₪${sum.collected} of ₪${sum.expected}'),
-          style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+          style: uiText.bodyStrong),
         if (sum.claimed > 0)
           Text(tr('${sum.claimed} אומרים ששילמו: בדוק ואשר', '${sum.claimed} say they paid: check and confirm'),
-            style: TextStyle(color: accentAmber, fontSize: 12, fontWeight: FontWeight.w700)),
-        const SizedBox(height: spaceXs),
+            style: uiText.label.copyWith(color: accentAmber)),
+        const SizedBox(height: AppSpace.s8),
         for (final e in ins)
           Builder(builder: (_) {
             final paid = e.value['paid'] as String? ?? kPaidNo;
@@ -343,25 +328,15 @@ class _GameBodyState extends State<_GameBody> {
             return ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
-              title: Text('${e.value['name'] ?? ''}', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w700)),
+              title: Text('${e.value['name'] ?? ''}', style: uiText.bodyStrong),
               subtitle: paid == kPaidClaimed || (paid == kPaidYes && method.isNotEmpty)
                   ? Text(switch (method) { 'bit' => 'bit', 'paybox' => 'PayBox', 'cash' => tr('מזומן', 'cash'), _ => '' },
-                      style: TextStyle(color: textSecondary, fontSize: 12))
+                      style: uiText.label)
                   : null,
-              trailing: Semantics(identifier: 'game_org_paid_${e.key}', button: true, container: true, child: FilterChip(
-                selected: paid == kPaidYes,
-                onSelected: (v) => _setPaid(e.key, {'paid': v ? kPaidYes : kPaidNo}),
-                label: Text(paid == kPaidYes ? tr('שולם ✓', 'Paid ✓') : paid == kPaidClaimed ? tr('אשר', 'Confirm') : tr('לא שולם', 'Not paid')),
-                showCheckmark: false,
-                selectedColor: accentGreen,
-                backgroundColor: paid == kPaidClaimed ? accentAmber.withValues(alpha: 0.15) : cardColor,
-                labelStyle: TextStyle(color: paid == kPaidYes ? onAccent : paid == kPaidClaimed ? accentAmber : textSecondary, fontWeight: FontWeight.w800),
-                side: BorderSide(color: paid == kPaidYes ? accentGreen : paid == kPaidClaimed ? accentAmber : borderColor),
-              )),
+              trailing: AppChip(semanticsId: 'game_org_paid_${e.key}', label: paid == kPaidYes ? tr('שולם', 'Paid') : paid == kPaidClaimed ? tr('אשר', 'Confirm') : tr('לא שולם', 'Not paid'), selected: paid == kPaidYes, onTap: () => _setPaid(e.key, {'paid': !(paid == kPaidYes) ? kPaidYes : kPaidNo})),
             );
           }),
-      ]),
-    );
+      ]));
   }
 
   static const _teamLetters = ['A', 'B', 'C', 'D'];
@@ -402,21 +377,19 @@ class _GameBodyState extends State<_GameBody> {
     ];
     final to = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: cardColor,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        ListTile(title: Text(tr('להעביר את $name ל...', 'Move $name to...'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
+        ListTile(title: Text(tr('להעביר את $name ל...', 'Move $name to...'), style: uiText.bodyStrong)),
         for (final t in options)
           ListTile(
             leading: Icon(letters.contains(t) ? Icons.swap_horiz_rounded : Icons.group_add_outlined, color: accentGreen),
             title: Text(letters.contains(t) ? _teamLabel(t) : tr('${_teamLabel(t)} (חדשה)', '${_teamLabel(t)} (new)'),
-              style: TextStyle(color: textPrimary)),
+              style: uiText.body),
             onTap: () => Navigator.pop(ctx, t)),
         if (current != null)
           ListTile(leading: Icon(Icons.person_remove_outlined, color: textSecondary),
-            title: Text(tr('בלי קבוצה', 'No team'), style: TextStyle(color: textPrimary)),
+            title: Text(tr('בלי קבוצה', 'No team'), style: uiText.body),
             onTap: () => Navigator.pop(ctx, '')),
-        const SizedBox(height: spaceSm),
+        const SizedBox(height: AppSpace.s12),
       ])),
     );
     if (to == null || !mounted) return;
@@ -442,55 +415,45 @@ class _GameBodyState extends State<_GameBody> {
     String nameOf(MapEntry<String, Map<String, dynamic>> e) => '${e.value['name'] ?? ''}';
     // A name; the organizer taps it to move the player.
     Widget person(MapEntry<String, Map<String, dynamic>> e, String? team) {
-      final label = Text('${nameOf(e)}${e.key == uid ? tr(' (אתה)', ' (you)') : ''}', style: TextStyle(color: textPrimary));
+      final label = Text('${nameOf(e)}${e.key == uid ? tr(' (אתה)', ' (you)') : ''}', style: uiText.body);
       if (!isOrganizer) return label;
       return Semantics(identifier: 'game_move_${e.key}', button: true, container: true, child: InkWell(
         onTap: () => _movePlayer(e.key, nameOf(e), team, letters),
-        borderRadius: BorderRadius.circular(6),
-        child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: AppSpace.s4), child: Row(children: [
           Expanded(child: label),
           Icon(Icons.swap_horiz_rounded, size: 16, color: textSecondary),
         ])),
       ));
     }
-    Widget box(String title, List<MapEntry<String, Map<String, dynamic>>> people, String? team, Color color) => Container(
-      padding: const EdgeInsets.all(spaceSm),
-      decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('$title (${people.length})', style: TextStyle(color: color, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 4),
+    Widget box(String title, List<MapEntry<String, Map<String, dynamic>>> people, String? team, Color color) => StadiumCard(padding: const EdgeInsetsDirectional.all(AppSpace.s12), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('$title (${people.length})', style: uiText.bodyStrong.copyWith(color: color)),
+        const SizedBox(height: AppSpace.s4),
         for (final e in people) person(e, team),
-      ]),
-    );
+      ]));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      choiceLabel(tr('קבוצות', 'Teams')),
+      FieldLabel(tr('קבוצות', 'Teams')),
       if (letters.isEmpty)
         Text(isOrganizer ? tr('אפשר לחלק את מי שבפנים לקבוצות באקראי.', 'You can split who is in into random teams.')
             : tr('המארגן עוד לא חילק לקבוצות.', "The organizer hasn't made teams yet."),
-          style: TextStyle(color: textSecondary, fontSize: 13))
+          style: uiText.label)
       else ...[
         if (isOrganizer)
-          Padding(padding: const EdgeInsets.only(bottom: spaceXs), child: Text(
+          Padding(padding: const EdgeInsetsDirectional.only(bottom: AppSpace.s8), child: Text(
             tr('לא אהבת את החלוקה? לחץ על שחקן כדי להעביר אותו לקבוצה אחרת.', "Don't like the split? Tap a player to move them to another team."),
-            style: TextStyle(color: textSecondary, fontSize: 13))),
+            style: uiText.label)),
         AdaptiveGrid(children: [
           for (final t in letters) box(_teamLabel(t), teams[t]!, t, accentGreen),
           if (noTeam.isNotEmpty) box(tr('בלי קבוצה', 'No team yet'), noTeam, null, accentAmber),
         ]),
       ],
       if (isOrganizer && ins.length >= 2) ...[
-        const SizedBox(height: spaceXs),
+        const SizedBox(height: AppSpace.s8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final n in [2, 3])
-            Semantics(identifier: 'game_teams_$n', button: true, container: true, child: OutlinedButton.icon(
-              onPressed: () => _makeTeams([for (final e in ins) e.key], n),
-              icon: Icon(Icons.shuffle_rounded, size: 18, color: accentGreen),
-              label: Text(letters.isEmpty ? tr('חלק ל-$n קבוצות', 'Split into $n teams') : tr('הגרלה מחדש ל-$n', 'Re-draw into $n'),
-                style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-            )),
+            CompactButton(semanticsId: 'game_teams_$n', label: letters.isEmpty ? tr('חלק ל-$n קבוצות', 'Split into $n teams') : tr('הגרלה מחדש ל-$n', 'Re-draw into $n'), icon: Icons.shuffle_rounded, onPressed: () => _makeTeams([for (final e in ins) e.key], n)),
           if (letters.isNotEmpty)
-            TextButton(onPressed: () => _makeTeams([for (final e in ins) e.key], 0),
-              child: Text(tr('בטל חלוקה', 'Clear teams'), style: TextStyle(color: textSecondary))),
+            GhostButton(label: tr('בטל חלוקה', 'Clear teams'), onPressed: () => _makeTeams([for (final e in ins) e.key], 0)),
         ]),
       ],
     ]);
@@ -507,41 +470,35 @@ class _GameBodyState extends State<_GameBody> {
         final names = {for (final e in ins) e.key: (e.value['name'] as String?) ?? ''};
         final tally = mvpTally(votes);
         return Container(
-          padding: const EdgeInsets.all(spaceSm),
+          padding: const EdgeInsets.all(AppSpace.s12),
           decoration: BoxDecoration(
             color: accentAmber.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(radiusMd),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             border: Border.all(color: accentAmber.withValues(alpha: 0.4)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(tr('מי היה ה-MVP?', 'Who was the MVP?'), style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
-            const SizedBox(height: spaceXs),
+            Text(tr('מי היה ה-MVP?', 'Who was the MVP?'), style: uiText.bodyStrong),
+            const SizedBox(height: AppSpace.s8),
             if (mine == null)
               Wrap(spacing: 6, runSpacing: 6, children: [
                 for (final e in ins.where((e) => e.key != uid))
-                  Semantics(identifier: 'game_mvp_${e.key}', button: true, container: true, child: ActionChip(
-                    onPressed: () async {
+                  AppChip(semanticsId: 'game_mvp_${e.key}', label: '${e.value['name'] ?? ''}', onTap: () async {
                       try {
                         await _ref.collection('votes').doc(uid).set({'target': e.key, 'at': FieldValue.serverTimestamp()});
                       } catch (err) {
                         if (mounted) showAppError(this.context, err);
                       }
-                    },
-                    label: Text('${e.value['name'] ?? ''}'),
-                    backgroundColor: cardColor,
-                    side: BorderSide(color: borderColor),
-                    labelStyle: TextStyle(color: textPrimary, fontWeight: FontWeight.w700),
-                  )),
+                    }),
               ])
             else ...[
               Text(tr('הצבעת ל${names[mine] ?? ''}. התוצאות עד עכשיו:', 'You voted for ${names[mine] ?? ''}. Results so far:'),
-                style: TextStyle(color: textSecondary, fontSize: 13)),
+                style: uiText.label),
               for (final c in tally.counts.take(5))
                 Padding(
-                  padding: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsetsDirectional.only(top: AppSpace.s4),
                   child: Row(children: [
-                    Expanded(child: Text(names[c.key] ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800))),
-                    Text(tr('${c.value} קולות', '${c.value} votes'), style: TextStyle(color: textSecondary)),
+                    Expanded(child: Text(names[c.key] ?? '', style: uiText.bodyStrong)),
+                    Text(tr('${c.value} קולות', '${c.value} votes'), style: uiText.body.copyWith(color: textSecondary)),
                   ]),
                 ),
             ],
@@ -571,9 +528,9 @@ class _GameBodyState extends State<_GameBody> {
       builder: (context, gSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _players,
         builder: (context, pSnap) {
-          if (gSnap.hasError) return appEmptyState(icon: Icons.error_outline, title: tr('שגיאה בטעינה', "Couldn't load"));
+          if (gSnap.hasError) return EmptyState(icon: Icons.error_outline_rounded, title: tr('שגיאה בטעינה', "Couldn't load"));
           final g = gSnap.data?.data();
-          if (g == null) return appLoading();
+          if (g == null) return const SkeletonList();
           final now = DateTime.now();
           final start = ts(g['startAt']) ?? now;
           final opens = ts(g['opensAt']);
@@ -600,124 +557,111 @@ class _GameBodyState extends State<_GameBody> {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: CircleAvatar(radius: 14, backgroundColor: (waitingRow ? colorInfo : accentGreen).withValues(alpha: 0.15),
-              child: Text('$n', style: TextStyle(color: waitingRow ? colorInfo : accentGreen, fontSize: 12, fontWeight: FontWeight.w900))),
+              child: Text('$n', style: uiText.label.copyWith(color: waitingRow ? colorInfo : accentGreen))),
             title: Text('${p['name'] ?? ''}${id == g['organizerId'] ? tr(' (מארגן)', ' (organizer)') : ''}${id == uid ? tr(' · אתה', ' · you') : ''}',
-              style: TextStyle(color: textPrimary, fontWeight: id == uid ? FontWeight.w900 : FontWeight.w600)),
+              style: uiText.bodyStrong),
             trailing: isOrganizer && id != uid && state != GameState.started
                 ? IconButton(tooltip: tr('הוצא', 'Take out'), onPressed: _busy ? null : () => _leave(id, byOrganizer: true, who: '${p['name'] ?? ''}'),
                     icon: Icon(Icons.person_remove_outlined, color: textSecondary, size: 20))
                 : null,
           );
 
-          return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 640), child: ListView(
-            padding: const EdgeInsets.all(spaceMd),
-            children: [
+          return PageList(maxWidth: 640, top: AppSpace.s16, children: [
               Row(children: [
                 Expanded(child: InkWell(
                   onTap: ((g['communityVenueId'] as String?) ?? '').isEmpty ? null
                       : () => navigateTo(context, CommunityVenueScreen(venueId: g['communityVenueId'] as String)),
-                  child: Text((g['venueName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontSize: 22, fontWeight: FontWeight.w900)),
+                  child: Text((g['venueName'] as String?) ?? '', style: uiText.h1),
                 )),
                 notRegisteredTag(),
               ]),
               Text('${gameWhenLabel(start)}–${twoDigits(end.hour)}:${twoDigits(end.minute)} · ${sportLabel(g['sport'] as String? ?? kSportFootball)}',
-                style: TextStyle(color: textSecondary, fontSize: 15)),
-              if (((g['venueCity'] as String?) ?? '').isNotEmpty) Text(g['venueCity'] as String, style: TextStyle(color: textSecondary)),
-              Text(tr('מארגן: ${g['organizerName'] ?? ''}', 'Organizer: ${g['organizerName'] ?? ''}'), style: TextStyle(color: textSecondary)),
+                style: uiText.body.copyWith(color: textSecondary)),
+              if (((g['venueCity'] as String?) ?? '').isNotEmpty) Text(g['venueCity'] as String, style: uiText.body.copyWith(color: textSecondary)),
+              Text(tr('מארגן: ${g['organizerName'] ?? ''}', 'Organizer: ${g['organizerName'] ?? ''}'), style: uiText.body.copyWith(color: textSecondary)),
               if (((g['notes'] as String?) ?? '').isNotEmpty) ...[
-                const SizedBox(height: spaceXs),
-                adminHint(g['notes'] as String),
+                const SizedBox(height: AppSpace.s8),
+                AppNotice(tone: StatusTone.info, text: g['notes'] as String),
               ],
-              const SizedBox(height: spaceSm),
+              const SizedBox(height: AppSpace.s12),
               FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                 future: FirebaseFirestore.instance.collection('community_venues').doc((g['communityVenueId'] as String?) ?? '_').get(),
                 builder: (context, v) => v.data?.data() == null ? const SizedBox.shrink() : navigateButtons(context, v.data!.data()!),
               ),
-              const SizedBox(height: spaceMd),
+              const SizedBox(height: AppSpace.s16),
               AdaptiveGrid(children: [
-                adminStatTile('$confirmed/$max', tr('בפנים', 'In'), Icons.groups_rounded, accentGreen),
-                adminStatTile('$waiting/$waitMax', tr('ברשימת המתנה', 'Waiting'), Icons.hourglass_top_rounded, colorInfo),
-                if (each > 0) adminStatTile('₪$each', tr('לשחקן', 'Each'), Icons.payments_outlined, accentAmber),
+                StatTile(value: '$confirmed/$max', label: tr('בפנים', 'In')),
+                StatTile(value: '$waiting/$waitMax', label: tr('ברשימת המתנה', 'Waiting')),
+                if (each > 0) StatTile(value: '₪$each', label: tr('לשחקן', 'Each')),
               ]),
-              const SizedBox(height: spaceMd),
+              const SizedBox(height: AppSpace.s16),
               // What I can do now.
               if (state == GameState.cancelled)
-                adminHint(tr('המשחק בוטל.', 'This game was cancelled.'))
+                AppNotice(tone: StatusTone.info, text: tr('המשחק בוטל.', 'This game was cancelled.'))
               else if (myStatus == kGpConfirmed || myStatus == kGpWaitlisted) ...[
                 Container(
-                  padding: const EdgeInsets.all(spaceSm),
+                  padding: const EdgeInsets.all(AppSpace.s12),
                   decoration: BoxDecoration(
                     color: (myStatus == kGpConfirmed ? accentGreen : colorInfo).withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(radiusMd),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     border: Border.all(color: (myStatus == kGpConfirmed ? accentGreen : colorInfo).withValues(alpha: 0.4)),
                   ),
                   child: Text(myStatus == kGpConfirmed ? tr('אתה בפנים', "You're in")
                       : tr('אתה מספר ${line.indexOf(uid!) + 1} ברשימת ההמתנה. אם מישהו יבטל, תיכנס אוטומטית.',
                            "You're #${line.indexOf(uid) + 1} on the waitlist. If someone cancels, you're in automatically."),
-                    style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
+                    style: uiText.bodyStrong),
                 ),
                 if (myStatus == kGpConfirmed && each > 0 && !isOrganizer) _payBox(g, me!, uid!, each),
                 if (state != GameState.started && !(isOrganizer && myStatus == kGpConfirmed && confirmed == 1))
-                  Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
-                    onPressed: _busy ? null : () => _leave(uid!),
-                    child: Text(tr('ביטול השתתפות', 'Cancel my spot'), style: TextStyle(color: colorError, fontWeight: FontWeight.w800)),
-                  )),
+                  Align(alignment: AlignmentDirectional.centerEnd, child: DangerButton(label: tr('ביטול השתתפות', 'Cancel my spot'), onPressed: _busy ? null : () => _leave(uid!))),
               ] else if (state == GameState.notOpenYet)
-                adminHint(tr('ההרשמה נפתחת ב${gameWhenLabel(opens!)}. שמור את הקישור וחזור אז.',
+                AppNotice(tone: StatusTone.info, text: tr('ההרשמה נפתחת ב${gameWhenLabel(opens!)}. שמור את הקישור וחזור אז.',
                     'Registration opens ${gameWhenLabel(opens)}. Keep the link and come back then.'))
               else if (state == GameState.started)
-                adminHint(tr('המשחק כבר התחיל.', 'The game has started.'))
+                AppNotice(tone: StatusTone.info, text: tr('המשחק כבר התחיל.', 'The game has started.'))
               else if (state == GameState.full)
-                adminHint(tr('המשחק מלא, וגם רשימת ההמתנה.', 'The game is full, and so is the waitlist.'))
+                AppNotice(tone: StatusTone.info, text: tr('המשחק מלא, וגם רשימת ההמתנה.', 'The game is full, and so is the waitlist.'))
               else if (widget.code.isEmpty && isGuestUser)
-                appPrimaryButton(label: tr('התחבר כדי להירשם', 'Sign in to join'), icon: Icons.login_rounded,
-                  identifier: 'game_join_login', onPressed: () => requireAccount(context))
+                PrimaryButton(label: tr('התחבר כדי להירשם', 'Sign in to join'), icon: Icons.login_rounded,
+                  semanticsId: 'game_join_login', onPressed: () => requireAccount(context))
               else
-                appPrimaryButton(
-                  label: _busy ? tr('רושם...', 'Signing up...')
-                      : confirmed < max ? tr('אני בא!', "I'm in!") : tr('לרשימת ההמתנה', 'Join the waitlist'),
-                  icon: _busy ? null : Icons.how_to_reg_rounded,
-                  identifier: 'game_join',
-                  onPressed: _busy ? null : () => _join(g),
-                ),
+                PrimaryButton(label: confirmed < max ? tr('אני בא!', "I'm in!") : tr('לרשימת ההמתנה', 'Join the waitlist'), icon: Icons.how_to_reg_outlined, loading: _busy, semanticsId: 'game_join', onPressed: () => _join(g)),
               if (state != GameState.cancelled && myStatus == kGpConfirmed && now.isAfter(end)
                   && now.isBefore(start.add(const Duration(days: 3))) && ins.length >= 2) ...[
-                const SizedBox(height: spaceMd),
+                const SizedBox(height: AppSpace.s16),
                 _mvpBox(ins, uid!),
               ],
               if (state != GameState.cancelled && ins.length >= 2) ...[
-                const SizedBox(height: spaceLg),
+                const SizedBox(height: AppSpace.s24),
                 _teamsBox(ins, isOrganizer, uid),
               ],
-              const SizedBox(height: spaceLg),
-              choiceLabel(tr('בפנים ($confirmed/$max)', 'In ($confirmed/$max)')),
-              if (ins.isEmpty) Text(tr('עוד אין נרשמים', 'Nobody yet'), style: TextStyle(color: textSecondary)),
+              const SizedBox(height: AppSpace.s24),
+              FieldLabel(tr('בפנים ($confirmed/$max)', 'In ($confirmed/$max)')),
+              if (ins.isEmpty) Text(tr('עוד אין נרשמים', 'Nobody yet'), style: uiText.body.copyWith(color: textSecondary)),
               for (var i = 0; i < ins.length; i++) playerRow(ins[i].key, ins[i].value, i + 1),
               if (line.isNotEmpty) ...[
-                const SizedBox(height: spaceSm),
-                choiceLabel(tr('רשימת המתנה', 'Waitlist')),
+                const SizedBox(height: AppSpace.s12),
+                FieldLabel(tr('רשימת המתנה', 'Waitlist')),
                 for (var i = 0; i < line.length; i++) playerRow(line[i], players[line[i]]!, i + 1, waitingRow: true),
               ],
               if (isOrganizer) ...[
-                const SizedBox(height: spaceLg),
-                choiceLabel(tr('למארגן', 'Organizer')),
+                const SizedBox(height: AppSpace.s24),
+                FieldLabel(tr('למארגן', 'Organizer')),
                 if (each > 0 && ins.isNotEmpty) ...[
                   _organizerPayments([for (final e in ins) if (e.key != uid) e], each),
-                  const SizedBox(height: spaceSm),
+                  const SizedBox(height: AppSpace.s12),
                 ],
                 Row(children: [
-                  Expanded(child: adminActionButton('game_org_share', Icons.share_rounded, tr('שתף שוב', 'Share again'), colorInfo,
-                    () => navigateTo(context, GameShareScreen(code: widget.code)))),
-                  const SizedBox(width: spaceXs),
+                  Expanded(child: CompactButton(semanticsId: 'game_org_share', icon: Icons.share_rounded, label: tr('שתף שוב', 'Share again'), onPressed: () => navigateTo(context, GameShareScreen(code: widget.code)))),
+                  const SizedBox(width: AppSpace.s8),
                   if (state != GameState.cancelled && state != GameState.started)
-                    Expanded(child: adminActionButton('game_org_cancel', Icons.cancel_outlined, tr('בטל משחק', 'Cancel game'), colorError, _cancelGame)),
+                    Expanded(child: CompactButton(semanticsId: 'game_org_cancel', icon: Icons.cancel_outlined, label: tr('בטל משחק', 'Cancel game'), danger: true, onPressed: _cancelGame)),
                 ]),
                 if (g['weekly'] != null && g['weeklyPending'] == true) ...[
-                  const SizedBox(height: spaceXs),
-                  adminHint(tr('משחק קבוע: אחרי המשחק ייווצר לבד המשחק של השבוע הבא, עם קישור חדש, ותקבל התראה לשלוח אותו.',
+                  const SizedBox(height: AppSpace.s8),
+                  AppNotice(tone: StatusTone.info, text: tr('משחק קבוע: אחרי המשחק ייווצר לבד המשחק של השבוע הבא, עם קישור חדש, ותקבל התראה לשלוח אותו.',
                       "Weekly: after the game, next week's game is made with a new link and you'll get a reminder to send it.")),
-                  Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
-                    onPressed: () async {
+                  Align(alignment: AlignmentDirectional.centerEnd, child: GhostButton(label: tr('הפסק משחק קבוע', 'Stop the weekly game'), onPressed: () async {
                       if (!await schoolConfirm(context, tr('להפסיק את המשחק הקבוע?', 'Stop the weekly game?'),
                           tr('המשחק הזה נשאר, אבל לא ייווצר משחק לשבוע הבא.', "This game stays, but next week's won't be made."), tr('הפסק', 'Stop'))) {
                         return;
@@ -727,14 +671,11 @@ class _GameBodyState extends State<_GameBody> {
                       } catch (e) {
                         if (context.mounted) showAppError(context, e);
                       }
-                    },
-                    child: Text(tr('הפסק משחק קבוע', 'Stop the weekly game'), style: TextStyle(color: textSecondary)),
-                  )),
+                    })),
                 ],
               ],
-              const SizedBox(height: spaceXl),
-            ],
-          )));
+              const SizedBox(height: AppSpace.s32),
+            ]);
         },
       ),
     );
@@ -773,17 +714,17 @@ class MyGamesSection extends StatelessWidget {
             ..sort((a, b) => upcoming ? at(a).compareTo(at(b)) : at(b).compareTo(at(a)));
           if (list.isEmpty) return const SizedBox.shrink();
           return Padding(
-            padding: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
+            padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.s16, AppSpace.s12, AppSpace.s16, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Text(upcoming ? tr('משחקים שאורגנו בקבוצה', 'Group games') : tr('משחקים שהיו', 'Past games'),
-                style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w800)),
-              const SizedBox(height: spaceXs),
+                style: uiText.label),
+              const SizedBox(height: AppSpace.s8),
               // Never more than a third of the screen; the bookings stay in view.
               ConstrainedBox(
                 constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.33),
                 child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   for (final g in list.take(upcoming ? 20 : 10))
-                    Padding(padding: const EdgeInsets.only(bottom: spaceXs),
+                    Padding(padding: const EdgeInsetsDirectional.only(bottom: AppSpace.s8),
                       child: Opacity(opacity: upcoming ? 1 : 0.7, child: _gameCard(context, g, uid))),
                 ])),
               ),
@@ -799,12 +740,7 @@ class MyGamesSection extends StatelessWidget {
     final status = g['myStatus'] as String?;
     final organizer = g['organizer'] == true || g['organizerId'] == uid;
     final cancelled = g['status'] == kGameCancelled;
-    return Semantics(identifier: 'my_game_${g['gameId']}', button: true, container: true, child: Material(
-      color: cardColor,
-      borderRadius: BorderRadius.circular(radiusLg),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(radiusLg),
-        onTap: () async {
+    return StadiumCard(semanticsId: 'my_game_${g['gameId']}', onTap: () async {
           var code = (g['code'] as String?) ?? '';
           if (code.isEmpty && organizer) {
             code = ((await FirebaseFirestore.instance.collection('games').doc(g['gameId'] as String).collection('private').doc('meta').get())
@@ -816,24 +752,17 @@ class MyGamesSection extends StatelessWidget {
           } else {
             navigateTo(context, GameScreen(gameId: g['gameId'] as String));
           }
-        },
-        child: Container(
-          padding: const EdgeInsets.all(spaceSm),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: borderColor)),
-          child: Row(children: [
-            Icon(Icons.groups_rounded, color: cancelled ? textTertiary : accentGreen),
-            const SizedBox(width: spaceSm),
+        }, padding: const EdgeInsetsDirectional.all(AppSpace.s12), child: Row(children: [
+            Icon(Icons.groups_outlined, color: cancelled ? textTertiary : accentGreen),
+            const SizedBox(width: AppSpace.s12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((g['venueName'] as String?) ?? '', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-              Text(gameWhenLabel(ts(g['startAt']) ?? now), style: TextStyle(color: textSecondary, fontSize: 13)),
+              Text((g['venueName'] as String?) ?? '', style: uiText.bodyStrong),
+              Text(gameWhenLabel(ts(g['startAt']) ?? now), style: uiText.label),
             ])),
             if (cancelled) schoolTag(tr('בוטל', 'Cancelled'), textSecondary)
             else if (organizer) schoolTag(tr('מארגן', 'Organizer'), accentAmber)
             else if (status == kGpWaitlisted) schoolTag(tr('בהמתנה', 'Waiting'), colorInfo)
             else if (status == kGpConfirmed) schoolTag(tr('בפנים', 'In'), accentGreen),
-          ]),
-        ),
-      ),
-    ));
+          ]));
   }
 }

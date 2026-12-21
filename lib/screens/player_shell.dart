@@ -60,12 +60,12 @@ class _PlayerShellState extends State<PlayerShell> {
           // Off Home, its hero video stops (TickerMode off).
           TickerMode(enabled: _tab == 0, child: const VenueSelectionScreen()),
           _tab != 1 ? const SizedBox.shrink()
-            : isGuestUser ? GuestGate(title: tr('ההזמנות שלי', 'MY BOOKINGS'), message: tr('התחבר כדי לראות את ההזמנות שלך', 'Sign in to see your bookings'))
+            : isGuestUser ? GuestGate(title: tr('ההזמנות שלי', 'My bookings'), message: tr('התחבר כדי לראות את ההזמנות שלך', 'Sign in to see your bookings'))
             : MyBookingsScreen(key: ValueKey('bookings$_visit')),
           _tab == 2 ? SchoolsScreen(key: ValueKey('school$_visit')) : const SizedBox.shrink(),
           _tab == 3 ? JoinByCodeScreen(key: ValueKey('join$_visit')) : const SizedBox.shrink(),
           _tab != 4 ? const SizedBox.shrink()
-            : isGuestUser ? GuestGate(title: tr('פרופיל', 'PROFILE'), message: tr('התחבר כדי לראות ולערוך את הפרטים שלך', 'Sign in to see and edit your details'))
+            : isGuestUser ? GuestGate(title: tr('פרופיל', 'Profile'), message: tr('התחבר כדי לראות ולערוך את הפרטים שלך', 'Sign in to see and edit your details'))
             : ProfileScreen(key: ValueKey('profile$_visit')),
         ]),
         bottomNavigationBar: AppBottomNav(

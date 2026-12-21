@@ -3,11 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/lang.dart';
 import '../widgets/app_bars.dart';
 import '../widgets/city_field.dart';
-import '../widgets/design_widgets.dart';
+import '../widgets/design/design.dart';
 
 // ==================== EDIT PROFILE ====================
 class EditProfileScreen extends StatefulWidget {
@@ -67,10 +66,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       lastDate: DateTime(now.year - 5),
       // Start on the year list: picking 2000 is one tap, not 25 years of months.
       initialDatePickerMode: DatePickerMode.year,
-      builder: (ctx, child) => Theme(
-        data: appThemeData(),
-        child: child!,
-      ),
     );
     if (picked != null) {
       _dobCtrl.text = '${picked.day.toString().padLeft(2, '0')}/${picked.month.toString().padLeft(2, '0')}/${picked.year}';
@@ -95,8 +90,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       await user.reload();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('הפרטים נשמרו ✓', 'Details saved ✓')),
-        backgroundColor: accentGreen,
+        content: Text(tr('הפרטים נשמרו', 'Details saved')),
         duration: const Duration(seconds: 2),
       ));
       Navigator.pop(context, true);
@@ -113,107 +107,61 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final isMobile = width < 700;
-
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: PlayerAppBar(title: widget.completing ? tr('השלמת פרטים', 'Complete your details') : tr('ערוך פרטים', 'Edit Details')),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: isMobile ? spaceMd : spaceXl,
-              vertical: spaceLg,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(spaceLg),
-                      decoration: BoxDecoration(
-                        color: cardColor,
-                        borderRadius: BorderRadius.circular(radiusXl),
-                        border: Border.all(color: borderColor),
-                      ),
-                      child: Column(children: [
-                        appTextField(
-                          controller: _nameCtrl,
-                          label: tr('שם מלא', 'Full Name'),
-                          icon: Icons.person_outline,
-                          validator: (v) => (v == null || v.isEmpty) ? tr('שדה חובה', 'Required') : null,
-                        ),
-                        const SizedBox(height: spaceMd),
-                        appTextField(
-                          controller: _phoneCtrl,
-                          label: tr('טלפון', 'Phone'),
-                          icon: Icons.phone_outlined,
-                          keyboardType: TextInputType.phone,
-                          validator: (v) => (v == null || v.trim().isEmpty) ? tr('שדה חובה', 'Required') : null,
-                        ),
-                        const SizedBox(height: spaceMd),
-                        // Finishing sign-up asks only what booking needs.
-                        if (!widget.completing) ...[
-                          appTextField(
-                            controller: _dobCtrl,
-                            label: tr('תאריך לידה (לא חובה)', 'Date of birth (optional)'),
-                            icon: Icons.cake_outlined,
-                            readOnly: true,
-                            onTap: _pickDob,
-                          ),
-                          const SizedBox(height: spaceMd),
-                          _genderDropdown(),
-                          const SizedBox(height: spaceMd),
-                        ],
-                        CityField(
-                          controller: _cityCtrl,
-                          label: tr('עיר', 'City'),
-                          identifier: 'profile_city',
-                        ),
-                        const SizedBox(height: spaceLg),
-                        appPrimaryButton(
-                          label: _saving ? tr('שומר...', 'Saving...') : tr('שמור', 'Save'),
-                          icon: _saving ? null : Icons.save_outlined,
-                          onPressed: _saving ? null : _save,
-                        ),
-                      ]),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      appBar: PlayerAppBar(
+        title: widget.completing ? tr('השלמת פרטים', 'Complete your details') : tr('עריכת פרטים', 'Edit details'),
+        maxWidth: 480,
+      ),
+      body: SafeArea(child: Form(
+        key: _formKey,
+        child: PageList(maxWidth: 480, top: AppSpace.s16, children: [
+          AppTextField(
+            controller: _nameCtrl,
+            label: tr('שם מלא', 'Full name'),
+            prefixIcon: Icons.person_outline_rounded,
+            validator: (v) => (v == null || v.isEmpty) ? tr('שדה חובה', 'Required') : null,
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _genderDropdown() {
-    return DropdownButtonFormField<String>(
-      value: _gender == null || _gender!.isEmpty ? null : _gender,
-      dropdownColor: cardColor,
-      style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w500),
-      decoration: InputDecoration(
-        labelText: tr('מין', 'Gender'),
-        prefixIcon: Icon(Icons.wc_outlined, color: textSecondary, size: 20),
-        labelStyle: TextStyle(color: textSecondary, fontSize: 13),
-        filled: true,
-        fillColor: cardColor,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: accentGreen, width: 2)),
-      ),
-      items: [
-        DropdownMenuItem(value: 'male',   child: Text(tr('זכר',  'Male'))),
-        DropdownMenuItem(value: 'female', child: Text(tr('נקבה', 'Female'))),
-        DropdownMenuItem(value: 'other',  child: Text(tr('אחר',  'Other'))),
-      ],
-      onChanged: (v) => setState(() => _gender = v),
+          const SizedBox(height: AppSpace.s16),
+          AppTextField(
+            controller: _phoneCtrl,
+            label: tr('טלפון', 'Phone'),
+            prefixIcon: Icons.phone_outlined,
+            keyboardType: TextInputType.phone,
+            validator: (v) => (v == null || v.trim().isEmpty) ? tr('שדה חובה', 'Required') : null,
+          ),
+          const SizedBox(height: AppSpace.s16),
+          // Finishing sign-up asks only what booking needs.
+          if (!widget.completing) ...[
+            AppTextField(
+              controller: _dobCtrl,
+              label: tr('תאריך לידה (לא חובה)', 'Date of birth (optional)'),
+              prefixIcon: Icons.cake_outlined,
+              readOnly: true,
+              onTap: _pickDob,
+            ),
+            const SizedBox(height: AppSpace.s16),
+            AppDropdown<String>(
+              label: tr('מין', 'Gender'),
+              icon: Icons.wc_outlined,
+              value: _gender == null || _gender!.isEmpty ? null : _gender,
+              options: [
+                ('male', tr('זכר', 'Male')),
+                ('female', tr('נקבה', 'Female')),
+                ('other', tr('אחר', 'Other')),
+              ],
+              onChanged: (v) => setState(() => _gender = v),
+            ),
+            const SizedBox(height: AppSpace.s16),
+          ],
+          CityField(
+            controller: _cityCtrl,
+            label: tr('עיר', 'City'),
+            identifier: 'profile_city',
+          ),
+          const SizedBox(height: AppSpace.s24),
+          PrimaryButton(label: tr('שמור', 'Save'), loading: _saving, onPressed: _save),
+        ]),
+      )),
     );
   }
 }

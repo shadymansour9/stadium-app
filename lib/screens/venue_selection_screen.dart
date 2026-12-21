@@ -4,19 +4,17 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../games/games_logic.dart';
-import '../theme/colors.dart' show isLightMode, toggleAppTheme;
 import '../services/auth_service.dart';
 import '../services/catalog.dart';
 import '../services/court_photos.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../services/roles.dart';
+import '../widgets/app_bars.dart';
 import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
 import '../widgets/next_game_card.dart';
-import 'contact_screen.dart';
 import 'login_screen.dart';
-import 'notifications_screen.dart';
 import 'player_shell.dart';
 import '../games/game_create.dart';
 import '../home/home_widgets.dart';
@@ -165,7 +163,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
 
     Widget page({String? line, Widget? gameCard}) => HomeLayout(
       scroll: _scroll,
-      header: HomeHeader(actions: [_bell(user), _menu(context)]),
+      header: HomeHeader(actions: [_bell(), const PlayerMenuButton(button: HeaderCircle(icon: Icons.menu_rounded))]),
       greeting: homeGreeting(DateTime.now().hour, firstName),
       line: line ?? tr('מצא מגרש והזמן בכמה שניות', 'Find a court and book in seconds'),
       cards: [
@@ -280,23 +278,13 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
     );
   }
 
-  Widget _bell(User? user) => StreamBuilder<QuerySnapshot>(
-    stream: user == null ? null : FirebaseFirestore.instance
-        .collection('notifications')
-        .where('userId', isEqualTo: user.uid)
-        .where('read', isEqualTo: false)
-        .snapshots(),
-    builder: (context, snap) => HeaderButton(
-      icon: Icons.notifications_none_rounded,
-      tooltip: tr('התראות', 'Notifications'),
-      dot: (snap.data?.docs.length ?? 0) > 0,
-      semanticsId: 'home_notifications',
-      onTap: () async {
-        if (!await requireAccount(context) || !context.mounted) return;
-        navigateTo(context, const NotificationsScreen());
-      },
-    ),
-  );
+  Widget _bell() => unreadNotifications((context, unread) => HeaderButton(
+    icon: Icons.notifications_none_rounded,
+    tooltip: tr('התראות', 'Notifications'),
+    dot: unread,
+    semanticsId: 'home_notifications',
+    onTap: () => openNotifications(context),
+  ));
 
   Widget _verifyCard(User user) => StadiumCard(
     semanticsId: 'verify_card',
@@ -353,58 +341,6 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
           }),
         ),
       ]),
-    );
-  }
-
-  Widget _menu(BuildContext context) {
-    final c = context.colors;
-    Widget row(IconData icon, String label, {Color? color}) => Row(children: [
-      Icon(icon, color: color ?? c.textSecondary, size: AppSize.icon),
-      const SizedBox(width: AppSpace.s12),
-      Text(label, style: context.text.body.copyWith(color: color ?? c.textPrimary)),
-    ]);
-    return PopupMenuButton<String>(
-      tooltip: tr('תפריט', 'Menu'),
-      padding: EdgeInsets.zero,
-      offset: const Offset(0, 52),
-      itemBuilder: (ctx) => [
-        PopupMenuItem<String>(value: 'contact', child: row(Icons.support_agent_outlined, tr('צור קשר', 'Contact'))),
-        PopupMenuItem<String>(value: 'theme', child: row(
-          isLightMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-          isLightMode ? tr('מצב כהה', 'Dark mode') : tr('מצב בהיר', 'Light mode'))),
-        PopupMenuItem<String>(value: 'language', child: row(Icons.language, isHebrew ? 'English' : 'עברית')),
-        const PopupMenuDivider(),
-        if (isGuestUser)
-          PopupMenuItem<String>(value: 'login', child: row(Icons.login, tr('כניסה / הרשמה', 'Sign in / Register'), color: c.accentText))
-        else
-          PopupMenuItem<String>(value: 'logout', child: row(Icons.logout, tr('יציאה', 'Sign out'), color: c.danger)),
-      ],
-      onSelected: (value) async {
-        switch (value) {
-          case 'contact':
-            navigateTo(context, const ContactScreen());
-          case 'theme':
-            toggleAppTheme();
-          case 'language':
-            toggleAppLanguage(context);
-          case 'login':
-            navigateTo(context, const LoginScreen());
-          case 'logout':
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (dialog) => AlertDialog(
-                title: Text(tr('יציאה?', 'Sign out?')),
-                content: Text(tr('האם אתה בטוח שברצונך לצאת?', 'Are you sure you want to sign out?')),
-                actions: [
-                  GhostButton(label: tr('ביטול', 'Cancel'), onPressed: () => Navigator.pop(dialog, false)),
-                  DangerButton(label: tr('יציאה', 'Sign out'), expand: false, onPressed: () => Navigator.pop(dialog, true)),
-                ],
-              ),
-            );
-            if (ok == true && context.mounted) await signOutUser(context);
-        }
-      },
-      child: const HeaderCircle(icon: Icons.menu_rounded),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_colors.dart';
+import 'app_text.dart';
 import 'app_theme.dart';
 
 // ==================== LEGACY COLOUR NAMES ====================
@@ -44,6 +45,12 @@ Color get accentTeal => _c.info;
 Color get mutedIcon => _c.textDisabled;
 Color get bgMuted => _c.surfaceRaised;
 Color get gradientEnd => _c.surface;
+
+/// The type tokens (AppText) for the current mode, where there is no context
+/// at hand: helpers, dialogs opened after a save. `context.text` elsewhere.
+final AppText _darkText = AppText.of(AppColors.dark);
+final AppText _lightText = AppText.of(AppColors.light);
+AppText get uiText => isLightMode ? _lightText : _darkText;
 
 /// The theme for the current mode; also wrapped around date pickers, which
 /// are shown outside the screens' own colours.

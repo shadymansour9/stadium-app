@@ -445,7 +445,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(over ? tr('מי אישר הגעה', 'Who said yes') : tr('מי מגיע?', "Who's coming?"), style: t.h2),
         const SizedBox(height: AppSpace.s12),
-        playersFill(have: l.coming.length, max: bookingMaxPlayers(_b), amount: bookingAmount(_b)),
+        playersFill(have: l.coming.length, max: bookingMaxPlayers(_b), amount: bookingAmount(_b), over: over),
         // Once drawn, everyone coming is on the pitch or the bench above.
         if (!l.drawn && l.coming.isNotEmpty) row('answers_yes', tr('מגיעים', 'Coming'), l.coming),
         if (l.maybe.isNotEmpty) row('answers_maybe', tr('אולי', 'Maybe'), l.maybe),

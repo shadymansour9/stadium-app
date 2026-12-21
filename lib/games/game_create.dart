@@ -9,7 +9,6 @@ import 'package:share_plus/share_plus.dart';
 import '../school/school_logic.dart';
 import 'games_logic.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/auth_service.dart';
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
@@ -17,10 +16,9 @@ import '../services/contact_share.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/design_widgets.dart';
 import '../school/school_admin.dart';
 import 'community_courts.dart';
+import '../widgets/design/design.dart';
 
 // ==================== PLAYER GAMES: ORGANIZE A GAME ====================
 // A player who took a court (with the court itself, not in the app) sets up
@@ -40,32 +38,32 @@ String gameWhenLabel(DateTime d) => '${dayShort(d.weekday)} ${d.day}/${d.month} 
 
 /// "Organize a game" card on Home.
 Widget organizeGameCard(BuildContext context) => Padding(
-  padding: const EdgeInsets.only(top: spaceMd),
+  padding: const EdgeInsetsDirectional.only(top: AppSpace.s16),
   child: _organizeCard(context),
 );
 
 Widget _organizeCard(BuildContext context) => Semantics(identifier: 'organize_game_open', button: true, container: true, child: Material(
     color: accentGreen.withValues(alpha: 0.08),
-    borderRadius: BorderRadius.circular(radiusLg),
+    borderRadius: BorderRadius.circular(AppRadius.md),
     child: InkWell(
-      borderRadius: BorderRadius.circular(radiusLg),
+      borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: () async {
         if (!await requireAccount(context) || !context.mounted) return;
         navigateTo(context, const OrganizeGameScreen());
       },
       child: Container(
-        padding: const EdgeInsets.all(spaceSm),
-        decoration: BoxDecoration(borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: accentGreen.withValues(alpha: 0.35))),
+        padding: const EdgeInsets.all(AppSpace.s12),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(AppRadius.md), border: Border.all(color: accentGreen.withValues(alpha: 0.35))),
         child: Row(children: [
-          Icon(Icons.groups_rounded, color: accentGreen, size: 30),
-          const SizedBox(width: spaceSm),
+          Icon(Icons.groups_outlined, color: accentGreen, size: 30),
+          const SizedBox(width: AppSpace.s12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('תפסת מגרש? ארגן משחק', 'Got a court? Organize a game'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900, fontSize: 15)),
+            Text(tr('תפסת מגרש? ארגן משחק', 'Got a court? Organize a game'), style: uiText.bodyStrong),
             Text(tr('קישור לקבוצה, הרשמה, רשימת המתנה ותשלומים. גם במגרש שלא רשום באפליקציה',
                 'A link for the group, sign-up, waitlist and payments. Even at a court not in the app'),
-              style: TextStyle(color: textSecondary, fontSize: 12)),
+              style: uiText.label),
           ])),
-          Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: textSecondary),
+          Icon(isHebrew ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, color: textSecondary),
         ]),
       ),
     ),
@@ -142,46 +140,14 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
       initialDate: _date,
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: now.add(const Duration(days: 90)),
-      builder: (_, child) => Theme(data: appThemeData(), child: child!),
     );
     if (picked != null) setState(() => _date = picked);
   }
 
-  Widget _dropdown<T>(String id, String label, T value, List<(T, String)> items, ValueChanged<T> onChanged) => Semantics(
-    identifier: id,
-    container: true,
-    child: DropdownButtonFormField<T>(
-      value: value,
-      isExpanded: true,
-      dropdownColor: cardColor,
-      style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: textSecondary),
-        filled: true,
-        fillColor: cardColor,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-      ),
-      items: [for (final i in items) DropdownMenuItem<T>(value: i.$1, child: Text(i.$2, overflow: TextOverflow.ellipsis))],
-      onChanged: (v) { if (v != null) onChanged(v); },
-    ),
-  );
+  Widget _dropdown<T>(String id, String label, T value, List<(T, String)> items, ValueChanged<T> onChanged) => AppDropdown(semanticsId: id, label: label, value: value, options: [for (final i in items) (i.$1, i.$2)], onChanged: (v) { if (v != null) onChanged(v); });
 
-  Widget _stepper(String id, String label, int value, int min, int max, ValueChanged<int> onChanged) => Semantics(
-    identifier: id,
-    container: true,
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 4),
-      decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-      child: Row(children: [
-        Expanded(child: Text(label, style: TextStyle(color: textSecondary, fontWeight: FontWeight.w700))),
-        IconButton(onPressed: value > min ? () => onChanged(value - 1) : null, icon: Icon(Icons.remove_circle_outline, color: accentGreen)),
-        SizedBox(width: 36, child: Text('$value', textAlign: TextAlign.center, style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w900))),
-        IconButton(onPressed: value < max ? () => onChanged(value + 1) : null, icon: Icon(Icons.add_circle_outline, color: accentGreen)),
-      ]),
-    ),
-  );
+  Widget _stepper(String id, String label, int value, int min, int max, ValueChanged<int> onChanged) =>
+      AppStepper(semanticsId: id, value: value, min: min, max: max, label: (v) => '$label: $v', onChanged: onChanged);
 
   /// Other open games at the same court whose times cross ours.
   Future<List<Map<String, dynamic>>> _clashes() async {
@@ -212,16 +178,14 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
         final at = (c['startAt'] as Timestamp).toDate();
         final end = at.add(Duration(minutes: (c['durationMin'] as num?)?.toInt() ?? 60));
         final go = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-          backgroundColor: cardColor,
-          title: Text(tr('שים לב', 'Heads up'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+          title: Text(tr('שים לב', 'Heads up')),
           content: Text(tr(
               'כבר יש משחק במגרש הזה ב${gameWhenLabel(at)}–${twoDigits(end.hour)}:${twoDigits(end.minute)} (מארגן: ${c['organizerName'] ?? ''}). בטוח שתפסת את המגרש?',
-              'There is already a game at this court on ${gameWhenLabel(at)}–${twoDigits(end.hour)}:${twoDigits(end.minute)} (organizer: ${c['organizerName'] ?? ''}). Sure you took the court?'),
-            style: TextStyle(color: textSecondary, height: 1.5)),
+              'There is already a game at this court on ${gameWhenLabel(at)}–${twoDigits(end.hour)}:${twoDigits(end.minute)} (organizer: ${c['organizerName'] ?? ''}). Sure you took the court?')),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('חזור', 'Back'))),
             TextButton(onPressed: () => Navigator.pop(ctx, true),
-              child: Text(tr('כן, המשך', 'Yes, go on'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900))),
+              child: Text(tr('כן, המשך', 'Yes, go on'))),
           ],
         ));
         if (go != true) {
@@ -308,150 +272,121 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
   Widget build(BuildContext context) {
     final opens = _opensAt;
     return Scaffold(
-      backgroundColor: bgColor,
       appBar: schoolAppBar(tr('ארגן משחק', 'Organize a game'), 'organize_game_screen'),
-      body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 600), child: ListView(
-        padding: const EdgeInsets.all(spaceMd),
-        children: [
-          choiceLabel(tr('איפה?', 'Where?')),
-          Semantics(identifier: 'organize_court', button: true, container: true, child: InkWell(
-            borderRadius: BorderRadius.circular(radiusMd),
+      body: PageList(maxWidth: 600, top: AppSpace.s16, children: [
+          FieldLabel(tr('איפה?', 'Where?')),
+          RowGroup(children: [AppRow(
+            semanticsId: 'organize_court',
+            icon: Icons.place_outlined,
+            title: _court == null ? tr('בחר מגרש', 'Pick a court') : '${_court!['name']}',
+            subtitle: _court == null || courtSubtitle(_court!).isEmpty ? null : courtSubtitle(_court!),
             onTap: () async {
               final c = await navigateTo<Map<String, dynamic>>(context, const CommunityCourtPickerScreen());
               if (c != null && mounted) setState(() => _court = c);
             },
-            child: Container(
-              padding: const EdgeInsets.all(spaceSm),
-              decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd),
-                border: Border.all(color: _court == null ? accentGreen : borderColor, width: _court == null ? 2 : 1)),
-              child: Row(children: [
-                Icon(Icons.place_rounded, color: accentGreen),
-                const SizedBox(width: spaceSm),
-                Expanded(child: Text(_court == null ? tr('בחר מגרש', 'Pick a court') : '${_court!['name']}${courtSubtitle(_court!).isEmpty ? '' : ' · ${courtSubtitle(_court!)}'}',
-                  style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800))),
-                Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: textSecondary),
-              ]),
-            ),
-          )),
-          const SizedBox(height: spaceSm),
-          Semantics(identifier: 'organize_sport', container: true, child: choiceRow<String>(
+          )]),
+          const SizedBox(height: AppSpace.s12),
+          Semantics(identifier: 'organize_sport', container: true, child: AppChoice<String>(
             [(kSportFootball, sportLabel(kSportFootball)), (kSportPadel, sportLabel(kSportPadel)), (kSportTennis, sportLabel(kSportTennis))],
             _sport, (s) => setState(() => _sport = s))),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('מתי?', 'When?')),
-          Row(children: [
-            Expanded(child: Semantics(identifier: 'organize_date', button: true, container: true, child: InkWell(
-              borderRadius: BorderRadius.circular(radiusMd),
-              onTap: _pickDate,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 16),
-                decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-                child: Row(children: [
-                  Icon(Icons.event_rounded, size: 18, color: textSecondary),
-                  const SizedBox(width: 6),
-                  Text('${dayShort(_date.weekday)} ${_date.day}/${_date.month}', style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-                ]),
-              ),
-            ))),
-            const SizedBox(width: spaceSm),
-            Expanded(child: _dropdown<String>('organize_time', tr('שעה', 'Time'), _time,
-              [for (final t in kCourtTimes.where((t) => t != '00:00')) (t, t)], (t) => setState(() => _time = t))),
-          ]),
-          const SizedBox(height: spaceSm),
+          const SizedBox(height: AppSpace.s24),
+          FieldLabel(tr('מתי?', 'When?')),
+          RowGroup(children: [AppRow(
+            semanticsId: 'organize_date',
+            icon: Icons.event_outlined,
+            title: tr('תאריך', 'Date'),
+            subtitle: '${dayShort(_date.weekday)} ${_date.day}/${_date.month}',
+            onTap: _pickDate,
+          )]),
+          const SizedBox(height: AppSpace.s12),
+          _dropdown<String>('organize_time', tr('שעה', 'Time'), _time,
+            [for (final t in kCourtTimes.where((t) => t != '00:00')) (t, t)], (t) => setState(() => _time = t)),
+          const SizedBox(height: AppSpace.s12),
           _dropdown<int>('organize_duration', tr('כמה זמן', 'How long'), _duration,
             [for (final m in [60, 90, 120, 150, 180]) (m, slotLengthLabel(m))], (m) => setState(() => _duration = m)),
-          const SizedBox(height: spaceLg),
-          choiceLabel(tr('כמה שחקנים?', 'How many players?')),
+          const SizedBox(height: AppSpace.s24),
+          FieldLabel(tr('כמה שחקנים?', 'How many players?')),
           _stepper('organize_max', tr('משחקים', 'Playing'), _max, 2, 40, (v) => setState(() => _max = v)),
-          const SizedBox(height: spaceMd),
+          const SizedBox(height: AppSpace.s16),
           // Everything else, closed by default with sensible choices.
-          Semantics(identifier: 'organize_more', container: true, child: Container(
-            decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-            child: Theme(
+          StadiumCard(semanticsId: 'organize_more', child: Theme(
               data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
               child: ExpansionTile(
-                tilePadding: const EdgeInsets.symmetric(horizontal: spaceSm),
-                childrenPadding: const EdgeInsets.fromLTRB(spaceSm, 0, spaceSm, spaceSm),
-                iconColor: accentGreen,
+                tilePadding: const EdgeInsets.symmetric(horizontal: AppSpace.s12),
+                childrenPadding: const EdgeInsetsDirectional.fromSTEB(AppSpace.s12, 0, AppSpace.s12, AppSpace.s12),
+                iconColor: textSecondary,
                 collapsedIconColor: textSecondary,
-                title: Text(tr('הגדרות נוספות', 'More settings'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-                subtitle: Text(_moreSummary, style: TextStyle(color: textSecondary, fontSize: 12)),
+                title: Text(tr('הגדרות נוספות', 'More settings'), style: uiText.bodyStrong),
+                subtitle: Text(_moreSummary, style: uiText.label),
                 children: [
-                const SizedBox(height: spaceXs),
+                const SizedBox(height: AppSpace.s8),
                 _stepper('organize_wait', tr('רשימת המתנה', 'Waitlist'), _waitMax, 0, 20, (v) => setState(() => _waitMax = v)),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpace.s4),
                 Text(tr('הראשונים שנרשמים בפנים, אחריהם עד $_waitMax ממתינים. מי שמבטל, הראשון בהמתנה נכנס במקומו.',
                     'The first to sign up are in, then up to $_waitMax wait. When someone cancels, the first waiting gets in.'),
-                  style: TextStyle(color: textSecondary, fontSize: 12)),
-                const SizedBox(height: spaceSm),
+                  style: uiText.label),
+                const SizedBox(height: AppSpace.s12),
                 schoolSwitch('organize_i_play', _iPlay, (v) => setState(() => _iPlay = v),
                   tr('גם אני משחק', "I'm playing too"), tr('אתה בפנים מההתחלה, לפני כולם', "You're in from the start, before everyone")),
-                const SizedBox(height: spaceSm),
+                const SizedBox(height: AppSpace.s12),
                 schoolSwitch('organize_public', _public, (v) => setState(() => _public = v),
                   tr('פתוח לכולם', 'Open to everyone'), tr('יופיע בדף המגרש, וכל מי שיש לו חשבון יוכל להצטרף גם בלי הקישור',
                       'Shows on the court page; anyone with an account can join without the link')),
-                const SizedBox(height: spaceLg),
+                const SizedBox(height: AppSpace.s24),
                 schoolSwitch('organize_weekly', _weekly, (v) => setState(() => _weekly = v),
                   tr('קבוע כל שבוע', 'Every week'), tr('כל שבוע נוצר משחק חדש עם קישור חדש, ואתה מקבל התראה לשלוח אותו לקבוצה',
                       'Each week a new game with a new link is made, and you get a reminder to send it to the group')),
                 if (_weekly) ...[
-                  const SizedBox(height: spaceSm),
-                  choiceLabel(tr('ההרשמה נפתחת כל שבוע ב...', 'Registration opens each week on...')),
+                  const SizedBox(height: AppSpace.s12),
+                  FieldLabel(tr('ההרשמה נפתחת כל שבוע ב...', 'Registration opens each week on...')),
                   Row(children: [
                     Expanded(child: _dropdown<int>('organize_open_day', tr('יום', 'Day'), _openWeekday,
                       [for (final d in kWeekOrderIL) (d, dayShort(d))], (d) => setState(() => _openWeekday = d))),
-                    const SizedBox(width: spaceSm),
+                    const SizedBox(width: AppSpace.s12),
                     Expanded(child: _dropdown<String>('organize_open_time', tr('שעה', 'Time'), _openTime,
                       [for (final t in kCourtTimes.where((t) => t != '00:00')) (t, t)], (t) => setState(() => _openTime = t))),
                   ]),
                   if (opens != null) ...[
-                    const SizedBox(height: 4),
+                    const SizedBox(height: AppSpace.s4),
                     Text(tr('למשחק הראשון: ההרשמה נפתחת ב${gameWhenLabel(opens)}', 'First game: registration opens ${gameWhenLabel(opens)}'),
-                      style: TextStyle(color: accentGreen, fontSize: 13, fontWeight: FontWeight.w700)),
+                      style: uiText.label.copyWith(color: accentGreen)),
                   ],
                 ],
-                const SizedBox(height: spaceLg),
-                choiceLabel(tr('כמה זה עולה? (לא חובה)', 'What does it cost? (optional)')),
-                Semantics(identifier: 'organize_price_mode', container: true, child: choiceRow<String>(
+                const SizedBox(height: AppSpace.s24),
+                FieldLabel(tr('כמה זה עולה? (לא חובה)', 'What does it cost? (optional)')),
+                Semantics(identifier: 'organize_price_mode', container: true, child: AppChoice<String>(
                   [(kPriceTotal, tr('סכום כולל למגרש', 'Total for the court')), (kPricePerPlayer, tr('לכל שחקן', 'Per player'))],
                   _priceMode, (m) => setState(() => _priceMode = m))),
-                const SizedBox(height: spaceSm),
-                appTextField(controller: _price, label: tr('סכום (₪)', 'Amount (₪)'), icon: Icons.payments_outlined,
-                  keyboardType: TextInputType.number, identifier: 'organize_price'),
+                const SizedBox(height: AppSpace.s12),
+                AppTextField(controller: _price, label: tr('סכום (₪)', 'Amount (₪)'), prefixIcon: Icons.payments_outlined,
+                  keyboardType: TextInputType.number, semanticsId: 'organize_price'),
                 if (_priceMode == kPriceTotal && (num.tryParse(_price.text.trim()) ?? 0) > 0) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpace.s4),
                   Text(tr('עם $_max שחקנים: ₪${pricePerPlayer(mode: kPriceTotal, amount: num.parse(_price.text.trim()), players: _max)} לשחקן. מתחלק לפי מי שבאמת נרשם.',
                       'With $_max players: ₪${pricePerPlayer(mode: kPriceTotal, amount: num.parse(_price.text.trim()), players: _max)} each. Split by who actually signs up.'),
-                    style: TextStyle(color: textSecondary, fontSize: 12)),
+                    style: uiText.label),
                 ],
-                const SizedBox(height: spaceLg),
-                choiceLabel(tr('איך משלמים לך?', 'How do players pay you?')),
-                appTextField(controller: _bit, label: tr('מספר ל-bit (לא חובה)', 'Number for bit (optional)'), icon: Icons.phone_iphone,
-                  keyboardType: TextInputType.phone, identifier: 'organize_bit'),
-                const SizedBox(height: spaceSm),
-                appTextField(controller: _paybox, label: tr('קישור PayBox (לא חובה)', 'PayBox link (optional)'), icon: Icons.link_rounded,
-                  keyboardType: TextInputType.url, identifier: 'organize_paybox'),
-                const SizedBox(height: spaceSm),
+                const SizedBox(height: AppSpace.s24),
+                FieldLabel(tr('איך משלמים לך?', 'How do players pay you?')),
+                AppTextField(controller: _bit, label: tr('מספר ל-bit (לא חובה)', 'Number for bit (optional)'), prefixIcon: Icons.phone_iphone_rounded,
+                  keyboardType: TextInputType.phone, semanticsId: 'organize_bit'),
+                const SizedBox(height: AppSpace.s12),
+                AppTextField(controller: _paybox, label: tr('קישור PayBox (לא חובה)', 'PayBox link (optional)'), prefixIcon: Icons.link_rounded,
+                  keyboardType: TextInputType.url, semanticsId: 'organize_paybox'),
+                const SizedBox(height: AppSpace.s12),
                 schoolSwitch('organize_cash', _cash, (v) => setState(() => _cash = v), tr('מזומן במגרש', 'Cash at the court'), ''),
-                const SizedBox(height: spaceLg),
+                const SizedBox(height: AppSpace.s24),
                 schoolMultiline(_notes, tr('הערה לשחקנים (לא חובה): להביא כדור, צבע חולצה...', 'A note (optional): bring a ball, shirt colour...'), 'organize_notes'),
                 ],
               ),
-            ),
-          )),
-          const SizedBox(height: spaceSm),
-          adminHint(tr('המשחק לא תופס את המגרש באפליקציה ולא חוסם אף אחד. את המגרש סוגרים מול המגרש עצמו.',
+            )),
+          const SizedBox(height: AppSpace.s12),
+          AppNotice(tone: StatusTone.info, text: tr('המשחק לא תופס את המגרש באפליקציה ולא חוסם אף אחד. את המגרש סוגרים מול המגרש עצמו.',
               "The game doesn't book the court in the app or block anyone. You arrange the court with the court itself.")),
-          const SizedBox(height: spaceLg),
-          appPrimaryButton(
-            label: _busy ? tr('יוצר...', 'Creating...') : tr('צור משחק וקבל קישור', 'Create the game and get the link'),
-            icon: _busy ? null : Icons.send_rounded,
-            identifier: 'organize_create',
-            onPressed: _busy ? null : _create,
-          ),
-          const SizedBox(height: spaceXl),
-        ],
-      ))),
+          const SizedBox(height: AppSpace.s24),
+          PrimaryButton(label: tr('צור משחק וקבל קישור', 'Create the game and get the link'), icon: Icons.send_rounded, loading: _busy, semanticsId: 'organize_create', onPressed: _create),
+          const SizedBox(height: AppSpace.s32),
+        ]),
     );
   }
 }
@@ -465,18 +400,17 @@ class GameShareScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final link = gameLink(code);
     return Scaffold(
-      backgroundColor: bgColor,
       appBar: schoolAppBar(tr('המשחק מוכן', 'Your game is ready'), 'game_share_screen'),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('game_codes').doc(code).snapshots(),
         builder: (context, cSnap) {
           final gameId = cSnap.data?.data()?['gameId'] as String?;
-          if (gameId == null) return appLoading();
+          if (gameId == null) return const SkeletonList();
           return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance.collection('games').doc(gameId).snapshots(),
             builder: (context, gSnap) {
               final g = gSnap.data?.data();
-              if (g == null) return appLoading();
+              if (g == null) return const SkeletonList();
               final start = (g['startAt'] as Timestamp).toDate();
               final opens = g['opensAt'] is Timestamp ? (g['opensAt'] as Timestamp).toDate() : null;
               final opensLine = opens != null && opens.isAfter(DateTime.now())
@@ -484,39 +418,36 @@ class GameShareScreen extends StatelessWidget {
               final message = tr(
                 '⚽ ${g['venueName'] ?? ''} · ${gameWhenLabel(start)}\n${g['maxPlayers']} שחקנים$opensLine\nהרשמה: $link',
                 '⚽ ${g['venueName'] ?? ''} · ${gameWhenLabel(start)}\n${g['maxPlayers']} players$opensLine\nSign up: $link');
-              return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 480), child: ListView(
-                padding: const EdgeInsets.all(spaceMd),
-                children: [
-                  Text('${g['venueName'] ?? ''}', textAlign: TextAlign.center, style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900)),
-                  Text(gameWhenLabel(start), textAlign: TextAlign.center, style: TextStyle(color: textSecondary)),
-                  const SizedBox(height: spaceMd),
+              return PageList(maxWidth: 480, top: AppSpace.s16, children: [
+                  Text('${g['venueName'] ?? ''}', textAlign: TextAlign.center, style: uiText.h1),
+                  Text(gameWhenLabel(start), textAlign: TextAlign.center, style: uiText.body.copyWith(color: textSecondary)),
+                  const SizedBox(height: AppSpace.s16),
                   Center(child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(radiusMd)),
+                    padding: const EdgeInsets.all(AppSpace.s12),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppRadius.md)),
                     child: QrImageView(data: link, size: 200, backgroundColor: Colors.white, padding: EdgeInsets.zero),
                   )),
-                  const SizedBox(height: spaceSm),
-                  Center(child: SelectableText(code, style: TextStyle(color: accentGreen, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 4))),
+                  const SizedBox(height: AppSpace.s12),
+                  Center(child: SelectableText(code, style: uiText.display.copyWith(color: accentGreen))),
                   Text(tr('קוד המשחק (אפשר גם להקליד אותו במסך "הצטרף")', 'Game code (can also be typed in "Join")'),
-                    textAlign: TextAlign.center, style: TextStyle(color: textSecondary, fontSize: 12)),
-                  const SizedBox(height: spaceMd),
-                  Semantics(identifier: 'game_share_whatsapp', button: true, container: true, child: ElevatedButton.icon(
+                    textAlign: TextAlign.center, style: uiText.label),
+                  const SizedBox(height: AppSpace.s16),
+                  BrandButton(
+                    brand: Brand.whatsapp,
+                    semanticsId: 'game_share_whatsapp',
+                    label: tr('שלח לקבוצה בוואטסאפ', 'Send to the WhatsApp group'),
                     onPressed: () => sendWhatsApp(context, message),
-                    icon: const Icon(Icons.chat),
-                    label: Text(tr('שלח לקבוצה בוואטסאפ', 'Send to the WhatsApp group'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.white, iconColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd))),
-                  )),
-                  const SizedBox(height: spaceXs),
+                  ),
+                  const SizedBox(height: AppSpace.s8),
                   Row(children: [
-                    Expanded(child: adminActionButton('game_share_copy', Icons.link, tr('העתק קישור', 'Copy link'), colorInfo, () async {
+                    Expanded(child: CompactButton(semanticsId: 'game_share_copy', icon: Icons.link_rounded, label: tr('העתק קישור', 'Copy link'), onPressed: () async {
                       await Clipboard.setData(ClipboardData(text: link));
                       if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied')), backgroundColor: accentGreen));
+                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied'))));
                       }
                     })),
-                    const SizedBox(width: spaceXs),
-                    Expanded(child: adminActionButton('game_share_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
+                    const SizedBox(width: AppSpace.s8),
+                    Expanded(child: CompactButton(semanticsId: 'game_share_share', icon: Icons.share_outlined, label: tr('שתף', 'Share'), onPressed: () async {
                       try {
                         await SharePlus.instance.share(ShareParams(text: message));
                       } catch (_) {
@@ -525,12 +456,11 @@ class GameShareScreen extends StatelessWidget {
                     })),
                   ]),
                   if (g['weekly'] != null) ...[
-                    const SizedBox(height: spaceMd),
-                    adminHint(tr('משחק קבוע: בכל שבוע ייווצר משחק חדש עם קישור חדש, ותקבל התראה לשלוח אותו לקבוצה.',
+                    const SizedBox(height: AppSpace.s16),
+                    AppNotice(tone: StatusTone.info, text: tr('משחק קבוע: בכל שבוע ייווצר משחק חדש עם קישור חדש, ותקבל התראה לשלוח אותו לקבוצה.',
                         "Weekly game: each week a new game with a new link is made, and you'll get a reminder to send it.")),
                   ],
-                ],
-              )));
+                ]);
             },
           );
         },

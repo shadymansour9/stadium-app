@@ -47,3 +47,31 @@ class _SkeletonState extends State<Skeleton> with SingleTickerProviderStateMixin
     ),
   );
 }
+
+/// A page or a list while it loads: a few blocks the size of its rows.
+class SkeletonList extends StatelessWidget {
+  final int rows;
+  final double height;
+  final EdgeInsetsGeometry padding;
+  const SkeletonList({super.key, this.rows = 4, this.height = 96,
+    this.padding = const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s16)});
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    heightFactor: 1,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: AppSize.wide),
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: padding,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < rows; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpace.item),
+            Skeleton.card(height: height),
+          ],
+        ]),
+      ),
+    ),
+  );
+}

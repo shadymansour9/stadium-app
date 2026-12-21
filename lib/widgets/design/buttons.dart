@@ -179,3 +179,59 @@ class CircleIconButton extends StatelessWidget {
     ));
   }
 }
+
+/// 44 high, for a row of actions inside a card (call, paid, edit): neutral
+/// border and text, or danger. [leading] is a brand's logo.
+class CompactButton extends StatelessWidget {
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final Widget? leading;
+  final bool danger;
+  final String? semanticsId;
+  const CompactButton({super.key, required this.label, required this.onPressed, this.icon, this.leading,
+    this.danger = false, this.semanticsId});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final fg = onPressed == null ? c.textDisabled : danger ? c.danger : c.textPrimary;
+    return _tagged(semanticsId, SizedBox(height: AppSize.slot, child: OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: fg,
+        minimumSize: const Size(0, AppSize.slot),
+        side: BorderSide(color: danger && onPressed != null ? c.danger : c.border),
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.s12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+      ),
+      child: _content(context, label, icon, fg, context.text.label, leading: leading),
+    )));
+  }
+}
+
+/// The label over a group of choices, like the one over a text field.
+class FieldLabel extends StatelessWidget {
+  final String text;
+  const FieldLabel(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(bottom: AppSpace.s8),
+    child: Text(text, style: context.text.label),
+  );
+}
+
+/// On a wide admin page a full-width button stops at 440 and starts where
+/// the content does; on a phone it still fills the row.
+class ButtonWidth extends StatelessWidget {
+  final Widget child;
+  const ButtonWidth({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    heightFactor: 1,
+    child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: child),
+  );
+}

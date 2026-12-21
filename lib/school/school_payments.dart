@@ -3,13 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'school_logic.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/design_widgets.dart';
 import 'school_admin.dart';
 import 'school_parent.dart';
+import '../widgets/design/design.dart';
 
 // ==================== KIDS SCHOOL: PAYMENTS ====================
 // Payments (school sign-ups and store orders) go through a PaymentProvider.
@@ -138,13 +136,7 @@ Future<void> openPaymentSheet(BuildContext context, String regId, Map<String, dy
 
 /// The payment sheet for any payable doc (school sign-up, store order).
 Future<void> openPaymentSheetFor(BuildContext context, DocumentReference<Map<String, dynamic>> target) {
-  return showModalBottomSheet(
-    context: context,
-    backgroundColor: cardColor,
-    isScrollControlled: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-    builder: (_) => _PaymentSheet(target: target),
-  );
+  return showAppSheet<void>(context, builder: (_) => _PaymentSheet(target: target));
 }
 
 class _PaymentSheet extends StatefulWidget {
@@ -194,7 +186,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
       _amount.clear();
       _note.clear();
       _filled = false;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('התשלום נרשם ✓', 'Payment recorded ✓')), backgroundColor: accentGreen));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('התשלום נרשם', 'Payment recorded'))));
     } catch (e) {
       if (mounted) showAppError(context, e);
     }
@@ -213,15 +205,33 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     }
   }
 
+  Widget _payment(String id, Map<String, dynamic> d) {
+    final at = d['at'] is Timestamp ? (d['at'] as Timestamp).toDate() : null;
+    final month = (d['month'] as String?) ?? '';
+    final amount = (d['amount'] as num?) ?? 0;
+    return AppRow(
+      icon: Icons.receipt_long_outlined,
+      title: '₪${amount.round()} · ${schoolPayMethodLabel(d['method'] as String? ?? '')}',
+      subtitle: [
+        if (at != null) '${at.day}/${at.month}/${at.year}',
+        if (month.isNotEmpty) tr('עבור ${monthLabel(month)}', 'for ${monthLabel(month)}'),
+        if (((d['note'] as String?) ?? '').isNotEmpty) d['note'] as String,
+      ].join(' · '),
+      trailing: IconButton(
+        tooltip: tr('מחק', 'Delete'),
+        onPressed: () => _remove(id, amount),
+        icon: Icon(Icons.delete_outline_rounded, size: AppSize.icon, color: context.colors.textSecondary),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: SafeArea(child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: _ref.snapshots(),
         builder: (context, rSnap) {
           final r = rSnap.data?.data();
-          if (r == null) return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()));
+          if (r == null) return const SkeletonList(rows: 3, height: AppSize.field, padding: EdgeInsets.zero);
           final monthly = r['planType'] == kPlanMonthly;
           final state = paymentState(r, DateTime.now());
           final label = paymentStateLabel(r);
@@ -230,109 +240,54 @@ class _PaymentSheetState extends State<_PaymentSheet> {
             _amount.text = '${state.due.round()}';
             _filled = true;
           }
-          return ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
-            child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(spaceMd), children: [
+          return ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
               Row(children: [
                 Expanded(child: Text(tr('תשלום · ${r['childName'] ?? r['userName'] ?? ''}', 'Payment · ${r['childName'] ?? r['userName'] ?? ''}'),
-                  style: TextStyle(color: textPrimary, fontSize: 18, fontWeight: FontWeight.w900))),
+                  style: uiText.h2)),
                 schoolTag(label.$1, label.$2),
               ]),
-              const SizedBox(height: 4),
+              const SizedBox(height: AppSpace.s4),
               Text('${r['planName'] ?? tr('הזמנה מהחנות', 'Store order')} · ₪${(r['price'] as num?)?.round() ?? 0}${monthly ? tr(' לחודש', ' a month') : ''}'
                   '  ·  ${tr('שולם', 'paid')} ₪${state.paid.round()}${monthly ? tr(' החודש', ' this month') : ''}',
-                style: TextStyle(color: textSecondary, fontSize: 13)),
-              const SizedBox(height: spaceMd),
-              choiceLabel(tr('רישום תשלום שקיבלת', 'Record a payment you received')),
+                style: uiText.label),
+              const SizedBox(height: AppSpace.s16),
+              FieldLabel(tr('רישום תשלום שקיבלת', 'Record a payment you received')),
               Row(children: [
-                Expanded(child: appTextField(
+                Expanded(child: AppTextField(
                   controller: _amount,
                   label: tr('סכום (₪)', 'Amount (₪)'),
-                  icon: Icons.payments_outlined,
+                  prefixIcon: Icons.payments_outlined,
                   keyboardType: TextInputType.number,
-                  identifier: 'school_pay_amount',
+                  semanticsId: 'school_pay_amount',
                 )),
                 if (monthly) ...[
-                  const SizedBox(width: spaceSm),
-                  Expanded(child: Semantics(identifier: 'school_pay_month', container: true, child: DropdownButtonFormField<String>(
-                    value: _month,
-                    isExpanded: true,
-                    dropdownColor: cardColor,
-                    style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w700),
-                    decoration: InputDecoration(
-                      labelText: tr('עבור חודש', 'For month'),
-                      labelStyle: TextStyle(color: textSecondary),
-                      filled: true,
-                      fillColor: cardColor,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-                    ),
-                    items: [for (final m in _months()) DropdownMenuItem(value: m, child: Text(monthLabel(m)))],
-                    onChanged: (v) => setState(() => _month = v),
-                  ))),
+                  const SizedBox(width: AppSpace.s12),
+                  Expanded(child: AppDropdown(semanticsId: 'school_pay_month', label: tr('עבור חודש', 'For month'), value: _month, options: [for (final m in _months()) (m, monthLabel(m))], onChanged: (v) => setState(() => _month = v))),
                 ],
               ]),
-              const SizedBox(height: spaceSm),
+              const SizedBox(height: AppSpace.s12),
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final m in [kPayCash, kPayPaybox, kPayTransfer, kPayOther])
-                  Semantics(identifier: 'school_pay_method_$m', button: true, selected: _method == m, container: true, child: ChoiceChip(
-                    selected: _method == m,
-                    onSelected: (_) => setState(() => _method = m),
-                    label: Text(schoolPayMethodLabel(m)),
-                    showCheckmark: false,
-                    selectedColor: accentGreen,
-                    backgroundColor: cardColor,
-                    labelStyle: TextStyle(color: _method == m ? onAccent : textPrimary, fontWeight: FontWeight.w800),
-                    side: BorderSide(color: _method == m ? accentGreen : borderColor),
-                  )),
+                  AppChip(semanticsId: 'school_pay_method_$m', label: schoolPayMethodLabel(m), selected: _method == m, onTap: () => setState(() => _method = m)),
               ]),
-              const SizedBox(height: spaceSm),
-              appTextField(controller: _note, label: tr('הערה (לא חובה)', 'Note (optional)'), icon: Icons.notes_rounded, identifier: 'school_pay_note'),
-              const SizedBox(height: spaceSm),
-              appPrimaryButton(
-                label: _busy ? tr('שומר...', 'Saving...') : tr('רשום תשלום', 'Record payment'),
-                icon: _busy ? null : Icons.check_rounded,
-                identifier: 'school_pay_save',
-                onPressed: _busy ? null : () => _save(r),
-              ),
-              const SizedBox(height: spaceLg),
-              choiceLabel(tr('תשלומים קודמים', 'Earlier payments')),
+              const SizedBox(height: AppSpace.s12),
+              AppTextField(controller: _note, label: tr('הערה (לא חובה)', 'Note (optional)'), prefixIcon: Icons.notes_rounded, semanticsId: 'school_pay_note'),
+              const SizedBox(height: AppSpace.s12),
+              PrimaryButton(label: tr('רשום תשלום', 'Record payment'), loading: _busy, semanticsId: 'school_pay_save', onPressed: () => _save(r)),
+              const SizedBox(height: AppSpace.s24),
+              FieldLabel(tr('תשלומים קודמים', 'Earlier payments')),
               StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                 stream: _ref.collection('payments').orderBy('at', descending: true).snapshots(),
                 builder: (context, pSnap) {
                   final pays = pSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[];
-                  if (pays.isEmpty) return Text(tr('עוד אין תשלומים', 'No payments yet'), style: TextStyle(color: textSecondary));
-                  return Column(children: [
-                    for (final p in pays)
-                      Builder(builder: (_) {
-                        final d = p.data();
-                        final at = d['at'] is Timestamp ? (d['at'] as Timestamp).toDate() : null;
-                        final month = (d['month'] as String?) ?? '';
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.receipt_long_rounded, color: accentGreen),
-                          title: Text('₪${((d['amount'] as num?) ?? 0).round()} · ${schoolPayMethodLabel(d['method'] as String? ?? '')}',
-                            style: TextStyle(color: textPrimary, fontWeight: FontWeight.w800)),
-                          subtitle: Text([
-                            if (at != null) '${at.day}/${at.month}/${at.year}',
-                            if (month.isNotEmpty) tr('עבור ${monthLabel(month)}', 'for ${monthLabel(month)}'),
-                            if (((d['note'] as String?) ?? '').isNotEmpty) d['note'] as String,
-                          ].join(' · '), style: TextStyle(color: textSecondary, fontSize: 12)),
-                          trailing: IconButton(
-                            tooltip: tr('מחק', 'Delete'),
-                            onPressed: () => _remove(p.id, (d['amount'] as num?) ?? 0),
-                            icon: Icon(Icons.delete_outline, color: textSecondary),
-                          ),
-                        );
-                      }),
+                  if (pays.isEmpty) return Text(tr('עוד אין תשלומים', 'No payments yet'), style: uiText.body.copyWith(color: textSecondary));
+                  return RowGroup(children: [
+                    for (final p in pays) _payment(p.id, p.data()),
                   ]);
                 },
               ),
-              const SizedBox(height: spaceMd),
-            ]),
-          );
+          ]);
         },
-      )),
     );
   }
 }

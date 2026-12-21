@@ -85,7 +85,8 @@ class _StadiumAppState extends State<StadiumApp> {
       MaterialPageRoute<void>(builder: (_) =>
         kDebugMode && name.startsWith('/design-preview') ? designPreviewFor(name) : const SplashScreen()),
     ],
-    onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => const SplashScreen()),
+    onGenerateRoute: (r) => MaterialPageRoute<void>(builder: (_) =>
+      kDebugMode && (r.name ?? '').startsWith('/design-preview') ? designPreviewFor(r.name!) : const SplashScreen()),
     builder: (context, child) => Directionality(
       textDirection: isHebrew ? TextDirection.rtl : TextDirection.ltr,
       child: child!,

@@ -3,18 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../excel_report.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/booking_logic.dart';
 import '../services/contact_share.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
 import '../widgets/booking_details_dialog.dart';
-import '../widgets/design_widgets.dart';
 import '../widgets/manual_booking_dialog.dart';
 import '../widgets/no_show_button.dart';
+import '../widgets/design/design.dart';
 
 /// "Today": how many bookings and how much income, then each booking with
 /// buttons to call or message the player.
@@ -23,7 +21,9 @@ import '../widgets/no_show_button.dart';
 class CourtBookingsView extends StatefulWidget {
   final Map<String, dynamic> court;
   final VoidCallback onOpenRequests;
-  const CourtBookingsView({super.key, required this.court, required this.onOpenRequests});
+  /// Above the numbers (the court's settings and link).
+  final List<Widget> header;
+  const CourtBookingsView({super.key, required this.court, required this.onOpenRequests, this.header = const []});
   @override State<CourtBookingsView> createState() => _CourtBookingsViewState();
 }
 
@@ -60,7 +60,6 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
       initialDate: _date ?? now,
       firstDate: _day(now),
       lastDate: now.add(const Duration(days: 365)),
-      builder: (_, child) => Theme(data: appThemeData(), child: child!),
     );
     if (picked != null) setState(() { _range = 'date'; _date = picked; });
   }
@@ -77,132 +76,72 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
     }
   }
 
-  Widget _chip(String id, String label, {IconData? icon}) {
-    final sel = _range == id;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 6),
-      child: Semantics(
-        identifier: 'bookings_filter_$id',
-        button: true,
-        selected: sel,
-        container: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: () => setState(() { _range = id; if (id != 'date') _date = null; }),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-            decoration: BoxDecoration(
-              color: sel ? accentGreen : cardColor,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: sel ? accentGreen : borderColor),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (icon != null) ...[Icon(icon, size: 15, color: sel ? bgColor : textSecondary), const SizedBox(width: 4)],
-              Text(label, style: TextStyle(color: sel ? bgColor : textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget _chip(String id, String label) => AppChip(
+    label: label,
+    selected: _range == id,
+    onTap: () => setState(() { _range = id; if (id != 'date') _date = null; }),
+    semanticsId: 'bookings_filter_$id',
+  );
 
+  /// "Today 21/12 · 3 bookings · ₪900".
   Widget _dayHeader(DateTime day, int count, int income) => Padding(
-    padding: const EdgeInsets.only(top: spaceMd, bottom: spaceSm),
-    child: Row(children: [
-      Container(
-        width: 46, height: 46,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: _day(day) == _day(DateTime.now()) ? accentGreen : cardColor,
-          borderRadius: BorderRadius.circular(radiusMd),
-          border: Border.all(color: _day(day) == _day(DateTime.now()) ? accentGreen : borderColor),
-        ),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text('${day.day}', style: TextStyle(
-            color: _day(day) == _day(DateTime.now()) ? bgColor : textPrimary, fontSize: 17, fontWeight: FontWeight.w900, height: 1)),
-          Text('/${day.month}', style: TextStyle(
-            color: _day(day) == _day(DateTime.now()) ? bgColor : textSecondary, fontSize: 10, fontWeight: FontWeight.w700)),
-        ]),
-      ),
-      const SizedBox(width: spaceSm),
-      Expanded(child: Text(dayTitle(day), style: TextStyle(color: textPrimary, fontSize: 17, fontWeight: FontWeight.w900))),
-      Text(count == 1 ? tr('הזמנה אחת', '1 booking') : tr('$count הזמנות', '$count bookings'),
-        style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w700)),
-      const SizedBox(width: 8),
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: colorInfo.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(radiusSm)),
-        child: Text('₪$income', style: TextStyle(color: colorInfo, fontSize: 12, fontWeight: FontWeight.w900)),
-      ),
-    ]),
+    padding: const EdgeInsetsDirectional.only(top: AppSpace.s24, bottom: AppSpace.item),
+    child: SectionHeader(
+      title: '${dayTitle(day)} ${day.day}/${day.month}',
+      trailing: Text('${count == 1 ? tr('הזמנה אחת', '1 booking') : tr('$count הזמנות', '$count bookings')} · ₪$income',
+        style: context.text.label.tabular),
+    ),
   );
 
   Widget _bookingTile(QueryDocumentSnapshot<Map<String, dynamic>> d, DateTime start) {
+    final t = context.text;
     final b = d.data();
     final phone = (b['phone'] as String? ?? '').trim();
     final userName = (b['userName'] as String? ?? '').trim();
     final players = ((b['players'] as List?) ?? const []).length;
     final over = start.isBefore(DateTime.now().subtract(Duration(minutes: (b['durationMinutes'] as int?) ?? 60)));
     final manual = b['isManual'] == true;
+    void details() => showBookingDetails(context, b, isAdmin: true, docId: d.id);
     return Semantics(
       identifier: 'admin_booking_${d.id}',
       container: true,
-      child: Opacity(
-        opacity: over ? 0.55 : 1,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: spaceSm),
-          padding: const EdgeInsets.all(spaceSm),
-          decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: borderColor)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Row(children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(radiusMd)),
-                child: Text((b['time'] as String?) ?? '', textDirection: TextDirection.ltr,
-                  style: TextStyle(color: accentGreen, fontSize: 15, fontWeight: FontWeight.w900)),
-              ),
-              const SizedBox(width: spaceSm),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(userName.isEmpty ? tr('ללא שם', 'No name') : userName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 2),
-                  Text([
-                    if ((b['bookingCode'] ?? '').toString().isNotEmpty) '#${b['bookingCode']}',
-                    if (phone.isNotEmpty) phone,
-                    players == 1 ? tr('שחקן אחד', '1 player') : tr('$players שחקנים', '$players players'),
-                    if (manual) tr('נרשם ידנית', 'added by you'),
-                    if (over) tr('הסתיים', 'finished'),
-                  ].join(' · '), style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text('₪${bookingAmount(b)}', style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 4),
-                _payChip(d),
-              ]),
+      child: StadiumCard(onTap: details, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(((b['time'] as String?) ?? '').replaceAll(' - ', '–'), textDirection: TextDirection.ltr,
+                style: t.h2.tabular.copyWith(color: over ? context.colors.textSecondary : null)),
+              const SizedBox(height: AppSpace.s4),
+              Text(userName.isEmpty ? tr('ללא שם', 'No name') : userName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: t.bodyStrong),
+              Text([
+                if ((b['bookingCode'] ?? '').toString().isNotEmpty) '#${b['bookingCode']}',
+                if (phone.isNotEmpty) phone,
+                players == 1 ? tr('שחקן אחד', '1 player') : tr('$players שחקנים', '$players players'),
+                if (manual) tr('נרשם ידנית', 'added by you'),
+                if (over) tr('הסתיים', 'finished'),
+              ].join(' · '), style: t.label.tabular),
+            ])),
+            const SizedBox(width: AppSpace.s12),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text('₪${bookingAmount(b)}', style: t.h2.tabular),
+              _payChip(d),
             ]),
-            const SizedBox(height: spaceSm),
-            Row(children: [
-              if (phone.isNotEmpty) ...[
-                Expanded(child: adminActionButton('admin_call_${d.id}', Icons.call, tr('התקשר', 'Call'), accentGreen,
-                  () => openExternalLink(context, Uri(scheme: 'tel', path: phone)))),
-                const SizedBox(width: spaceXs),
-                Expanded(child: adminActionButton('admin_whatsapp_${d.id}', Icons.chat, 'WhatsApp', const Color(0xFF25D366),
-                  () => sendWhatsApp(context,
-                    tr('שלום $userName, לגבי ההזמנה שלך ב-${b['date']} בשעה ${b['time']} ב-${b['stadiumName']}',
-                       'Hi $userName, about your booking on ${b['date']} at ${b['time']} at ${b['stadiumName']}'),
-                    phone: phone))),
-                const SizedBox(width: spaceXs),
-              ],
-              Expanded(child: adminActionButton('admin_details_${d.id}', Icons.info_outline, tr('פרטים', 'Details'), textSecondary,
-                () => showBookingDetails(context, b, isAdmin: true, docId: d.id))),
-            ]),
-            NoShowButton(docId: d.id, booking: b),
           ]),
-        ),
-      ),
+          const SizedBox(height: AppSpace.s8),
+          Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+            if (phone.isNotEmpty) ...[
+              CompactButton(semanticsId: 'admin_call_${d.id}', icon: Icons.call_outlined, label: tr('התקשר', 'Call'),
+                onPressed: () => openExternalLink(context, Uri(scheme: 'tel', path: phone))),
+              CompactButton(semanticsId: 'admin_whatsapp_${d.id}', leading: const BrandLogo(Brand.whatsapp, size: 20), label: tr('וואטסאפ', 'WhatsApp'),
+                onPressed: () => sendWhatsApp(context,
+                  tr('שלום $userName, לגבי ההזמנה שלך ב-${b['date']} בשעה ${b['time']} ב-${b['stadiumName']}',
+                     'Hi $userName, about your booking on ${b['date']} at ${b['time']} at ${b['stadiumName']}'),
+                  phone: phone)),
+            ],
+            CompactButton(semanticsId: 'admin_details_${d.id}', label: tr('פרטים', 'Details'), onPressed: details),
+          ]),
+          NoShowButton(docId: d.id, booking: b),
+        ])),
     );
   }
 
@@ -213,9 +152,8 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
     final amount = bookingAmount(b);
     final paid = bookingPaidAmount(b);
     final method = b['payMethod'] as String?;
-    final color = state == 'paid' ? accentGreen : state == 'partial' ? colorWarning : colorError;
     final label = state == 'paid'
-        ? (paid > amount ? tr('שולם (+₪${paid - amount})', 'Paid (+₪${paid - amount})') : tr('שולם ✓', 'Paid ✓'))
+        ? (paid > amount ? tr('שולם (+₪${paid - amount})', 'Paid (+₪${paid - amount})') : tr('שולם', 'Paid'))
         : state == 'partial'
             ? tr('חסר ₪${bookingMissingAmount(b)}', '₪${bookingMissingAmount(b)} owed')
             : method == 'paybox' ? tr('לא שולם · PayBox', 'Unpaid · PayBox') : tr('לא שולם', 'Unpaid');
@@ -224,14 +162,14 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
       button: true,
       container: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(radiusSm),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
         onTap: () => _recordPayment(d),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(radiusSm),
-            border: Border.all(color: color.withValues(alpha: 0.4))),
-          child: Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w900)),
-        ),
+        // A 44 px tap area around the badge.
+        child: SizedBox(height: AppSize.slot, child: Center(widthFactor: 1, child: StatusBadge(
+          label: label,
+          tone: state == 'paid' ? StatusTone.accent : state == 'partial' ? StatusTone.warning : StatusTone.danger,
+          icon: state == 'paid' ? Icons.check_rounded : null,
+        ))),
       ),
     );
   }
@@ -249,54 +187,42 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
       final diff = got - amount;
       final note = got <= 0
           ? (tr('לא התקבל כסף', 'Nothing received'), colorError)
-          : diff == 0 ? (tr('שולם במלואו ✓', 'Paid in full ✓'), accentGreen)
+          : diff == 0 ? (tr('שולם במלואו', 'Paid in full'), accentGreen)
           : diff < 0 ? (tr('חסר ₪${-diff}', '₪${-diff} still owed'), colorWarning)
           : (tr('שולם ₪$diff יותר מהמחיר', '₪$diff more than the price'), colorInfo);
-      Widget methodBtn(String m, String text) => Expanded(child: InkWell(
-        borderRadius: BorderRadius.circular(radiusMd),
-        onTap: () => setD(() => method = m),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: method == m ? accentGreen.withValues(alpha: 0.15) : bgColor,
-            borderRadius: BorderRadius.circular(radiusMd),
-            border: Border.all(color: method == m ? accentGreen : borderColor, width: method == m ? 2 : 1),
-          ),
-          child: Text(text, style: TextStyle(color: method == m ? accentGreen : textPrimary, fontWeight: FontWeight.w800)),
-        ),
-      ));
       return AlertDialog(
-        backgroundColor: cardColor,
         title: Semantics(identifier: 'record_payment_dialog', container: true,
-          child: Text(tr('כמה התקבל?', 'How much came in?'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900))),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('#${b['bookingCode'] ?? ''} · ${b['userName'] ?? ''} · ${b['date']} ${b['time']}',
-            style: TextStyle(color: textSecondary, fontSize: 13)),
-          const SizedBox(height: 4),
+          child: Text(tr('כמה התקבל?', 'How much came in?'))),
+        content: SizedBox(width: 400, child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('#${b['bookingCode'] ?? ''} · ${b['userName'] ?? ''} · ${b['date']} \u2066${b['time']}\u2069',
+            style: uiText.label),
+          const SizedBox(height: AppSpace.s4),
           Text(tr('מחיר ההזמנה: ₪$amount', 'Booking price: ₪$amount'),
-            style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w900)),
-          const SizedBox(height: spaceSm),
+            style: uiText.bodyStrong),
+          const SizedBox(height: AppSpace.s16),
           Semantics(identifier: 'record_payment_amount', container: true, child: TextField(
             controller: ctrl,
             keyboardType: TextInputType.number,
             autofocus: true,
             onChanged: (_) => setD(() {}),
-            style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900),
-            decoration: InputDecoration(prefixText: '₪ ', labelText: tr('סכום שהתקבל', 'Amount received'),
-              labelStyle: TextStyle(color: textSecondary)),
+            style: uiText.h1,
+            decoration: const InputDecoration(prefixText: '₪ '),
           )),
-          const SizedBox(height: 6),
-          Text(note.$1, style: TextStyle(color: note.$2, fontWeight: FontWeight.w800)),
-          const SizedBox(height: spaceSm),
-          Row(children: [methodBtn('cash', tr('מזומן', 'Cash')), const SizedBox(width: 8), methodBtn('paybox', 'PayBox')]),
-        ]),
+          const SizedBox(height: AppSpace.s8),
+          Text(note.$1, style: uiText.bodyStrong.copyWith(color: note.$2)),
+          const SizedBox(height: AppSpace.s16),
+          AppSegmented<String>(
+            segments: [AppSegment('cash', tr('מזומן', 'Cash')), const AppSegment('paybox', 'PayBox')],
+            selected: method,
+            onChanged: (m) => setD(() => method = m),
+          ),
+        ])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('ביטול', 'Cancel'), style: TextStyle(color: textSecondary))),
           TextButton(onPressed: () => Navigator.pop(ctx, 0), child: Text(tr('לא שולם', 'Unpaid'), style: TextStyle(color: colorError))),
           Semantics(identifier: 'record_payment_save', button: true, container: true, child: TextButton(
             onPressed: () => Navigator.pop(ctx, got < 0 ? 0 : got),
-            child: Text(tr('שמור', 'Save'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900)))),
+            child: Text(tr('שמור', 'Save')))),
         ],
       );
     }));
@@ -321,35 +247,27 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
       final pending = (rSnap.data?.docs ?? const []).where((d) => d.data()['status'] == 'pending').length;
       if (pending == 0) return const SizedBox.shrink();
       return Padding(
-        padding: const EdgeInsets.only(bottom: spaceMd),
-        child: Semantics(
-          identifier: 'admin_pending_requests',
-          button: true,
-          container: true,
-          child: Material(
-            color: colorWarning.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(radiusLg),
-            child: InkWell(
-              onTap: widget.onOpenRequests,
-              borderRadius: BorderRadius.circular(radiusLg),
-              child: Padding(
-                padding: const EdgeInsets.all(spaceSm),
-                child: Row(children: [
-                  Icon(Icons.notifications_active_outlined, color: colorWarning),
-                  const SizedBox(width: spaceSm),
-                  Expanded(child: Text(
-                    pending == 1
-                        ? tr('בקשה אחת לשעה קבועה מחכה לתשובה שלך', 'A fixed-slot request is waiting for you')
-                        : tr('$pending בקשות לשעה קבועה מחכות לתשובה שלך', '$pending fixed-slot requests are waiting for you'),
-                    style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w800))),
-                  Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: colorWarning),
-                ]),
-              ),
-            ),
-          ),
-        ),
+        padding: const EdgeInsetsDirectional.only(bottom: AppSpace.item),
+        child: _alertRow('admin_pending_requests', Icons.notifications_active_outlined, context.colors.warning,
+          pending == 1
+              ? tr('בקשה אחת לשעה קבועה מחכה לתשובה שלך', 'A fixed-slot request is waiting for you')
+              : tr('$pending בקשות לשעה קבועה מחכות לתשובה שלך', '$pending fixed-slot requests are waiting for you'),
+          widget.onOpenRequests),
       );
     },
+  );
+
+  /// Something that needs the admin: money owed, requests waiting.
+  Widget _alertRow(String id, IconData icon, Color color, String text, VoidCallback onTap) => StadiumCard(
+    semanticsId: id,
+    onTap: onTap,
+    padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.card, vertical: AppSpace.s12),
+    child: Row(children: [
+      Icon(icon, size: AppSize.icon, color: color),
+      const SizedBox(width: AppSpace.s12),
+      Expanded(child: Text(text, style: context.text.bodyStrong)),
+      Icon(Icons.arrow_forward_ios_rounded, size: 14, color: context.colors.textSecondary),
+    ]),
   );
 
   @override
@@ -395,124 +313,79 @@ class _CourtBookingsViewState extends State<CourtBookingsView> {
           days.putIfAbsent(_day(e.$2), () => []).add(e);
         }
 
-        return ListView(padding: const EdgeInsets.all(spaceMd), children: [
+        return PageList(maxWidth: AppSize.wide, children: [
+          ...widget.header,
           Row(children: [
-            Expanded(child: adminStatTile('${todayList.length}', tr('הזמנות היום', 'Bookings today'), Icons.event_available, accentGreen)),
-            const SizedBox(width: spaceSm),
-            Expanded(child: adminStatTile('₪$todayIncome', tr('הכנסה היום', 'Income today'), Icons.payments_outlined, colorInfo)),
+            Expanded(child: StatTile(value: '${todayList.length}', label: tr('הזמנות היום', 'Bookings today'))),
+            const SizedBox(width: AppSpace.item),
+            Expanded(child: StatTile(value: '₪$todayIncome', label: tr('הכנסה היום', 'Income today'))),
           ]),
-          const SizedBox(height: spaceSm),
-          Center(child: Text(
+          const SizedBox(height: AppSpace.s8),
+          Text(
             tomorrowCount == 0 ? tr('מחר עוד אין הזמנות', 'No bookings tomorrow yet')
               : tomorrowCount == 1 ? tr('מחר: הזמנה אחת', 'Tomorrow: 1 booking')
               : tr('מחר: $tomorrowCount הזמנות', 'Tomorrow: $tomorrowCount bookings'),
-            style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w700))),
+            style: context.text.label),
+          const SizedBox(height: AppSpace.item),
           if (owedTotal > 0) ...[
-            const SizedBox(height: spaceSm),
-            Semantics(identifier: 'admin_owed_total', button: true, container: true, child: Material(
-              color: colorError.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(radiusLg),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(radiusLg),
-                onTap: () => setState(() { _range = 'unpaid'; _date = null; }),
-                child: Padding(
-                  padding: const EdgeInsets.all(spaceSm),
-                  child: Row(children: [
-                    Icon(Icons.account_balance_wallet_outlined, color: colorError),
-                    const SizedBox(width: spaceSm),
-                    Expanded(child: Text(
-                      owedList.length == 1
-                          ? tr('חסר לגבות ₪$owedTotal · הזמנה אחת', '₪$owedTotal owed · 1 booking')
-                          : tr('חסר לגבות ₪$owedTotal · ${owedList.length} הזמנות', '₪$owedTotal owed · ${owedList.length} bookings'),
-                      style: TextStyle(color: textPrimary, fontSize: 14, fontWeight: FontWeight.w800))),
-                    Icon(isHebrew ? Icons.chevron_left : Icons.chevron_right, color: colorError),
-                  ]),
-                ),
-              ),
-            )),
+            _alertRow('admin_owed_total', Icons.account_balance_wallet_outlined, context.colors.danger,
+              owedList.length == 1
+                  ? tr('חסר לגבות ₪$owedTotal · הזמנה אחת', '₪$owedTotal owed · 1 booking')
+                  : tr('חסר לגבות ₪$owedTotal · ${owedList.length} הזמנות', '₪$owedTotal owed · ${owedList.length} bookings'),
+              () => setState(() { _range = 'unpaid'; _date = null; })),
+            const SizedBox(height: AppSpace.item),
           ],
-          const SizedBox(height: spaceMd),
           _pendingBanner(id),
-          appPrimaryButton(
+          const SizedBox(height: AppSpace.s4),
+          ButtonWidth(child: PrimaryButton(
             label: tr('הוספת הזמנה', 'Add a booking'),
-            icon: Icons.add_circle_outline,
-            identifier: 'admin_add_booking',
+            icon: Icons.add_rounded,
+            semanticsId: 'admin_add_booking',
             onPressed: () => showManualBookingDialog(context, name, id, price).catchError((Object e) {
               debugPrint('Add booking failed: $e');
               if (mounted) showAppError(context, e);
             }),
-          ),
-          const SizedBox(height: 4),
-          Text(tr('למשל כשמישהו מזמין בטלפון', 'For example when someone books by phone'),
-            textAlign: TextAlign.center, style: TextStyle(color: textSecondary, fontSize: 12)),
-          const SizedBox(height: spaceLg),
+          )),
+          const SizedBox(height: AppSpace.section),
 
           // Search + filters
-          Semantics(
-            identifier: 'bookings_search',
-            container: true,
-            child: TextField(
-              controller: _searchCtrl,
-              onChanged: (v) => setState(() => _search = v),
-              style: TextStyle(color: textPrimary, fontSize: 14),
-              decoration: InputDecoration(
-                hintText: tr('חיפוש לפי שם, טלפון או קוד הזמנה', 'Search by name, phone or booking code'),
-                hintStyle: TextStyle(color: textTertiary, fontSize: 13),
-                prefixIcon: Icon(Icons.search, color: textSecondary, size: 20),
-                suffixIcon: _search.isEmpty ? null : IconButton(
-                  icon: Icon(Icons.close, color: textSecondary, size: 18),
-                  onPressed: () => setState(() { _searchCtrl.clear(); _search = ''; }),
-                ),
-                filled: true, fillColor: cardColor,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: borderColor)),
-                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(radiusMd), borderSide: BorderSide(color: accentGreen, width: 1.5)),
-              ),
+          AppTextField(
+            controller: _searchCtrl,
+            hint: tr('חיפוש לפי שם, טלפון או קוד הזמנה', 'Search by name, phone or booking code'),
+            prefixIcon: Icons.search_rounded,
+            onChanged: (v) => setState(() => _search = v),
+            semanticsId: 'bookings_search',
+            suffix: _search.isEmpty ? null : IconButton(
+              icon: const Icon(Icons.close_rounded, size: AppSize.icon),
+              onPressed: () => setState(() { _searchCtrl.clear(); _search = ''; }),
             ),
           ),
-          const SizedBox(height: spaceSm),
+          const SizedBox(height: AppSpace.s4),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(children: [
+            child: Row(spacing: AppSpace.s8, children: [
               _chip('all', tr('הכל', 'All')),
               _chip('today', tr('היום', 'Today')),
               _chip('tomorrow', tr('מחר', 'Tomorrow')),
               _chip('week', tr('7 ימים', '7 days')),
               _chip('unpaid', tr('לא שולם', 'Unpaid')),
-              Semantics(
-                identifier: 'bookings_pick_date',
-                button: true,
-                container: true,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: _pickDate,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _range == 'date' ? accentGreen : cardColor,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: _range == 'date' ? accentGreen : borderColor),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.calendar_month_outlined, size: 15, color: _range == 'date' ? bgColor : textSecondary),
-                      const SizedBox(width: 4),
-                      Text(_range == 'date' && _date != null ? '${_date!.day}/${_date!.month}' : tr('בחר תאריך', 'Pick a date'),
-                        style: TextStyle(color: _range == 'date' ? bgColor : textPrimary, fontSize: 13, fontWeight: FontWeight.w800)),
-                    ]),
-                  ),
-                ),
+              AppChip(
+                icon: Icons.calendar_month_outlined,
+                label: _range == 'date' && _date != null ? '${_date!.day}/${_date!.month}' : tr('בחר תאריך', 'Pick a date'),
+                selected: _range == 'date',
+                onTap: _pickDate,
+                semanticsId: 'bookings_pick_date',
               ),
             ]),
           ),
 
           if (!snap.hasData)
-            Padding(padding: const EdgeInsets.only(top: spaceLg), child: appLoading())
+            const SkeletonList(rows: 3, height: 132, padding: EdgeInsetsDirectional.symmetric(vertical: AppSpace.s16))
           else if (days.isEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: spaceLg),
-              child: appEmptyState(
-                icon: q.isNotEmpty ? Icons.search_off : Icons.event_busy_outlined,
+              padding: const EdgeInsetsDirectional.only(top: AppSpace.s24),
+              child: EmptyState(
+                icon: q.isNotEmpty ? Icons.search_off_rounded : Icons.event_busy_outlined,
                 title: q.isNotEmpty
                     ? tr('לא נמצאה הזמנה', 'No booking found')
                     : _range == 'unpaid' ? tr('אין חובות, הכל שולם', 'Nothing owed')

@@ -58,3 +58,19 @@ class AppSegmented<T> extends StatelessWidget {
     );
   }
 }
+
+/// [AppSegmented] from (value, label) pairs, for forms. Each option's
+/// identifier is `choice_<value>`.
+class AppChoice<T> extends StatelessWidget {
+  final List<(T, String)> options;
+  final T selected;
+  final ValueChanged<T> onPick;
+  const AppChoice(this.options, this.selected, this.onPick, {super.key});
+
+  @override
+  Widget build(BuildContext context) => AppSegmented<T>(
+    segments: [for (final (v, label) in options) AppSegment(v, label, semanticsId: 'choice_$v')],
+    selected: selected,
+    onChanged: onPick,
+  );
+}

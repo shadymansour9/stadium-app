@@ -3,17 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
 import '../school/school_logic.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/contact_share.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
-import '../widgets/admin_widgets.dart';
 import '../school/school_admin.dart';
 import '../school/school_attendance.dart';
 import '../school/school_coach.dart';
 import '../school/school_registrations.dart';
 import '../school/school_summary.dart';
+import '../widgets/design/design.dart';
 
 /// "School": the parents' sign-up link to send, and the training groups.
 class SchoolAdminView extends StatelessWidget {
@@ -29,114 +27,88 @@ class SchoolAdminView extends StatelessWidget {
     final message = tr('ההרשמה לבית הספר של $venueName פתוחה! ⚽\nלפרטים ולהרשמה: $link',
         'Sign-up for the $venueName school is open! ⚽\nDetails and sign-up: $link');
     final venueId = venue['id'] as String;
-    return ListView(padding: const EdgeInsets.all(spaceMd), children: [
+    void open(Widget page) => navigateTo(context, page);
+    return PageList(maxWidth: AppSize.wide, top: AppSpace.s16, children: [
       schoolSwitch('school_on_off', true, (v) async {
         if (await setSchoolOn(context, venueId, v)) onChanged();
       }, tr('בית הספר פעיל', 'The school is on'), tr('ההורים רואים אותו ויכולים להירשם', 'Parents can see it and sign up')),
-      const SizedBox(height: spaceMd),
+      const SizedBox(height: AppSpace.s24),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('school_registrations')
             .where('venueId', isEqualTo: venueId).where('status', isEqualTo: kRegPending).snapshots(),
         builder: (context, snap) {
           final n = snap.data?.size ?? 0;
-          return schoolMenuTile(context, id: 'school_registrations_open', icon: Icons.how_to_reg_rounded,
-            title: n > 0 ? tr('הרשמות · $n ממתינות לאישור', 'Sign-ups · $n to approve') : tr('הרשמות', 'Sign-ups'),
-            subtitle: tr('אישור, רשימת המתנה, העברה בין קבוצות', 'Approve, waitlist, move between groups'),
-            onTap: () => navigateTo(context, SchoolRegistrationsScreen(venueId: venueId)));
+          return RowGroup(children: [
+            AppRow(semanticsId: 'school_registrations_open', icon: Icons.how_to_reg_outlined,
+              title: tr('הרשמות', 'Sign-ups'),
+              subtitle: tr('אישור, רשימת המתנה, העברה בין קבוצות', 'Approve, waitlist, move between groups'),
+              trailing: n == 0 ? null : StatusBadge(label: tr('$n ממתינות', '$n waiting'), tone: StatusTone.warning),
+              onTap: () => open(SchoolRegistrationsScreen(venueId: venueId))),
+            AppRow(semanticsId: 'school_attendance_open', icon: Icons.fact_check_outlined,
+              title: tr('נוכחות', 'Attendance'),
+              subtitle: tr('מי הגיע לאימון (לא חובה). בכרטיסייה יורד אימון.', 'Who came (optional). Punch cards go down.'),
+              onTap: () => open(SchoolAttendanceGroupsScreen(venueId: venueId))),
+            AppRow(semanticsId: 'school_message_open', icon: Icons.campaign_outlined,
+              title: tr('עדכון להורים', 'Update the parents'),
+              subtitle: tr('הודעה לקבוצה במייל ובהתראה', 'A message to a group by email and notification'),
+              onTap: () => open(SchoolMessageScreen(venueId: venueId))),
+            AppRow(semanticsId: 'school_summary_open', icon: Icons.insights_outlined,
+              title: tr('סיכום', 'Summary'),
+              subtitle: tr('רשומים, ממתינים, מי לא שילם, נוכחות לפי קבוצה', 'Signed up, waiting, who owes, attendance by group'),
+              onTap: () => open(SchoolSummaryScreen(venueId: venueId))),
+          ]);
         },
       ),
-      const SizedBox(height: spaceSm),
-      schoolMenuTile(context, id: 'school_summary_open', icon: Icons.insights_rounded,
-        title: tr('סיכום', 'Summary'),
-        subtitle: tr('רשומים, ממתינים, מי לא שילם, נוכחות לפי קבוצה', 'Signed up, waiting, who owes, attendance by group'),
-        onTap: () => navigateTo(context, SchoolSummaryScreen(venueId: venueId))),
-      const SizedBox(height: spaceSm),
-      schoolMenuTile(context, id: 'school_attendance_open', icon: Icons.fact_check_rounded,
-        title: tr('נוכחות', 'Attendance'),
-        subtitle: tr('מי הגיע לאימון (לא חובה). בכרטיסייה יורד אימון.', 'Who came (optional). Punch cards go down.'),
-        onTap: () => navigateTo(context, SchoolAttendanceGroupsScreen(venueId: venueId))),
-      const SizedBox(height: spaceSm),
-      schoolMenuTile(context, id: 'school_message_open', icon: Icons.campaign_rounded,
-        title: tr('עדכון להורים', 'Update the parents'),
-        subtitle: tr('הודעה לקבוצה במייל ובהתראה', 'A message to a group by email and notification'),
-        onTap: () => navigateTo(context, SchoolMessageScreen(venueId: venueId))),
-      const SizedBox(height: spaceSm),
-      schoolMenuTile(context, id: 'school_coaches_open', icon: Icons.sports_rounded,
-        title: tr('מאמנים', 'Coaches'),
-        subtitle: tr('תמונה, טלפון, כמה מילים, וכניסה לאפליקציה', 'Photo, phone, a few words, and an app login'),
-        onTap: () => navigateTo(context, SchoolCoachesScreen(venueId: venueId))),
-      const SizedBox(height: spaceSm),
-      schoolMenuTile(context, id: 'school_plans_open', icon: Icons.card_membership_rounded,
-        title: tr('מנויים ומחירים', 'Plans & prices'),
-        subtitle: tr('חודשי, עונתי או כרטיסייה', 'Monthly, season or punch card'),
-        onTap: () => navigateTo(context, SchoolPlansScreen(venueId: venueId))),
-      const SizedBox(height: spaceSm),
-      schoolMenuTile(context, id: 'school_groups_open', icon: Icons.groups_rounded,
-        title: tr('קבוצות', 'Groups'),
-        subtitle: tr('שנתון, מאמן, ימים, שעות ומספר מקומות', 'Birth years, coach, days, times and places'),
-        onTap: () => navigateTo(context, SchoolGroupsScreen(venueId: venueId, defaultCourtId: court['id'] as String))),
-      const SizedBox(height: spaceMd),
-      Container(
-        padding: const EdgeInsets.all(spaceMd),
-        decoration: BoxDecoration(
-          color: colorInfo.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(radiusXl),
-          border: Border.all(color: colorInfo.withValues(alpha: 0.35)),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Icon(Icons.campaign_outlined, color: colorInfo, size: 28),
-            const SizedBox(width: spaceSm),
-            Expanded(child: Text(tr('קישור הרשמה להורים', 'Parents sign-up link'),
-              style: TextStyle(color: textPrimary, fontSize: 17, fontWeight: FontWeight.w900))),
-          ]),
-          const SizedBox(height: spaceXs),
-          Text(tr('שלח את הקישור בקבוצות הוואטסאפ של ההורים. ההורה לוחץ ומגיע ישר לקבוצות האימון ולהרשמה.',
-              "Send this link to the parents' WhatsApp groups. A parent taps it and lands right on the groups and sign-up."),
-            style: TextStyle(color: textSecondary, fontSize: 13, height: 1.4)),
-          const SizedBox(height: spaceSm),
-          Container(
-            padding: const EdgeInsets.all(spaceSm),
-            decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: borderColor)),
-            child: SelectableText(link, textDirection: TextDirection.ltr, style: TextStyle(color: textPrimary, fontSize: 12)),
-          ),
-          const SizedBox(height: spaceSm),
-          Semantics(
-            identifier: 'school_link_whatsapp',
-            button: true,
-            container: true,
-            child: ElevatedButton.icon(
-              onPressed: () => sendWhatsApp(context, message),
-              icon: const Icon(Icons.chat),
-              label: Text(tr('שלח בוואטסאפ', 'Send on WhatsApp'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF25D366),
-                foregroundColor: Colors.white, iconColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-              ),
-            ),
-          ),
-          const SizedBox(height: spaceXs),
-          Row(children: [
-            Expanded(child: adminActionButton('school_link_copy', Icons.link, tr('העתק קישור', 'Copy link'), colorInfo, () async {
-              await Clipboard.setData(ClipboardData(text: link));
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied')), backgroundColor: accentGreen));
-              }
-            })),
-            const SizedBox(width: spaceXs),
-            Expanded(child: adminActionButton('school_link_share', Icons.share_outlined, tr('שתף', 'Share'), colorInfo, () async {
-              try {
-                await SharePlus.instance.share(ShareParams(text: message, subject: venueName));
-              } catch (_) {
-                await Clipboard.setData(ClipboardData(text: message));
-              }
-            })),
-          ]),
-        ]),
+      const SizedBox(height: AppSpace.s24),
+      FieldLabel(tr('הגדרות בית הספר', 'School setup')),
+      RowGroup(children: [
+        AppRow(semanticsId: 'school_groups_open', icon: Icons.groups_outlined,
+          title: tr('קבוצות', 'Groups'),
+          subtitle: tr('שנתון, מאמן, ימים, שעות ומספר מקומות', 'Birth years, coach, days, times and places'),
+          onTap: () => open(SchoolGroupsScreen(venueId: venueId, defaultCourtId: court['id'] as String))),
+        AppRow(semanticsId: 'school_coaches_open', icon: Icons.sports_outlined,
+          title: tr('מאמנים', 'Coaches'),
+          subtitle: tr('תמונה, טלפון, כמה מילים, וכניסה לאפליקציה', 'Photo, phone, a few words, and an app login'),
+          onTap: () => open(SchoolCoachesScreen(venueId: venueId))),
+        AppRow(semanticsId: 'school_plans_open', icon: Icons.card_membership_outlined,
+          title: tr('מנויים ומחירים', 'Plans & prices'),
+          subtitle: tr('חודשי, עונתי או כרטיסייה', 'Monthly, season or punch card'),
+          onTap: () => open(SchoolPlansScreen(venueId: venueId))),
+      ]),
+      const SizedBox(height: AppSpace.section),
+      SectionHeader(
+        title: tr('קישור הרשמה להורים', 'Parents sign-up link'),
+        subtitle: tr('שלח את הקישור בקבוצות הוואטסאפ של ההורים. ההורה לוחץ ומגיע ישר לקבוצות האימון ולהרשמה.',
+            "Send this link to the parents' WhatsApp groups. A parent taps it and lands right on the groups and sign-up."),
       ),
-      const SizedBox(height: spaceMd),
+      const SizedBox(height: AppSpace.item),
+      StadiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SelectableText(link, textDirection: TextDirection.ltr, style: context.text.label),
+        const SizedBox(height: AppSpace.s12),
+        BrandButton(
+          brand: Brand.whatsapp,
+          semanticsId: 'school_link_whatsapp',
+          label: tr('שלח בוואטסאפ', 'Send on WhatsApp'),
+          onPressed: () => sendWhatsApp(context, message),
+        ),
+        const SizedBox(height: AppSpace.s8),
+        Row(children: [
+          Expanded(child: CompactButton(semanticsId: 'school_link_copy', icon: Icons.link_rounded, label: tr('העתק קישור', 'Copy link'), onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: link));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied'))));
+            }
+          })),
+          const SizedBox(width: AppSpace.s8),
+          Expanded(child: CompactButton(semanticsId: 'school_link_share', icon: Icons.share_outlined, label: tr('שתף', 'Share'), onPressed: () async {
+            try {
+              await SharePlus.instance.share(ShareParams(text: message, subject: venueName));
+            } catch (_) {
+              await Clipboard.setData(ClipboardData(text: message));
+            }
+          })),
+        ]),
+      ])),
     ]);
   }
 }

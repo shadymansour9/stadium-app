@@ -19,6 +19,11 @@ String hebrewWeekday(int weekday, bool isHebrew) {
   }
 }
 
+/// "Dec" / "דצמ׳", under a day number.
+String shortMonth(int month) => (isHebrew
+    ? const ['ינו׳', 'פבר׳', 'מרץ', 'אפר׳', 'מאי', 'יוני', 'יולי', 'אוג׳', 'ספט׳', 'אוק׳', 'נוב׳', 'דצמ׳']
+    : const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])[month - 1];
+
 /// Tidies a person's name: single spaces, and a name entered twice in a row
 /// ("Dana Levi Dana Levi", e.g. typed after the name Google filled in) is
 /// kept once.

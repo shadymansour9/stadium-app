@@ -3,16 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../israel_cities.dart';
 import '../games/games_logic.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/catalog.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/roles.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/app_bars.dart';
 import '../widgets/city_field.dart';
-import '../widgets/design_widgets.dart';
+import '../school/school_admin.dart' show schoolAppBar;
+import '../widgets/design/design.dart';
 
 class AddCourtScreen extends StatefulWidget {
   final Map<String, List<String>> adminsByCourt;
@@ -53,22 +50,6 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
         return;
       }
     }
-  }
-
-  Widget _dropdown<T>(String label, String id, T value, List<DropdownMenuItem<T>> items, ValueChanged<T> onChanged) {
-    return Semantics(
-      identifier: id,
-      container: true,
-      child: DropdownButtonFormField<T>(
-        value: value,
-        items: items,
-        isExpanded: true,
-        dropdownColor: cardColor,
-        style: TextStyle(color: textPrimary, fontSize: 14),
-        decoration: InputDecoration(labelText: label, labelStyle: TextStyle(color: textSecondary)),
-        onChanged: (v) { if (v != null) onChanged(v); },
-      ),
-    );
   }
 
   String? _required(String? v) => (v ?? '').trim().isEmpty ? tr('שדה חובה', 'Required') : null;
@@ -154,8 +135,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
       await loadCatalog();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('$name נוסף ✓', '$name added ✓')),
-        backgroundColor: accentGreen,
+        content: Text(tr('$name נוסף', '$name added')),
       ));
       Navigator.pop(context);
     } catch (e) {
@@ -167,71 +147,61 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
 
   @override
   Widget build(BuildContext context) {
+    const gap = SizedBox(height: AppSpace.s16);
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: AdminAppBar(title: Semantics(
-        identifier: 'add_court_screen',
-        container: true,
-        child: Text(tr('הוספת מגרש', 'ADD COURT'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
-      )),
-      body: Center(child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 760),
-        child: Form(key: _formKey, child: ListView(padding: const EdgeInsets.all(spaceMd), children: [
-          _dropdown<String>(tr('מועדון', 'Club'), 'add_court_club', _clubId, [
-            DropdownMenuItem(value: _newClub, child: Text(tr('מועדון חדש', 'New club'))),
-            for (final v in venues) DropdownMenuItem(value: v['id'] as String, child: Text(v['name'] as String)),
-          ], _onClubChanged),
-          const SizedBox(height: spaceSm),
-          if (_clubId == _newClub) ...[
-            appTextField(controller: _clubNameCtrl, label: tr('שם המועדון', 'Club name'), icon: Icons.storefront_outlined, validator: _required),
-            const SizedBox(height: spaceSm),
-            // Picking a city fills both the Hebrew and English names.
-            CityField(controller: _cityHeCtrl, label: tr('עיר (עברית)', 'City (Hebrew)'), validator: _required,
-              onPicked: (c) => _cityEnCtrl.text = c.$2),
-            const SizedBox(height: spaceSm),
-            CityField(controller: _cityEnCtrl, label: tr('עיר (אנגלית)', 'City (English)'), validator: _required, english: true,
-              onPicked: (c) => _cityHeCtrl.text = c.$1),
-            const SizedBox(height: spaceSm),
+      appBar: schoolAppBar(tr('הוספת מגרש', 'Add a court'), 'add_court_screen', maxWidth: 560),
+      body: Form(key: _formKey, child: PageList(maxWidth: 560, top: AppSpace.s16, children: [
+        AppDropdown<String>(
+          label: tr('מועדון', 'Club'),
+          semanticsId: 'add_court_club',
+          value: _clubId,
+          options: [
+            (_newClub, tr('מועדון חדש', 'New club')),
+            for (final v in venues) (v['id'] as String, v['name'] as String),
           ],
-          appTextField(controller: _courtNameCtrl, label: tr('שם המגרש (ייחודי, לא ניתן לשינוי)', 'Court name (unique, cannot be changed)'), icon: Icons.label_outline, validator: _required),
-          const SizedBox(height: spaceSm),
-          choiceLabel(tr('איזה ספורט?', 'Which sport?')),
-          Semantics(identifier: 'add_court_sport', container: true, child: choiceRow<String>(
-            [
-              (kSportFootball, sportLabel(kSportFootball)),
-              (kSportPadel, sportLabel(kSportPadel)),
-              (kSportTennis, sportLabel(kSportTennis)),
-            ],
-            _sport,
-            (sp) => setState(() => _sport = sp),
-          )),
-          const SizedBox(height: spaceMd),
-          appTextField(
-            controller: _adminCtrl,
-            label: tr('מייל האדמין של המגרש', 'Court admin email'),
-            icon: Icons.alternate_email,
-            keyboardType: TextInputType.emailAddress,
-            validator: validateAdminEmail,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            tr('מנהל המגרש נכנס עם המייל הזה וקובע בעצמו מחיר, שעות פתיחה ואורך הזמנה. עד אז השחקנים לא רואים את המגרש.',
-               'The court admin signs in with this email and sets the price, hours and booking length. Players see the court only after that.'),
-            style: TextStyle(color: textSecondary, fontSize: 12),
-          ),
-          if (_error.isNotEmpty) ...[
-            const SizedBox(height: spaceSm),
-            Semantics(identifier: 'add_court_error', container: true, child: errBox(_error)),
-          ],
-          const SizedBox(height: spaceMd),
-          appPrimaryButton(
-            label: _saving ? tr('שומר...', 'Saving...') : tr('שמור מגרש', 'Save Court'),
-            icon: Icons.check_circle_outline,
-            identifier: 'add_court_save',
-            onPressed: _saving ? null : _save,
-          ),
-        ])),
-      )),
+          onChanged: (v) { if (v != null) _onClubChanged(v); },
+        ),
+        gap,
+        if (_clubId == _newClub) ...[
+          AppTextField(controller: _clubNameCtrl, label: tr('שם המועדון', 'Club name'), prefixIcon: Icons.storefront_outlined, validator: _required),
+          gap,
+          // Picking a city fills both the Hebrew and English names.
+          CityField(controller: _cityHeCtrl, label: tr('עיר (עברית)', 'City (Hebrew)'), validator: _required,
+            onPicked: (c) => _cityEnCtrl.text = c.$2),
+          gap,
+          CityField(controller: _cityEnCtrl, label: tr('עיר (אנגלית)', 'City (English)'), validator: _required, english: true,
+            onPicked: (c) => _cityHeCtrl.text = c.$1),
+          gap,
+        ],
+        AppTextField(controller: _courtNameCtrl, label: tr('שם המגרש (ייחודי, לא ניתן לשינוי)', "Court name (unique, can't be changed)"), prefixIcon: Icons.label_outline_rounded, validator: _required),
+        gap,
+        FieldLabel(tr('איזה ספורט?', 'Which sport?')),
+        Semantics(identifier: 'add_court_sport', container: true, child: AppChoice<String>(
+          [for (final sp in const [kSportFootball, kSportPadel, kSportTennis]) (sp, sportLabel(sp))],
+          _sport,
+          (sp) => setState(() => _sport = sp),
+        )),
+        gap,
+        AppTextField(
+          controller: _adminCtrl,
+          label: tr('מייל האדמין של המגרש', "The court admin's email"),
+          prefixIcon: Icons.alternate_email_rounded,
+          keyboardType: TextInputType.emailAddress,
+          validator: validateAdminEmail,
+        ),
+        const SizedBox(height: AppSpace.s8),
+        Text(
+          tr('מנהל המגרש נכנס עם המייל הזה וקובע בעצמו מחיר, שעות פתיחה ואורך הזמנה. עד אז השחקנים לא רואים את המגרש.',
+             'The court admin signs in with this email and sets the price, hours and booking length. Players see the court only after that.'),
+          style: context.text.label,
+        ),
+        const SizedBox(height: AppSpace.s24),
+        if (_error.isNotEmpty) ...[
+          AppNotice(semanticsId: 'add_court_error', tone: StatusTone.danger, icon: Icons.error_outline_rounded, text: _error),
+          gap,
+        ],
+        PrimaryButton(label: tr('שמור מגרש', 'Save the court'), loading: _saving, semanticsId: 'add_court_save', onPressed: _save),
+      ])),
     );
   }
 }

@@ -124,7 +124,7 @@ String cityLabel(String key) {
 }
 
 IconData sportIcon(String sport) =>
-    sport == kSportFootball ? Icons.sports_soccer : Icons.sports_tennis;
+    sport == kSportFootball ? Icons.sports_soccer_rounded : Icons.sports_tennis_rounded;
 
 String sportLabel(String sport) {
   switch (sport) {

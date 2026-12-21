@@ -4,15 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../games/games_logic.dart';
-import '../theme/colors.dart';
 import '../services/auth_service.dart';
 import '../services/booking_logic.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
-import '../widgets/admin_widgets.dart';
 import '../widgets/app_bars.dart';
 import '../games/game_page.dart';
 import '../home/match_room.dart';
+import '../widgets/design/design.dart';
 
 // ==================== JOIN BY CODE ====================
 class JoinByCodeScreen extends StatefulWidget {
@@ -160,75 +159,78 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
       'roster.${FirebaseAuth.instance.currentUser?.uid ?? ''}': FieldValue.delete(),
       'attending.${FirebaseAuth.instance.currentUser?.uid ?? ''}': FieldValue.delete(),
     });
-    setState(() { _success=tr('הוסרת מההזמנה ✓','Removed ✓'); _loading=false; _joined=false; _booking=null; });
+    setState(() { _success=tr('יצאת מהמשחק','You left the game'); _loading=false; _joined=false; _booking=null; });
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(backgroundColor: bgColor, appBar: PlayerAppBar(title: tr('הצטרף למשחק','JOIN GAME')),
-    body: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(32), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 400), child: Column(children: [
-      Icon(Icons.group_add_outlined, color: accentGreen, size: 56), const SizedBox(height: 16),
-      if (_myName.trim().isNotEmpty)
-      Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(8), border: Border.all(color: accentGreen.withValues(alpha: 0.3))),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.person_outline, color: accentGreen, size: 16), const SizedBox(width: 6), Text('${tr('מצטרף כ','Joining as')}: $_myName', style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold, fontSize: 13))])),
-      const SizedBox(height: 28),
-      Text(tr('הכנס את הקוד שקיבלת מחבר','ENTER THE CODE A FRIEND SENT YOU'), style: TextStyle(color: textSecondary, fontSize: 11, letterSpacing: isHebrew ? 0 : 3)), const SizedBox(height: 4),
-      if (kPlayerGamesOn) Text(tr('קוד הזמנה (4 ספרות) או קוד משחק (6 ספרות)', 'A booking code (4 digits) or a game code (6 digits)'), style: TextStyle(color: textTertiary, fontSize: 11)),
-      const SizedBox(height: 12),
-      // 4 digits: a booking; 6 digits: a game players organized.
-      TextField(controller: _ctrl, textAlign: TextAlign.center, style: TextStyle(color: accentGreen, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 8),
-        keyboardType: TextInputType.number, maxLength: kPlayerGamesOn ? 6 : 4,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        textDirection: TextDirection.ltr,
-        decoration: InputDecoration(hintText: '0000', hintStyle: TextStyle(color: mutedIcon, fontSize: 32, letterSpacing: 12), filled: true, fillColor: cardColor, counterText: '',
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: borderColor)),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: borderColor)),
-          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: accentGreen, width: 1.5)))),
-      const SizedBox(height: 16),
-      if (_error.isNotEmpty) errBox(_error),
-      if (_success.isNotEmpty) Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8)), child: Text(_success, style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold))),
-      if (_booking==null&&_success.isEmpty) ...[
-        const SizedBox(height: 16),
-        SizedBox(width: double.infinity, height: 52, child: ElevatedButton(onPressed: _loading?null:_find,
-          style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-          child: _loading?SizedBox(width:20,height:20,child:CircularProgressIndicator(color:bgColor,strokeWidth:2)):Text(tr('חפש הזמנה','FIND BOOKING'), style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 2)))),
-      ],
-      if (_booking!=null) ...[
-        const SizedBox(height: 20),
-        Container(width: double.infinity, padding: const EdgeInsets.all(16), decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(14), border: Border.all(color: accentGreen.withValues(alpha: 0.3))),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_booking!['stadiumName']??'', style: TextStyle(color: accentGreen, fontWeight: FontWeight.w900, fontSize: 16)),
-            const SizedBox(height: 4),
-            Text('${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}', style: TextStyle(color: textSecondary, fontSize: 13)),
-            Text('${tr('מארגן','Organizer')}: ${_booking!['userName']??''}', style: TextStyle(color: textSecondary, fontSize: 12)),
-            const SizedBox(height: 8),
-            Semantics(identifier: 'join_players_count', container: true, child: Text('${tr('שחקנים','Players')}: ${(_booking!['players'] as List?)?.length??0}/${_booking!['maxPlayers'] ?? 15}', style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold))),
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
+    final b = _booking;
+    return Scaffold(
+      appBar: PlayerAppBar(title: tr('הצטרפות למשחק', 'Join a game'), maxWidth: 480),
+      body: PageList(maxWidth: 480, children: [
+        Text(tr('הכנס את הקוד שקיבלת מחבר', 'Enter the code a friend sent you'),
+          style: t.h1, textAlign: TextAlign.center),
+        if (kPlayerGamesOn) Text(tr('קוד הזמנה (4 ספרות) או קוד משחק (6 ספרות)', 'A booking code (4 digits) or a game code (6 digits)'),
+          style: t.label, textAlign: TextAlign.center),
+        if (_myName.trim().isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s4),
+          Text('${tr('מצטרף כ', 'Joining as')}: $_myName', style: t.label, textAlign: TextAlign.center),
+        ],
+        const SizedBox(height: AppSpace.s24),
+        // 4 digits: a booking; 6 digits: a game players organized.
+        TextField(controller: _ctrl, textAlign: TextAlign.center,
+          style: t.display.tabular.copyWith(letterSpacing: AppSpace.s8),
+          keyboardType: TextInputType.number, maxLength: kPlayerGamesOn ? 6 : 4,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          textDirection: TextDirection.ltr,
+          onSubmitted: (_) { if (!_loading) _find(); },
+          decoration: InputDecoration(hintText: '0000', counterText: '',
+            hintStyle: t.display.tabular.copyWith(letterSpacing: AppSpace.s8, color: c.textDisabled))),
+        const SizedBox(height: AppSpace.s16),
+        if (_error.isNotEmpty) ...[
+          AppNotice(tone: StatusTone.danger, icon: Icons.error_outline_rounded, text: _error),
+          const SizedBox(height: AppSpace.s16),
+        ],
+        if (_success.isNotEmpty) ...[
+          AppNotice(tone: StatusTone.accent, icon: Icons.check_circle_outline_rounded, text: _success),
+          const SizedBox(height: AppSpace.s16),
+        ],
+        if (b == null && _success.isEmpty)
+          PrimaryButton(label: tr('חפש הזמנה', 'Find the booking'), loading: _loading, onPressed: _find),
+        if (b != null) ...[
+          StadiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text((b['stadiumName'] as String?) ?? '', style: t.h2),
+            const SizedBox(height: AppSpace.s4),
+            Text('${b['day']} ${b['date']} · \u2066${b['time']}\u2069', style: t.body.tabular),
+            Text('${tr('מארגן', 'Organizer')}: ${b['userName'] ?? ''}', style: t.label),
+            const SizedBox(height: AppSpace.s12),
+            Semantics(identifier: 'join_players_count', container: true,
+              child: Text('${tr('שחקנים', 'Players')}: ${(b['players'] as List?)?.length ?? 0}/${b['maxPlayers'] ?? 15}',
+                style: t.bodyStrong.tabular)),
           ])),
-        const SizedBox(height: 14),
-        if (_success.isEmpty) ...[
-          if (!_joined) SizedBox(width: double.infinity, height: 52, child: ElevatedButton(onPressed: _loading?null:_join,
-            style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: bgColor, iconColor: bgColor, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-            child: Text(tr('הצטרף לקבוצה','JOIN TEAM'), style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: isHebrew ? 0 : 2)))),
-          if (_joined) ...[
-            Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: accentGreen.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(10), border: Border.all(color: accentGreen.withValues(alpha: 0.3))),
-              child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.check_circle_outline, color: accentGreen), const SizedBox(width: 8), Text(tr('אתה בתוך המשחק',"You're in this game"), style: TextStyle(color: accentGreen, fontWeight: FontWeight.bold))])),
-            const SizedBox(height: 10),
-            SizedBox(width: double.infinity, height: 46, child: TextButton(onPressed: _loading?null:_leave,
-              style: TextButton.styleFrom(backgroundColor: Colors.red.withValues(alpha: 0.08), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10), side: BorderSide(color: Colors.red.withValues(alpha: 0.3)))),
-              child: Text(tr('עזוב משחק','LEAVE GAME'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w900)))),
+          const SizedBox(height: AppSpace.s16),
+          if (_success.isEmpty && !_joined)
+            PrimaryButton(label: tr('הצטרף למשחק', 'Join the game'), loading: _loading, onPressed: _join),
+          if (_success.isEmpty && _joined) ...[
+            AppNotice(tone: StatusTone.accent, icon: Icons.check_circle_outline_rounded,
+              text: tr('אתה כבר במשחק הזה', "You're in this game")),
+            const SizedBox(height: AppSpace.s16),
+          ],
+          // In the game: who's coming, teams and the MVP live in the room.
+          if (_joined) PrimaryButton(
+            label: tr('לחדר המשחק', 'Match room'),
+            icon: Icons.groups_rounded,
+            onPressed: () => navigateTo(context, MatchRoomScreen(bookingId: b['id'] as String)),
+            semanticsId: 'join_open_room',
+          ),
+          if (_success.isEmpty && _joined) ...[
+            const SizedBox(height: AppSpace.item),
+            DangerButton(label: tr('עזוב משחק', 'Leave the game'), onPressed: _loading ? null : _leave),
           ],
         ],
-        // In the game: who's coming, teams and the MVP live in the room.
-        if (_joined && _booking != null) ...[
-          const SizedBox(height: 10),
-          Semantics(identifier: 'join_open_room', button: true, container: true, child: SizedBox(width: double.infinity, height: 50, child: ElevatedButton.icon(
-            onPressed: () => navigateTo(context, MatchRoomScreen(bookingId: _booking!['id'] as String)),
-            icon: const Icon(Icons.groups_rounded),
-            label: Text(tr('לחדר המשחק: מי מגיע וקבוצות', "Match room: who's coming, teams"), style: const TextStyle(fontWeight: FontWeight.w900)),
-            style: ElevatedButton.styleFrom(backgroundColor: accentGreen, foregroundColor: onAccent, iconColor: onAccent,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-          ))),
-        ],
-      ],
-    ])))),
-  );
+      ]),
+    );
+  }
 }

@@ -11,8 +11,10 @@ class EmptyState extends StatelessWidget {
   final String? subtitle;
   final String? actionLabel;
   final VoidCallback? onAction;
+  /// Instead of [actionLabel]: any other widget under the text.
+  final Widget? action;
   final String? semanticsId;
-  const EmptyState({super.key, required this.icon, required this.title, this.subtitle, this.actionLabel, this.onAction, this.semanticsId});
+  const EmptyState({super.key, required this.icon, required this.title, this.subtitle, this.actionLabel, this.onAction, this.action, this.semanticsId});
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +23,8 @@ class EmptyState extends StatelessWidget {
     return Semantics(
       identifier: semanticsId,
       container: semanticsId != null,
-      child: Padding(
+      // Fills a page and centers in it; in a list it takes only its own height.
+      child: Center(child: Padding(
         padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 48, color: c.textSecondary),
@@ -34,9 +37,12 @@ class EmptyState extends StatelessWidget {
           if (actionLabel != null) ...[
             const SizedBox(height: AppSpace.s24),
             PrimaryButton(label: actionLabel!, onPressed: onAction),
+          ] else if (action != null) ...[
+            const SizedBox(height: AppSpace.s24),
+            action!,
           ],
         ]),
-      ),
+      )),
     );
   }
 }

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../theme/colors.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
@@ -16,8 +15,7 @@ import 'design/design.dart';
 class GameCountdown extends StatefulWidget {
   final DateTime start;
   final int durationMinutes;
-  final bool big;
-  const GameCountdown({super.key, required this.start, this.durationMinutes = 60, this.big = false});
+  const GameCountdown({super.key, required this.start, this.durationMinutes = 60});
   @override State<GameCountdown> createState() => _GameCountdownState();
 }
 
@@ -43,11 +41,11 @@ class _GameCountdownState extends State<GameCountdown> {
     final end = widget.start.add(Duration(minutes: widget.durationMinutes));
     String two(int n) => n.toString().padLeft(2, '0');
     final String text;
-    final Color color;
+    final StatusTone tone;
     if (left.isNegative) {
       if (now.isBefore(end)) {
         text = tr('המשחק התחיל', 'Playing now');
-        color = accentGreen;
+        tone = StatusTone.accent;
       } else {
         return const SizedBox.shrink();
       }
@@ -56,26 +54,17 @@ class _GameCountdownState extends State<GameCountdown> {
       final days = DateTime(widget.start.year, widget.start.month, widget.start.day)
           .difference(DateTime(now.year, now.month, now.day)).inDays;
       text = days == 1 ? tr('בעוד יום', 'In 1 day') : tr('בעוד $days ימים', 'In $days days');
-      color = textSecondary;
+      tone = StatusTone.neutral;
     } else {
       // A left-to-right mark keeps "2:14:05" in order inside Hebrew text.
       final clock = '‎${left.inHours}:${two(left.inMinutes % 60)}:${two(left.inSeconds % 60)}';
       text = tr('מתחיל בעוד $clock', 'Starts in $clock');
-      color = left.inMinutes < 60 ? colorWarning : accentGreen;
+      tone = left.inMinutes < 60 ? StatusTone.warning : StatusTone.accent;
     }
     return Semantics(
       identifier: 'game_countdown',
       container: true,
-      child: Container(
-        padding: EdgeInsets.symmetric(horizontal: widget.big ? 12 : 8, vertical: widget.big ? 6 : 3),
-        decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(20)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.timer_outlined, size: widget.big ? 18 : 14, color: color),
-          const SizedBox(width: 4),
-          Text(text, style: TextStyle(color: color, fontSize: widget.big ? 16 : 12, fontWeight: FontWeight.w900,
-            fontFeatures: const [FontFeature.tabularFigures()])),
-        ]),
-      ),
+      child: StatusBadge(label: text, tone: tone, icon: Icons.timer_outlined),
     );
   }
 }

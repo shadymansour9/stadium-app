@@ -3,14 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'license.dart';
 import '../games/games_logic.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../models/enums.dart';
 import '../services/catalog.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/design_widgets.dart';
 import '../screens/contact_screen.dart';
 import '../screens/admin_stadium_tab.dart';
 import '../screens/school_admin_view.dart';
@@ -19,6 +16,7 @@ import '../school/school_admin.dart';
 import '../school/school_coach.dart';
 import 'owner_licenses.dart';
 import 'store_admin.dart';
+import '../widgets/design/design.dart';
 
 // ==================== VENUE ADMIN: PAID MODULES ====================
 // "More" tab (Store, Kids school, Reports), the locked card a venue sees for
@@ -42,66 +40,33 @@ class LockedModuleCard extends StatelessWidget {
       _ => tr('בית ספר לכדורגל: מאמנים, קבוצות לפי שנתון, הרשמה, נוכחות ותשלומים.',
           'A football school: coaches, groups by birth year, sign-up, attendance and payments.'),
     };
-    return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.all(spaceLg),
-      children: [
-        Semantics(identifier: 'locked_module_$module', container: true, child: Container(
-          padding: const EdgeInsets.all(spaceLg),
-          decoration: BoxDecoration(
-            color: accentAmber.withValues(alpha: 0.07),
-            borderRadius: BorderRadius.circular(radiusXl),
-            border: Border.all(color: accentAmber.withValues(alpha: 0.4)),
-          ),
-          child: Column(children: [
-            Stack(alignment: Alignment.bottomRight, children: [
-              Icon(moduleIcon(module), color: accentAmber, size: 56),
-              Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: cardColor, shape: BoxShape.circle),
-                child: Icon(Icons.lock_rounded, color: accentAmber, size: 18),
-              ),
-            ]),
-            const SizedBox(height: spaceSm),
-            Text(moduleLabel(module), textAlign: TextAlign.center,
-              style: TextStyle(color: textPrimary, fontSize: 20, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 4),
-            Text(tr('זמין בחבילת Pro', 'Available in the Pro plan'), textAlign: TextAlign.center,
-              style: TextStyle(color: accentAmber, fontSize: 14, fontWeight: FontWeight.w800)),
-            const SizedBox(height: spaceSm),
-            Text(what, textAlign: TextAlign.center, style: TextStyle(color: textSecondary, fontSize: 13, height: 1.5)),
-            const SizedBox(height: spaceMd),
-            appPrimaryButton(
-              label: tr('צרו קשר', 'Contact us'),
-              icon: Icons.chat_rounded,
-              identifier: 'locked_module_contact',
-              onPressed: () => navigateTo(context, const ContactScreen()),
-            ),
-          ]),
-        )),
-      ],
+    return Center(child: SingleChildScrollView(child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: EmptyState(
+        semanticsId: 'locked_module_$module',
+        icon: moduleIcon(module),
+        title: moduleLabel(module),
+        subtitle: what,
+        action: Column(children: [
+          StatusBadge(label: tr('זמין בחבילת Pro', 'Available in the Pro plan'), tone: StatusTone.info, icon: Icons.lock_outline_rounded),
+          const SizedBox(height: AppSpace.s24),
+          PrimaryButton(label: tr('צרו קשר', 'Contact us'), semanticsId: 'locked_module_contact',
+            onPressed: () => navigateTo(context, const ContactScreen())),
+        ]),
+      ),
     )));
   }
 }
 
 /// Shown above a module's screen when the plan is suspended or the trial is over.
-Widget readOnlyBanner() => Container(
-  width: double.infinity,
-  margin: const EdgeInsets.fromLTRB(spaceMd, spaceSm, spaceMd, 0),
-  padding: const EdgeInsets.all(spaceSm),
-  decoration: BoxDecoration(
-    color: colorWarning.withValues(alpha: 0.10),
-    borderRadius: BorderRadius.circular(radiusMd),
-    border: Border.all(color: colorWarning.withValues(alpha: 0.4)),
+Widget readOnlyBanner() => Center(heightFactor: 1, child: ConstrainedBox(
+  constraints: const BoxConstraints(maxWidth: AppSize.wide),
+  child: Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.screen, AppSpace.s8, AppSpace.screen, 0),
+    child: AppNotice(icon: Icons.visibility_outlined, text: tr('צפייה בלבד כרגע. הנתונים שמורים. לפרטים, צרו קשר.',
+      'View only for now. Your data is kept. Contact us for details.')),
   ),
-  child: Row(children: [
-    Icon(Icons.visibility_outlined, color: colorWarning, size: 20),
-    const SizedBox(width: spaceXs),
-    Expanded(child: Text(tr('צפייה בלבד כרגע. הנתונים שמורים. לפרטים, צרו קשר.',
-        'View only for now. Your data is kept. Contact us for details.'),
-      style: TextStyle(color: textPrimary, fontSize: 13, height: 1.4))),
-  ]),
-);
+));
 
 /// A paid module's screen inside its own page: locked card, or the screen
 /// (with the read-only banner when needed).
@@ -116,7 +81,6 @@ class ModulePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final access = venueModule(venue, module);
     return Scaffold(
-      backgroundColor: bgColor,
       appBar: schoolAppBar(title, 'module_page_$module'),
       body: access == ModuleAccess.off
           ? LockedModuleCard(module: module)
@@ -137,13 +101,13 @@ class VenueMoreView extends StatelessWidget {
 
   Widget _tile(BuildContext context, String id, String module, IconData icon, String title, String subtitle, VoidCallback onTap) {
     final access = module.isEmpty ? ModuleAccess.full : venueModule(venue, module);
-    return Stack(children: [
-      schoolMenuTile(context, id: id, icon: icon, title: title, subtitle: subtitle, onTap: onTap),
-      if (access != ModuleAccess.full)
-        PositionedDirectional(top: 10, end: 44, child: schoolTag(
-          access == ModuleAccess.off ? tr('Pro', 'Pro') : tr('צפייה בלבד', 'View only'),
-          access == ModuleAccess.off ? accentAmber : colorWarning)),
-    ]);
+    return schoolMenuTile(context,
+      id: id, icon: icon, title: title, subtitle: subtitle, onTap: onTap,
+      badge: switch (access) {
+        ModuleAccess.full => null,
+        ModuleAccess.off => const StatusBadge(label: 'Pro', tone: StatusTone.info),
+        ModuleAccess.readOnly => StatusBadge(label: tr('צפייה בלבד', 'View only'), tone: StatusTone.warning),
+      });
   }
 
   @override
@@ -151,21 +115,18 @@ class VenueMoreView extends StatelessWidget {
     final id = court['id'] as String;
     final name = (court['name'] as String?) ?? '';
     final price = (court['price'] as num?)?.round() ?? 0;
-    return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: kAdminMaxWidth), child: ListView(
-      padding: const EdgeInsets.all(spaceMd),
-      children: [
+    return PageList(maxWidth: AppSize.wide, top: AppSpace.item, children: [
         AdaptiveGrid(children: [
           // The store is the owner's to turn on; a venue without it doesn't see it.
           if (venueModule(venue, kModStore) != ModuleAccess.off)
-            _tile(context, 'more_store', kModStore, Icons.storefront_rounded, tr('חנות', 'Store'),
+            _tile(context, 'more_store', kModStore, Icons.storefront_outlined, tr('חנות', 'Store'),
               tr('חולצות, גופיות ועוד, השחקנים מזמינים ואוספים', 'Shirts, tank tops and more; players order and pick up'),
               () => navigateTo(context, ModulePage(module: kModStore, title: tr('חנות', 'Store'), venue: venue,
                 builder: (ctx, readOnly) => StoreAdminHome(venueId: venue?['id'] as String? ?? '', readOnly: readOnly)))),
           if (venue != null)
-            _tile(context, 'more_school', '', Icons.school_rounded, tr('בית ספר לילדים', 'Kids school'),
+            _tile(context, 'more_school', '', Icons.school_outlined, tr('בית ספר לילדים', 'Kids school'),
               tr('מאמנים, קבוצות, הרשמות ונוכחות', 'Coaches, groups, sign-ups and attendance'),
               () => navigateTo(context, StatefulBuilder(builder: (ctx, setPage) => Scaffold(
-                backgroundColor: bgColor,
                 appBar: schoolAppBar(tr('בית ספר', 'School'), 'more_school_screen'),
                 body: venueById(venue!['id'] as String)?['hasTraining'] == true
                     ? SchoolAdminView(court: court, venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); })
@@ -188,13 +149,11 @@ class VenueMoreView extends StatelessWidget {
           _tile(context, 'more_reports', '', Icons.bar_chart_rounded, tr('דוחות', 'Reports'),
             tr('הכנסות והזמנות שעברו', 'Income and past bookings'),
             () => navigateTo(context, Scaffold(
-              backgroundColor: bgColor,
               appBar: schoolAppBar(tr('דוחות', 'Reports'), 'more_reports_screen'),
               body: AdminStadiumTab(key: ValueKey('rep_$id'), stadiumName: name, stadiumId: id, price: price, limitedTools: true, mode: AdminTabMode.reports),
             ))),
         ]),
-      ],
-    )));
+    ]);
   }
 }
 

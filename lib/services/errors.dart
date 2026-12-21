@@ -21,15 +21,15 @@ String errorMessageFor(Object error) {
         return tr('אין הרשאה לפעולה זו', "You don't have permission for this action");
       case 'unavailable':
       case 'network-request-failed':
-        return tr('בעיית חיבור — נסה שוב', 'Connection error — try again');
+        return tr('בעיית חיבור, נסה שוב', 'Connection error, try again');
       case 'not-found':
         return tr('הפריט לא נמצא', 'Item not found');
       case 'cancelled':
       case 'aborted':
-        return tr('הפעולה בוטלה — נסה שוב', 'Action cancelled — try again');
+        return tr('הפעולה בוטלה, נסה שוב', 'Action cancelled, try again');
       case 'deadline-exceeded':
       case 'resource-exhausted':
-        return tr('בעיית חיבור — נסה שוב', 'Connection error — try again');
+        return tr('בעיית חיבור, נסה שוב', 'Connection error, try again');
       case 'already-exists':
         return tr('הפריט כבר קיים', 'Item already exists');
       case 'unauthenticated':
@@ -46,19 +46,19 @@ String errorMessageFor(Object error) {
       case 'email-already-in-use':
         return tr('האימייל כבר רשום במערכת', 'Email already registered');
       case 'weak-password':
-        return tr('סיסמה חלשה — מינימום 6 תווים', 'Weak password — min 6 chars');
+        return tr('סיסמה חלשה, צריך לפחות 6 תווים', 'Weak password, use at least 6 characters');
       case 'invalid-email':
         return tr('אימייל לא תקין', 'Invalid email');
       case 'too-many-requests':
-        return tr('יותר מדי ניסיונות — נסה שוב מאוחר יותר', 'Too many attempts — try later');
+        return tr('יותר מדי ניסיונות, נסה שוב מאוחר יותר', 'Too many attempts, try again later');
       case 'network-request-failed':
-        return tr('בעיית חיבור — נסה שוב', 'Connection error — try again');
+        return tr('בעיית חיבור, נסה שוב', 'Connection error, try again');
     }
   }
   if (error is TimeoutException) {
-    return tr('בעיית חיבור — נסה שוב', 'Connection error — try again');
+    return tr('בעיית חיבור, נסה שוב', 'Connection error, try again');
   }
-  return tr('שגיאה — אנא רענן את הדף', 'Error — please refresh');
+  return tr('משהו השתבש, רענן את הדף', 'Something went wrong, please refresh');
 }
 
 void showAppError(BuildContext context, Object error) {

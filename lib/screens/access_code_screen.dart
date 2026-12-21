@@ -2,10 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/catalog.dart';
 import '../services/lang.dart';
-import '../widgets/design_widgets.dart';
+import '../widgets/design/design.dart';
 
 // ==================== ACCESS CODE ====================
 class AccessCodeScreen extends StatefulWidget {
@@ -50,9 +49,7 @@ class _AccessCodeScreenState extends State<AccessCodeScreen> {
           showDialog(
             context: context,
             builder: (ctx) => AlertDialog(
-              backgroundColor: cardColor,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
-              title: Text(tr('פרטי הזמנה', 'Booking Details'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.w900)),
+              title: Text(tr('פרטי הזמנה', 'Booking details')),
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -66,7 +63,7 @@ class _AccessCodeScreenState extends State<AccessCodeScreen> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: Text(tr('סגור', 'Close'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
+                  child: Text(tr('סגור', 'Close')),
                 ),
               ],
             ),
@@ -78,106 +75,23 @@ class _AccessCodeScreenState extends State<AccessCodeScreen> {
     }
   }
 
-  Widget _detailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(children: [
-        Text('$label: ', style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
-        Expanded(child: Text(value, style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w700))),
-      ]),
-    );
-  }
+  Widget _detailRow(String label, String value) => InfoRow(label: label, value: value);
 
   @override
-  Widget build(BuildContext context) {
-    final width = MediaQuery.of(context).size.width;
-    final isMobile = width < 700;
-
-    return Scaffold(
-      backgroundColor: bgColor,
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.symmetric(
-              horizontal: isMobile ? spaceMd : spaceXl,
-              vertical: spaceLg,
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: InkWell(
-                      onTap: () => Navigator.pop(context),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        width: 40, height: 40,
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: borderColor),
-                        ),
-                        child: Icon(
-                          Icons.arrow_back,
-                          color: textPrimary, size: 18,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: spaceLg),
-                  Center(
-                    child: Container(
-                      width: 72, height: 72,
-                      decoration: BoxDecoration(
-                        color: accentOrange.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Icon(Icons.qr_code_2_rounded, color: accentOrange, size: 40),
-                    ),
-                  ),
-                  const SizedBox(height: spaceMd),
-                  Text(
-                    tr('קוד גישה', 'Access Code'),
-                    style: TextStyle(color: textPrimary, fontSize: 24, fontWeight: FontWeight.w900),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    tr('הזן את הקוד שקיבלת בעת ההזמנה', 'Enter the code you received'),
-                    style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w500),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: spaceLg),
-                  Container(
-                    padding: const EdgeInsets.all(spaceLg),
-                    decoration: BoxDecoration(
-                      color: cardColor,
-                      borderRadius: BorderRadius.circular(radiusXl),
-                      border: Border.all(color: borderColor),
-                    ),
-                    child: Column(children: [
-                      appTextField(
-                        controller: _codeCtrl,
-                        label: tr('קוד הזמנה', 'Booking code'),
-                        icon: Icons.confirmation_number_outlined,
-                        keyboardType: TextInputType.number,
-                      ),
-                      const SizedBox(height: spaceMd),
-                      appPrimaryButton(
-                        label: _loading ? tr('בודק...', 'Checking...') : tr('בדוק קוד', 'Check Code'),
-                        icon: _loading ? null : Icons.search,
-                        onPressed: _loading ? null : _checkCode,
-                      ),
-                    ]),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppTopBar(title: tr('קוד גישה', 'Access code'), maxWidth: 440),
+    body: PageList(maxWidth: 440, top: AppSpace.s16, children: [
+      Text(tr('הזן את הקוד שקיבלת בעת ההזמנה', 'Enter the code you got when you booked'), style: context.text.label),
+      const SizedBox(height: AppSpace.s16),
+      AppTextField(
+        controller: _codeCtrl,
+        label: tr('קוד הזמנה', 'Booking code'),
+        prefixIcon: Icons.confirmation_number_outlined,
+        keyboardType: TextInputType.number,
+        onSubmitted: (_) => _checkCode(),
       ),
-    );
-  }
+      const SizedBox(height: AppSpace.s24),
+      PrimaryButton(label: tr('בדוק קוד', 'Check the code'), loading: _loading, onPressed: _checkCode),
+    ]),
+  );
 }

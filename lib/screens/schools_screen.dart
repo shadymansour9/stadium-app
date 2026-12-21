@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/auth_service.dart';
 import '../services/catalog.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/app_bars.dart';
-import '../widgets/design_widgets.dart';
 import '../modules/venue_modules.dart';
 import '../school/school_parent.dart';
+import '../widgets/design/design.dart';
 
 /// The School tab: every venue's kids' school with a sign-up button, plus
 /// the player's own registrations.
@@ -19,52 +17,32 @@ class SchoolsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: bgColor,
-      appBar: PlayerAppBar(title: tr('בית ספר לילדים', 'KIDS SCHOOL')),
+      appBar: PlayerAppBar(title: tr('בית ספר לילדים', 'Kids school')),
       // A school shows once it is on and has at least one open group.
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('school_groups').where('active', isEqualTo: true).snapshots(),
         builder: (context, snap) {
         final open = {for (final g in snap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) g.data()['venueId']};
         final schools = venues.where((v) => schoolOpenAt(v) && open.contains(v['id'])).toList();
-        if (!snap.hasData && !snap.hasError) return appLoading();
-        return ListView(padding: const EdgeInsets.all(spaceMd), children: [
-        Text(tr('בחר בית ספר והירשם לקבוצת אימון', 'Pick a school and join a training group'),
-          style: TextStyle(color: textSecondary, fontSize: 13, fontWeight: FontWeight.w600)),
-        const SizedBox(height: spaceMd),
-        if (schools.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: spaceXl),
-            child: Column(children: [
-              Icon(Icons.school_outlined, color: textSecondary, size: 56),
-              const SizedBox(height: 12),
-              Text(tr('אין כרגע בתי ספר להרשמה', 'No schools open for sign-up right now'),
-                textAlign: TextAlign.center, style: TextStyle(color: textSecondary, fontSize: 15)),
-            ]),
-          ),
-        for (final v in schools)
-          Padding(padding: const EdgeInsets.only(bottom: spaceSm), child: _SchoolSignupCard(venue: v)),
-        const SizedBox(height: spaceMd),
-        Semantics(
-          identifier: 'school_my_registrations',
-          button: true,
-          container: true,
-          child: OutlinedButton.icon(
+        if (!snap.hasData && !snap.hasError) return const SkeletonList();
+        return PageList(top: AppSpace.s8, children: [
+          SectionHeader(title: tr('בחר בית ספר', 'Pick a school'), subtitle: tr('והירשם לקבוצת אימון', 'and join a training group')),
+          const SizedBox(height: AppSpace.item),
+          if (schools.isEmpty)
+            EmptyState(icon: Icons.school_outlined, title: tr('אין כרגע בתי ספר להרשמה', 'No schools open for sign-up right now')),
+          for (final v in schools)
+            Padding(padding: const EdgeInsetsDirectional.only(bottom: AppSpace.item), child: _SchoolSignupCard(venue: v)),
+          const SizedBox(height: AppSpace.s16),
+          ButtonWidth(child: SecondaryButton(
+            semanticsId: 'school_my_registrations',
+            label: tr('הילדים והרישומים שלי', 'My kids and sign-ups'),
+            icon: Icons.assignment_turned_in_outlined,
             onPressed: () async {
               if (!await requireAccount(context) || !context.mounted) return;
               navigateTo(context, const MySchoolScreen());
             },
-            icon: Icon(Icons.assignment_turned_in_outlined, color: colorInfo, size: 18),
-            label: Text(tr('הילדים והרישומים שלי', 'My kids & sign-ups'),
-              style: TextStyle(color: colorInfo, fontWeight: FontWeight.w800, fontSize: 14)),
-            style: OutlinedButton.styleFrom(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              side: BorderSide(color: colorInfo.withValues(alpha: 0.5)),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-            ),
-          ),
-        ),
-      ]);
+          )),
+        ]);
         },
       ),
     );
@@ -79,56 +57,25 @@ class _SchoolSignupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
+    final t = context.text;
     final id = venue['id'] as String;
     final name = isHebrew ? (venue['name'] as String? ?? '') : (venue['nameEn'] as String? ?? venue['name'] as String? ?? '');
-    void open() => navigateTo(context, SchoolVenueScreen(venueId: id));
-    return Semantics(
-      identifier: 'school_signup_$id',
-      container: true,
-      child: Material(
-        color: colorInfo.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(radiusXl),
-        child: InkWell(
-          onTap: open,
-          borderRadius: BorderRadius.circular(radiusXl),
-          child: Container(
-            padding: const EdgeInsets.all(spaceSm),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radiusXl),
-              border: Border.all(color: colorInfo.withValues(alpha: 0.35)),
-            ),
-            child: Row(children: [
-              Container(
-                width: 48, height: 48,
-                decoration: BoxDecoration(color: colorInfo.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(radiusLg)),
-                child: Icon(Icons.school_rounded, color: colorInfo, size: 26),
-              ),
-              const SizedBox(width: spaceSm),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: textPrimary, fontSize: 15, fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 2),
-                  Text(tr('בית ספר וקבוצות אימון לילדים', 'Kids school & training groups'), maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: textSecondary, fontSize: 12, fontWeight: FontWeight.w600)),
-                ]),
-              ),
-              const SizedBox(width: spaceXs),
-              ElevatedButton(
-                onPressed: open,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colorInfo,
-                  foregroundColor: Colors.white, iconColor: Colors.white,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusMd)),
-                ),
-                child: Text(tr('הרשמה', 'Sign up'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-              ),
-            ]),
-          ),
-        ),
-      ),
+    return StadiumCard(
+      semanticsId: 'school_signup_$id',
+      onTap: () => navigateTo(context, SchoolVenueScreen(venueId: id)),
+      child: Row(children: [
+        Icon(Icons.school_outlined, color: c.textSecondary, size: 28),
+        const SizedBox(width: AppSpace.s12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.h2),
+          Text(tr('בית ספר וקבוצות אימון לילדים', 'Kids school and training groups'), maxLines: 1, overflow: TextOverflow.ellipsis, style: t.label),
+        ])),
+        const SizedBox(width: AppSpace.s8),
+        Text(tr('הרשמה', 'Sign up'), style: t.bodyStrong.copyWith(color: c.accentText)),
+        const SizedBox(width: AppSpace.s4),
+        Icon(Icons.arrow_forward_ios_rounded, size: 14, color: c.accentText),
+      ]),
     );
   }
 }

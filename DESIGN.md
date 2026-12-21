@@ -104,6 +104,8 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 
 - **`PrimaryButton`** — full width, height 52, radius md, `accent` fill, `onAccent` text (button style). Loading = small spinner in `onAccent`, same size. Disabled = `surfaceRaised` + `textDisabled`.
 - **`SecondaryButton`** — height 52, transparent, 1px `border`, `textPrimary`.
+- **`CompactButton`** — for actions inside a card: height 44, radius sm, 1px `border`, `label` text, optional icon; `danger: true` for the red one. Two or more sit in a `Wrap`; three equal ones in a row go without icons so the words fit in both languages.
+- **`ButtonWidth`** — wraps a page's main button: full width on a phone, at most 440 on a wide screen, from the start edge.
 - **`GhostButton` / text link** — no border, `accent` (dark) / `accentText` (light).
 - **`DangerButton`** — like Secondary but `danger` text and border. Never a red fill.
 - **Third-party brand buttons** (`brand_button.dart`) — the one exception to "tokens only": a button that opens another company's app keeps that company's identity, the same in both themes.
@@ -117,10 +119,17 @@ Build these once in `lib/widgets/design/` and use them everywhere.
   - mine: 1.5px `accentText` border (= `accent` in dark) + "שלך / Yours" caption + the free dot
 - **`AppChip` (filters, sport type)** — height 36, radius full, unselected `surface` + border; selected `accentSoft` bg + `accent` text. Chips sit in one row that wraps (`Wrap`), never one chip per line. `dense` (side padding 12) for a short row that shares its line with a title. Every label goes through `tr()` — no English in Hebrew mode.
 - **`AppSegmented`** (RSVP, My bookings tabs) — height 52 track on `surface` + 1px `border`, radius md, equal parts; selected part = `accent` fill + `onAccent`, others `textSecondary`. Nothing selected is allowed (not answered yet).
+- **`AppChoice`** — the same control for a short choice in a form (2–4 options, e.g. booking length).
 - **`AppNotice`** — one short note inside the page: `surface` + 1px `border`, `warning` info icon, `label` text in `textPrimary`. For limits and things to know, not for errors.
-- **`AppBottomBar`** — the sticky bar of an inner screen: `surface`, 1px top `border`, its content inside the centered column, above the safe area.
+- **`AppBottomBar`** — the sticky bar of an inner screen: `surface`, 1px top `border`, its content inside the centered column, above the safe area. A list's "add" button lives here — no floating buttons.
 - **`StatusBadge`** — caption text, radius sm, padding 4×8, bg = status color @ 14%, text = status color.
 - **`AppTextField`** — height 52, `surface`, 1px `border`, radius md, label above field (label style, `textSecondary`), focus = 1.5px `accent` border. Errors in `danger` label under the field.
+- **`AppPasswordField`** — the same field with an eye button. **`AppDropdown`** — same height, border and label; options open on `surfaceRaised`. **`FieldLabel`** — the label over a group of choices. One label per field: never a label *and* the same words inside the field; an example goes in as a hint.
+- **`AppStepper`** — number with round minus / plus at the ends, for small counts (players per booking).
+- **`RowGroup`** — a `StadiumCard` of rows with 1px `border` dividers. **`AppRow`** (icon, title, `label` subtitle, chevron) opens something, **`InfoRow`** (icon, label, value at the end, optional copy) only shows, **`SwitchRow`** turns something on. Icons `textSecondary`; a row's color changes only for `danger` or `warning`.
+- **`StatTile`** — one big number in `display` over a `label` of up to two lines. Neutral by default; only a number that needs action gets a status color.
+- **`AppFormDialog`** — title, fields, then ghost cancel + `PrimaryButton`. Errors show inside the dialog. Long forms scroll; the buttons stay.
+- **`PageList`** — the body of every scrolling screen: centered column (720, or 1100 for admin and grids) with 20 px sides. **`AdaptiveGrid`** — cards in 1–3 columns by width, 12 px gaps in both directions; the grid owns the gaps, so cards have no outer margin.
 - **`AppTopBar`** — `bg` background, no elevation, no divider, title `h2`. Icons `textSecondary` 22px.
   - Inner screens with a back button (Booking, Match room, …): title **centered**, round bordered back button at the start, optional round action at the end.
   - Main tab screens (Home, My bookings, Profile, …): logo/title at the **start**, no back button.
@@ -128,7 +137,7 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **Bottom navigation** — `bg` with 1px top `border`; active icon + label `accent`, inactive `textSecondary`; no indicator pill.
 - **`SectionHeader`** — `h2` title + optional ghost action at the end ("הכל / See all").
 - **`EmptyState`** — 48px outline icon in `textSecondary`, `h2` title, `body` subtitle, optional PrimaryButton. No emojis, no illustrations with colors.
-- **Loading** — skeleton blocks in `surfaceRaised` with a slow shimmer, matching the final layout. No full-screen spinners except splash.
+- **Loading** (`Skeleton`, `SkeletonList`) — skeleton blocks in `surfaceRaised` with a slow shimmer, matching the final layout. No full-screen spinners except splash.
 - **Bottom sheets / dialogs** — `surface`, radius lg on top corners, 4×36 grab handle in `border`.
 - **Avatars** — circle, initials in `bodyStrong` on `surfaceRaised` when there's no photo.
 
@@ -164,7 +173,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - "שעות פנויות" `h2` + "משחק של N דק'" `label` at the end; pills show the start time; a legend (פנוי · תפוס · ההזמנה שלך) under the grid. 4 columns when the column is wider than ~520.
   - Players see free / taken only (why a time is taken is the admin's business). **Mine** = the player's own booking or joined game at that court and time. A taken time the player can wait for shows a small bell; tapping it opens the waitlist dialog.
   - Bottom bar: the button waits (disabled) and the line says "בחר שעה" until a time is picked; then the line shows the range "20:00–21:30".
-- **My bookings:** segmented control (Upcoming / Past) → cards: date column at start (day number in `h1`, month in `caption`), details, `StatusBadge` at end.
+- **My bookings:** segmented control (Upcoming / Past), nearest game first → cards: date column at start (weekday, day number in `h1`, month in `caption`), court · time · price, `StatusBadge` at end (מארגן / שחקן / הסתיים) over the join code, the players bar, then one `SecondaryButton` "חדר המשחק", two compact actions and a red ghost "בטל הזמנה". A fixed weekly slot is its own card on top.
 - **Match room:**
   - Header card: big time, date · venue, `StatusBadge` "מאושר · בעוד X ימים", join code (tabular, letter-spaced) with copy.
   - RSVP segmented control: מגיע / אולי / לא מגיע (selected = accent fill). "אולי" is not coming yet: never on the pitch or the bench, never in the draw.
@@ -181,7 +190,13 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - **After the game:** no RSVP and no footer. The MVP vote (3 days, one vote each), then the result card; the result stays hidden until you voted.
   - Padel and tennis: two sides as rows of circles in one card. No pitch lineup, bench or team size.
   - Footer: `PrimaryButton` "הזמן חברים" in the `AppBottomBar`.
+- **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google as a `BrandButton`, guest as a `SecondaryButton`.
+- **Profile:** the player card (below), then `RowGroup`s: personal details, account. Log out and delete account come last, in `danger`.
 - **Admin:** same components, denser: list rows height 56, tables use `label` text, stats cards show one big number (`display`) + caption.
+  - Bottom navigation of five: Bookings, Schedule, Requests, Customers, More. The court's `AppChip`s stay on top of each tab.
+  - Grid column of 1100; cards two abreast on a desktop. Rare actions (change sport, remove a court) sit in a menu on the card, not as buttons.
+  - Approve, reject and paid are outlined buttons — lime fill is only for the one main action of the screen.
+  - Hours, sums and phone numbers are always left-to-right inside Hebrew text (wrap them in `\u2066…\u2069`).
 
 ---
 
@@ -191,7 +206,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
 - `lib/theme/app_text.dart` — text styles built on `GoogleFonts.rubik`.
 - `lib/theme/app_dimens.dart` — `AppSpace`, `AppRadius` constants.
 - `lib/theme/app_theme.dart` — `AppTheme.dark()` / `AppTheme.light()` returning full `ThemeData` (useMaterial3: true, scaffoldBackgroundColor, colorScheme, textTheme, inputDecorationTheme, filledButtonTheme, outlinedButtonTheme, chipTheme, bottomSheetTheme, dialogTheme, navigationBarTheme, dividerTheme, snackBarTheme). Components should look right even with plain Material widgets.
-- Access tokens with `context.colors` / `context.text` extension getters.
+- Access tokens with `context.colors` / `context.text` extension getters. Helpers without a context use `uiText` and the older color names (`textSecondary`, `accentGreen`, …) in `lib/theme/colors.dart`: they are aliases of the same tokens.
 - Replace existing tokens (`bgColor`, `textPrimary`, `textSecondary`, `kDarkPalettes`, ...) by mapping them to the new tokens first, then removing the old names.
 - Use `EdgeInsetsDirectional`, `AlignmentDirectional`, `start/end` — never `left/right`.
 

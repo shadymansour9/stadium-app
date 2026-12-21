@@ -2,15 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
-import '../theme/dimens.dart';
 import '../services/booking_logic.dart';
 import '../services/contact_share.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../widgets/adaptive_grid.dart';
-import '../widgets/admin_widgets.dart';
-import '../widgets/design_widgets.dart';
 import '../widgets/my_fixed_slots_card.dart';
+import '../widgets/design/design.dart';
 
 /// "Requests": players ask for the same time every week; the admin approves
 /// (it becomes a weekly fixed slot) or declines. Below, the fixed slots.
@@ -19,7 +17,7 @@ class FixedRequestsAdminView extends StatelessWidget {
   const FixedRequestsAdminView({super.key, required this.court});
 
   void _toast(BuildContext context, String msg, {bool error = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: error ? colorError : accentGreen));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: error ? colorError : null));
   }
 
   Future<void> _decide(BuildContext context, QueryDocumentSnapshot<Map<String, dynamic>> d, bool approve) async {
@@ -65,7 +63,7 @@ class FixedRequestsAdminView extends StatelessWidget {
         });
       } catch (_) {/* the decision is saved either way */}
       if (context.mounted) {
-        _toast(context, approve ? tr('אושר. השעה שמורה לו כל שבוע ✓', 'Approved. The slot is theirs every week ✓') : tr('הבקשה נדחתה', 'Request declined'));
+        _toast(context, approve ? tr('אושר. השעה שמורה לו כל שבוע', 'Approved. The slot is theirs every week') : tr('הבקשה נדחתה', 'Request declined'));
       }
     } catch (e) {
       if (context.mounted) showAppError(context, e);
@@ -74,12 +72,11 @@ class FixedRequestsAdminView extends StatelessWidget {
 
   Future<void> _cancelFixed(BuildContext context, String docId, String label) async {
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: cardColor,
-      title: Text(tr('לבטל את השעה הקבועה?', 'Cancel this fixed slot?'), style: TextStyle(color: textPrimary, fontWeight: FontWeight.bold)),
-      content: Text(label, style: TextStyle(color: textSecondary)),
+      title: Text(tr('לבטל את השעה הקבועה?', 'Cancel this fixed slot?')),
+      content: Text(label),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('השאר', 'Keep'), style: TextStyle(color: textSecondary))),
-        TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('בטל שעה קבועה', 'Cancel it'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold))),
+        TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('בטל שעה קבועה', 'Cancel it'), style: TextStyle(color: colorError))),
       ],
     ));
     if (ok != true) return;
@@ -98,116 +95,95 @@ class FixedRequestsAdminView extends StatelessWidget {
       final i = (d as int?) ?? 0;
       return isHebrew ? 'כל יום ${trainingDayNames[i]}' : 'Every ${trainingDayNamesEn[i]}';
     }
-    String untilLine(Map<String, dynamic> b) {
+    // "until 1/3/2027 · free once: 25/12"
+    String extra(Map<String, dynamic> b) {
       final u = fixedUntil(b);
-      return u == null ? '' : '\n${tr('עד', 'Until')} ${u.day}/${u.month}/${u.year}';
-    }
-    String freedLine(Map<String, dynamic> b) {
       final skip = fixedSkipDates(b);
-      final f = nextFixedDates(b, count: 26).map(fixedDateKey).where(skip.contains).toList();
-      return f.isEmpty ? '' : '\n${tr('פנוי חד-פעמי', 'Free once')}: ${f.join(', ')}';
+      final freed = nextFixedDates(b, count: 26).map(fixedDateKey).where(skip.contains).toList();
+      return [
+        if (u != null) tr('עד ${u.day}/${u.month}/${u.year}', 'until ${u.day}/${u.month}/${u.year}'),
+        if (freed.isNotEmpty) tr('פנוי חד-פעמי: ${freed.join(', ')}', 'free once: ${freed.join(', ')}'),
+      ].join(' · ');
     }
-    return ListView(padding: const EdgeInsets.all(spaceMd), children: [
-      adminHint(tr('שחקנים יכולים לבקש את אותה שעה כל שבוע. כשאתה מאשר, השעה נשמרת להם קבוע ואף אחד אחר לא יכול להזמין אותה.',
-          'Players can ask for the same time every week. When you approve, that time is kept for them and nobody else can book it.')),
-      const SizedBox(height: spaceMd),
-      appSectionTitle(tr('בקשות חדשות', 'NEW REQUESTS')),
+    final t = context.text;
+    final muted = t.body.copyWith(color: context.colors.textSecondary);
+    return PageList(maxWidth: AppSize.wide, top: AppSpace.s16, children: [
+      SectionHeader(title: tr('בקשות חדשות', 'New requests')),
+      Text(tr('שחקנים יכולים לבקש את אותה שעה כל שבוע. כשאתה מאשר, השעה נשמרת להם קבוע ואף אחד אחר לא יכול להזמין אותה.',
+          'Players can ask for the same time every week. When you approve, that time is kept for them and nobody else can book it.'), style: t.label),
+      const SizedBox(height: AppSpace.item),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('fixed_requests').where('stadiumId', isEqualTo: id).snapshots(),
         builder: (ctx, snap) {
-          if (snap.hasError) return Text(tr('לא הצלחנו לטעון בקשות', "Couldn't load requests"), style: TextStyle(color: colorError));
-          if (!snap.hasData) return appLoading();
+          if (snap.hasError) return AppNotice(text: tr('לא הצלחנו לטעון בקשות', "Couldn't load requests"), tone: StatusTone.danger, icon: Icons.error_outline_rounded);
+          if (!snap.hasData) return const Skeleton.card(height: 132);
           final pending = snap.data!.docs.where((d) => d.data()['status'] == 'pending').toList()
             ..sort((a, b) => ((a.data()['createdAt'] as String?) ?? '').compareTo((b.data()['createdAt'] as String?) ?? ''));
-          if (pending.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: spaceMd),
-              child: Text(tr('אין בקשות חדשות', 'No new requests'), textAlign: TextAlign.center, style: TextStyle(color: textSecondary)),
-            );
-          }
-          return AdaptiveGrid(children: [
-            for (final d in pending)
-              Semantics(
-                identifier: 'fixed_request_${d.id}',
-                container: true,
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: spaceSm),
-                  padding: const EdgeInsets.all(spaceSm),
-                  decoration: BoxDecoration(color: cardColor, borderRadius: BorderRadius.circular(radiusLg), border: Border.all(color: Colors.purple.withValues(alpha: 0.35))),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text((d.data()['userName'] as String?)?.isNotEmpty == true ? d.data()['userName'] as String : tr('ללא שם', 'No name'),
-                      style: TextStyle(color: textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
-                    const SizedBox(height: 2),
-                    Text('${dayLabel(d.data()['dayOfWeek'])} · ${d.data()['time'] ?? ''}',
-                      style: const TextStyle(color: Colors.purple, fontSize: 14, fontWeight: FontWeight.w800)),
-                    if (((d.data()['phone'] as String?) ?? '').isNotEmpty)
-                      Text(d.data()['phone'] as String, textDirection: TextDirection.ltr, textAlign: TextAlign.start,
-                        style: TextStyle(color: textSecondary, fontSize: 12)),
-                    if (((d.data()['note'] as String?) ?? '').isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text('"${d.data()['note']}"', style: TextStyle(color: textSecondary, fontSize: 13, fontStyle: FontStyle.italic)),
-                      ),
-                    const SizedBox(height: spaceSm),
-                    Row(children: [
-                      Expanded(child: adminActionButton('fixed_approve_${d.id}', Icons.check_circle_outline, tr('אשר', 'Approve'), accentGreen,
-                        () => _decide(context, d, true))),
-                      const SizedBox(width: spaceXs),
-                      Expanded(child: adminActionButton('fixed_decline_${d.id}', Icons.cancel_outlined, tr('דחה', 'Decline'), colorError,
-                        () => _decide(context, d, false))),
-                      if (((d.data()['phone'] as String?) ?? '').isNotEmpty) ...[
-                        const SizedBox(width: spaceXs),
-                        Expanded(child: adminActionButton('fixed_call_${d.id}', Icons.call, tr('התקשר', 'Call'), textSecondary,
-                          () => openExternalLink(context, Uri(scheme: 'tel', path: d.data()['phone'] as String)))),
-                      ],
-                    ]),
-                  ]),
-                ),
-              ),
-          ]);
+          if (pending.isEmpty) return Text(tr('אין בקשות חדשות', 'No new requests'), style: muted);
+          return AdaptiveGrid(children: [for (final d in pending) _requestCard(context, d, dayLabel(d.data()['dayOfWeek']))]);
         },
       ),
-      const SizedBox(height: spaceLg),
-      appSectionTitle(tr('השעות הקבועות', 'FIXED SLOTS')),
+      const SizedBox(height: AppSpace.section),
+      SectionHeader(title: tr('השעות הקבועות', 'Fixed slots')),
+      const SizedBox(height: AppSpace.item),
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('recurring_blocks').where('stadiumId', isEqualTo: id).snapshots(),
         builder: (ctx, snap) {
-          if (!snap.hasData) return appLoading();
+          if (!snap.hasData) return const Skeleton.card(height: 96);
           final fixed = snap.data!.docs.where((d) => (d.data()['active'] ?? true) == true && nextFixedDates(d.data(), count: 1).isNotEmpty).toList()
             ..sort((a, b) {
               final c = ((a.data()['dayOfWeek'] as int?) ?? 0).compareTo((b.data()['dayOfWeek'] as int?) ?? 0);
               return c != 0 ? c : ((a.data()['time'] as String?) ?? '').compareTo((b.data()['time'] as String?) ?? '');
             });
-          if (fixed.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: spaceMd),
-              child: Text(tr('עוד אין שעות קבועות', 'No fixed slots yet'), textAlign: TextAlign.center, style: TextStyle(color: textSecondary)),
-            );
-          }
-          return AdaptiveGrid(children: [
-            for (final d in fixed)
-              Container(
-                margin: const EdgeInsets.only(bottom: spaceXs),
-                padding: const EdgeInsets.symmetric(horizontal: spaceSm, vertical: 6),
-                decoration: BoxDecoration(color: Colors.purple.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(radiusMd), border: Border.all(color: Colors.purple.withValues(alpha: 0.25))),
-                child: Row(children: [
-                  Icon(Icons.event_repeat, color: fixedKindColor(d.data()['kind'] as String?), size: 20),
-                  const SizedBox(width: spaceXs),
-                  Expanded(child: Text('${fixedKindLabel(d.data()['kind'] as String?)} · ${d.data()['reason'] ?? ''}\n${fixedDaysLabel(d.data())} · \u200E${fixedTimeLabel(d.data())}${untilLine(d.data())}${freedLine(d.data())}',
-                    style: TextStyle(color: textPrimary, fontSize: 13, fontWeight: FontWeight.w700, height: 1.4))),
-                  Semantics(identifier: 'fixed_skip_open_${d.id}', container: true, button: true, child: TextButton(
-                    onPressed: () => showFixedSkipDialog(context, d.id, d.data()),
-                    child: Text(tr('פנה תאריך', 'Free a date'), style: TextStyle(color: accentGreen, fontWeight: FontWeight.w800)),
-                  )),
-                  TextButton(
-                    onPressed: () => _cancelFixed(context, d.id, '${fixedDaysLabel(d.data())} · ${fixedTimeLabel(d.data())}'),
-                    child: Text(tr('בטל', 'Cancel'), style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w800)),
-                  ),
-                ]),
-              ),
-          ]);
+          if (fixed.isEmpty) return Text(tr('עוד אין שעות קבועות', 'No fixed slots yet'), style: muted);
+          return AdaptiveGrid(children: [for (final d in fixed) _fixedCard(context, d.id, d.data(), extra(d.data()))]);
         },
       ),
     ]);
+  }
+
+  Widget _requestCard(BuildContext context, QueryDocumentSnapshot<Map<String, dynamic>> d, String day) {
+    final t = context.text;
+    final r = d.data();
+    final name = (r['userName'] as String?) ?? '';
+    final phone = (r['phone'] as String?) ?? '';
+    final note = (r['note'] as String?) ?? '';
+    return StadiumCard(
+      semanticsId: 'fixed_request_${d.id}',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$day · \u2066${r['time'] ?? ''}\u2069', style: t.h2.tabular),
+        const SizedBox(height: AppSpace.s4),
+        Text([name.isEmpty ? tr('ללא שם', 'No name') : name, if (phone.isNotEmpty) phone].join(' · '), style: t.body.tabular),
+        if (note.isNotEmpty) Text('"$note"', style: t.label),
+        const SizedBox(height: AppSpace.s12),
+        Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+          CompactButton(semanticsId: 'fixed_approve_${d.id}', icon: Icons.check_rounded, label: tr('אשר', 'Approve'), onPressed: () => _decide(context, d, true)),
+          CompactButton(semanticsId: 'fixed_decline_${d.id}', icon: Icons.close_rounded, label: tr('דחה', 'Decline'), danger: true, onPressed: () => _decide(context, d, false)),
+          if (phone.isNotEmpty) CompactButton(semanticsId: 'fixed_call_${d.id}', icon: Icons.call_outlined, label: tr('התקשר', 'Call'),
+            onPressed: () => openExternalLink(context, Uri(scheme: 'tel', path: phone))),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _fixedCard(BuildContext context, String blockId, Map<String, dynamic> b, String extra) {
+    final t = context.text;
+    return StadiumCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text('${fixedDaysLabel(b)} · \u2066${fixedTimeLabel(b)}\u2069', style: t.bodyStrong.tabular)),
+          StatusBadge(label: fixedKindLabel(b['kind'] as String?), tone: StatusTone.neutral, icon: Icons.event_repeat_outlined),
+        ]),
+        const SizedBox(height: AppSpace.s4),
+        Text('${b['reason'] ?? ''}', style: t.body),
+        if (extra.isNotEmpty) Text(extra, style: t.label),
+        const SizedBox(height: AppSpace.s12),
+        Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
+          CompactButton(semanticsId: 'fixed_skip_open_$blockId', label: tr('פנה תאריך', 'Free a date'), onPressed: () => showFixedSkipDialog(context, blockId, b)),
+          CompactButton(label: tr('בטל', 'Cancel'), danger: true,
+            onPressed: () => _cancelFixed(context, blockId, '${fixedDaysLabel(b)} · ${fixedTimeLabel(b)}')),
+        ]),
+      ]),
+    );
   }
 }
