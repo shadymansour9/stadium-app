@@ -58,6 +58,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "252689987865-6uuu72eok7dp9httdelvdp0vjsoso0ra.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.regstadium.app",
+            "certificate_hash": "9f0df7cdcefea4b819ae28e3b446c4538625746c"
+          }
+        },
+        {
           "client_id": "252689987865-chjujchevhd5pjpfebcf3kcoadm9bh5u.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

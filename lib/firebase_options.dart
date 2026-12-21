@@ -60,12 +60,13 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyAJ2XcCVy1Yala4D9YbEvtpPkr1dGZBN7Q',
-    appId: '1:252689987865:ios:9b92a92ddb739e7e49ad88',
+    appId: '1:252689987865:ios:11eb811f0d14c6a849ad88',
     messagingSenderId: '252689987865',
     projectId: 'stadium-d5b5f',
     storageBucket: 'stadium-d5b5f.firebasestorage.app',
-    iosClientId: '252689987865-7b22s35qcm2m17f3tqdhgls8g72aicfa.apps.googleusercontent.com',
-    iosBundleId: 'com.example.stadiumApp',
+    androidClientId: '252689987865-6uuu72eok7dp9httdelvdp0vjsoso0ra.apps.googleusercontent.com',
+    iosClientId: '252689987865-8ftpvgm766lk7e2l4ft1nnv1m9n935db.apps.googleusercontent.com',
+    iosBundleId: 'com.regstadium.app',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(

@@ -20,10 +20,31 @@
 	<string>$(FLUTTER_BUILD_NAME)</string>
 	<key>CFBundleSignature</key>
 	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.252689987865-8ftpvgm766lk7e2l4ft1nnv1m9n935db</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>כדי לצלם תמונות של מגרשים, מוצרים ובתי ספר ולהעלות אותן לאפליקציה. / To take photos of courts, shop products and schools and add them to the app.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>כדי לבחור תמונות של מגרשים, מוצרים ובתי ספר ולהעלות אותן לאפליקציה. / To choose photos of courts, shop products and schools and add them to the app.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>
