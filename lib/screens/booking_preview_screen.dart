@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/lang.dart';
 import '../theme/colors.dart' show toggleAppTheme;
 import '../widgets/booking_widgets.dart';
+import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
 
 // ==================== BOOKING PREVIEW (debug builds only) ====================
@@ -47,7 +48,9 @@ class _BookingPreviewScreenState extends State<BookingPreviewScreen> {
         cover: const MiniPitch(),
         name: tr('ארנה צפון', 'Arena North'),
         place: tr('חיפה · כדורגל · דשא סינתטי · חניה', 'Haifa · Football · Artificial turf · Parking'),
+        address: tr('דרך יפו 12, חיפה', '12 Jaffa Rd, Haifa'),
         extras: [
+          navigateButtons(context, {'address': 'דרך יפו 12, חיפה'}),
           Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
             AppChip(label: tr('מגרש 1', 'Field 1'), icon: Icons.sports_soccer, selected: true, onTap: () {}),
             AppChip(label: tr('מגרש 2', 'Field 2'), icon: Icons.sports_soccer, onTap: () {}),

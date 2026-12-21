@@ -304,7 +304,7 @@ class HomeLayout extends StatelessWidget {
     this.cards = const [], this.filters, required this.venuesTitle, this.onSeeAll, this.venuesKey,
     this.venues = const [], this.venuesEmpty});
 
-  static const double maxWidth = 1100;
+  static const double maxWidth = AppSize.wide;
 
   Widget _limit(Widget child) => Center(child: ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: maxWidth),

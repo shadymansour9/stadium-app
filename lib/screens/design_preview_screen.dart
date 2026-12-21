@@ -120,6 +120,14 @@ class _DesignPreviewScreenState extends State<DesignPreviewScreen> {
             ]),
             const SizedBox(height: AppSpace.s12),
             DangerButton(label: tr('ביטול הזמנה', 'Cancel booking'), onPressed: () {}),
+            const SizedBox(height: AppSpace.s12),
+            Row(children: [
+              Expanded(child: BrandButton(brand: Brand.waze, label: 'Waze', onPressed: () {})),
+              const SizedBox(width: AppSpace.s12),
+              Expanded(child: BrandButton(brand: Brand.whatsapp, label: 'WhatsApp', onPressed: () {})),
+            ]),
+            const SizedBox(height: AppSpace.s12),
+            PayboxButton(label: tr('שלם ₪350 ב-PayBox', 'Pay ₪350 with PayBox'), onPressed: () {}),
             const SizedBox(height: AppSpace.s8),
             Row(children: [
               GhostButton(label: tr('הכל', 'See all'), onPressed: () {}),

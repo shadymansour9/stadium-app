@@ -18,7 +18,7 @@ Goal: a premium, sporty, calm interface (think Strava / Nike Run Club dark mode)
 - ❌ No emojis anywhere in the UI (titles, buttons, empty states, snackbars).
 - ❌ No gradients, except: the subtle lime glow behind the logo on splash/login, and the dark overlay on the home hero video (section 8; dark in both themes).
 - ❌ No drop shadows on cards. Use a 1px border + surface color instead.
-- ❌ No hardcoded colors, font sizes, paddings or radii in widgets. Always use theme tokens.
+- ❌ No hardcoded colors, font sizes, paddings or radii in widgets. Always use theme tokens. (One exception: third-party brand buttons, section 6.)
 - ❌ No default Material purple/blue, no default `ElevatedButton` look, no `Card` with elevation.
 - ❌ No more than 2 font weights in one component.
 - ❌ No centered long text. Body text aligns to the start (right in Hebrew).
@@ -106,6 +106,9 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **`SecondaryButton`** — height 52, transparent, 1px `border`, `textPrimary`.
 - **`GhostButton` / text link** — no border, `accent` (dark) / `accentText` (light).
 - **`DangerButton`** — like Secondary but `danger` text and border. Never a red fill.
+- **Third-party brand buttons** (`brand_button.dart`) — the one exception to "tokens only": a button that opens another company's app keeps that company's identity, the same in both themes.
+  - Waze, Google Maps, WhatsApp, Google sign-in: `BrandButton` = `SecondaryButton` (neutral border and text) + the brand's own logo in its original colors, 22 px (`assets/brands/`). Never a grey or lime version of the logo.
+  - PayBox pay button: `PayboxButton` = the size and radius of `PrimaryButton`, filled PayBox blue `#00A3E0` with white text. Only for the button that opens the payment.
 - **`StadiumCard`** — `surface`, 1px `border`, radius md, padding 16, no shadow. Optional `onTap` with `surfaceRaised` pressed state.
 - **`SlotPill`** (time slot) — height 44, radius sm, time in `bodyStrong` + tabular.
   - free: `surface` + 1px `border` (neutral, as in the reference) + small 6px dot in `accent` (dark) / `accentText` #4D7C0F (light — lime on white is invisible)
@@ -118,6 +121,7 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **`AppTopBar`** — `bg` background, no elevation, no divider, title `h2`. Icons `textSecondary` 22px.
   - Inner screens with a back button (Booking, Match room, …): title **centered**, round bordered back button at the start, optional round action at the end.
   - Main tab screens (Home, My bookings, Profile, …): logo/title at the **start**, no back button.
+  - Wide screens: the back button, title and actions stay **inside the centered content column** (same max width and 20 px padding as the page below: 720 on inner screens, 1100 on Home, grids and admin), never at the window's edges.
 - **Bottom navigation** — `bg` with 1px top `border`; active icon + label `accent`, inactive `textSecondary`; no indicator pill.
 - **`SectionHeader`** — `h2` title + optional ghost action at the end ("הכל / See all").
 - **`EmptyState`** — 48px outline icon in `textSecondary`, `h2` title, `body` subtitle, optional PrimaryButton. No emojis, no illustrations with colors.
@@ -150,9 +154,9 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - **RSVP on the card:** if the user hasn't answered → `warning` badge "ממתין לאישור שלך", the line "אתה מגיע למשחק?", and two buttons side by side: `PrimaryButton` "מגיע" + `SecondaryButton` "לא מגיע". After "מגיע" → accent badge with a check icon "אישרת הגעה" and buttons become `PrimaryButton` "לחדר המשחק" + `SecondaryButton` "שינוי". After "לא מגיע" → `danger` badge "לא מגיע" + the same two buttons. Uses the same attendance data as the match room.
   - Sports `AppChip`s → "מגרשים קרובים" list of `StadiumCard`s.
 - **Venue / booking:** venue photo (radius md, 16:9) → name `h1` + city `label` → date strip (7 days, selected = accent fill) → grid of `SlotPill`s (3 columns) → sticky bottom bar on `surface` with price (`display` small/`h1`) + PrimaryButton.
-  - Inner screen: `AppTopBar` "הזמנת מגרש" centered, round back at the start, one round action at the end (copy the court's link). Content in one centered column (max 720).
+  - Inner screen: `AppTopBar` "הזמנת מגרש" centered, round back at the start, one round action at the end: the court's link. On phones it opens the system share sheet (share icon); on the website it copies the link (link icon). Content in one centered column (max 720).
   - Photo: swipeable court photos with page dots, else the drawn pitch; 16:9 but **at most 300 px high** on wide screens so the times stay in view.
-  - Under the name: one `label` line "city · sport · up to 2 amenities" (max 2 lines), the address, Waze / Google Maps as two `SecondaryButton`s, the venue's courts as `AppChip`s.
+  - Under the name: one `label` line "city · sport · up to 2 amenities" (max 2 lines), the address, Waze / Google Maps as two `BrandButton`s with their logos, the venue's courts as `AppChip`s.
   - Date strip: exactly 7 tiles across the column (weekday `caption` above the day number), the next 7 days scroll.
   - "שעות פנויות" `h2` + "משחק של N דק'" `label` at the end; pills show the start time; a legend (פנוי · תפוס · ההזמנה שלך) under the grid. 4 columns when the column is wider than ~520.
   - Players see free / taken only (why a time is taken is the admin's business). **Mine** = the player's own booking or joined game at that court and time. A taken time the player can wait for shows a small bell; tapping it opens the waitlist dialog.

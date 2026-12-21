@@ -196,7 +196,7 @@ class BookingLayout extends StatelessWidget {
     this.extras = const [], required this.dateStrip, this.types, required this.minutesLabel, this.slots = const [],
     this.slotsEmpty, this.below = const []});
 
-  static const double maxWidth = 720;
+  static const double maxWidth = AppSize.column;
   static const double maxCoverHeight = 300;
 
   @override

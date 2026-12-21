@@ -42,6 +42,10 @@ abstract final class AppSize {
   static const double touch = 48;
   static const double icon = 22;
   static const double avatar = 34;
+  /// Widest content column on inner screens; the top bar's buttons sit in it.
+  static const double column = 720;
+  /// Widest content on Home, grids and admin screens.
+  static const double wide = 1100;
 }
 
 abstract final class AppMotion {

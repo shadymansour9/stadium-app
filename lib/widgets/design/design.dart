@@ -9,6 +9,7 @@ export 'app_chip.dart';
 export 'app_sheet.dart';
 export 'app_text_field.dart';
 export 'app_top_bar.dart';
+export 'brand_button.dart';
 export 'buttons.dart';
 export 'empty_state.dart';
 export 'mini_pitch.dart';

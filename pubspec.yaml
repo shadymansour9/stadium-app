@@ -75,6 +75,7 @@ flutter:
   assets:
     - assets/icon/logo.png
     - assets/videos/
+    - assets/brands/
   # Rubik (SIL Open Font License, assets/fonts/OFL-Rubik.txt): the one app font
   # (DESIGN.md 4). A normal family with real weights, so any fontWeight picks
   # the right file instead of a synthesized bold.

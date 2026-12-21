@@ -7,14 +7,14 @@ import '../services/lang.dart';
 import 'design/design.dart';
 
 /// "Navigate with Waze / Google Maps", shown when the court has a location.
-/// Two secondary buttons (DESIGN.md 6: neutral border, no brand colours).
+/// Neutral buttons with each app's own logo (DESIGN.md 6, brand buttons).
 Widget navigateButtons(BuildContext context, Map<String, dynamic> court) {
   if (!courtHasLocation(court)) return const SizedBox.shrink();
   return Row(children: [
-    Expanded(child: SecondaryButton(label: 'Waze', icon: Icons.navigation_outlined, semanticsId: 'navigate_waze',
+    Expanded(child: BrandButton(brand: Brand.waze, label: 'Waze', semanticsId: 'navigate_waze',
       onPressed: () => openExternalLink(context, wazeUri(court)))),
     const SizedBox(width: AppSpace.s12),
-    Expanded(child: SecondaryButton(label: 'Google Maps', icon: Icons.map_outlined, semanticsId: 'navigate_maps',
+    Expanded(child: BrandButton(brand: Brand.googleMaps, label: 'Google Maps', semanticsId: 'navigate_maps',
       onPressed: () => openExternalLink(context, googleMapsUri(court)))),
   ]);
 }

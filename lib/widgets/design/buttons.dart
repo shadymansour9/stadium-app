@@ -7,11 +7,11 @@ import '../../theme/app_theme.dart';
 Widget _tagged(String? id, Widget child) =>
     id == null ? child : Semantics(identifier: id, button: true, container: true, child: child);
 
-Widget _content(BuildContext context, String label, IconData? icon, Color fg, TextStyle style) {
+Widget _content(BuildContext context, String label, IconData? icon, Color fg, TextStyle style, {Widget? leading}) {
   final text = Text(label, style: style.copyWith(color: fg), maxLines: 1, overflow: TextOverflow.ellipsis);
-  if (icon == null) return text;
+  if (icon == null && leading == null) return text;
   return Row(mainAxisSize: MainAxisSize.min, children: [
-    Icon(icon, size: 20, color: fg),
+    leading ?? Icon(icon, size: 20, color: fg),
     const SizedBox(width: AppSpace.s8),
     Flexible(child: text),
   ]);
@@ -27,15 +27,18 @@ class PrimaryButton extends StatelessWidget {
   /// false: as wide as its content (e.g. side by side in a Row with Expanded).
   final bool expand;
   final String? semanticsId;
+  /// Only for a brand's own button (brand_button.dart): its fill and text.
+  final Color? fill;
+  final Color? onFill;
   const PrimaryButton({super.key, required this.label, required this.onPressed, this.icon,
-    this.loading = false, this.expand = true, this.semanticsId});
+    this.loading = false, this.expand = true, this.semanticsId, this.fill, this.onFill});
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     final disabled = onPressed == null && !loading;
-    final bg = disabled ? c.surfaceRaised : c.accent;
-    final fg = disabled ? c.textDisabled : c.onAccent;
+    final bg = disabled ? c.surfaceRaised : fill ?? c.accent;
+    final fg = disabled ? c.textDisabled : onFill ?? c.onAccent;
     return _tagged(semanticsId, SizedBox(
       width: expand ? double.infinity : null,
       height: AppSize.button,
@@ -51,7 +54,7 @@ class PrimaryButton extends StatelessWidget {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
         ),
         child: loading
-            ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: c.onAccent))
+            ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: fg))
             : _content(context, label, icon, fg, context.text.button),
       ),
     ));
@@ -62,11 +65,12 @@ class _OutlineButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+  final Widget? leading;
   final bool expand;
   final String? semanticsId;
   final Color fg;
   final Color line;
-  const _OutlineButton({required this.label, required this.onPressed, this.icon, required this.expand,
+  const _OutlineButton({required this.label, required this.onPressed, this.icon, this.leading, required this.expand,
     this.semanticsId, required this.fg, required this.line});
 
   @override
@@ -85,7 +89,7 @@ class _OutlineButton extends StatelessWidget {
           padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.s20),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
         ),
-        child: _content(context, label, icon, color, context.text.button),
+        child: _content(context, label, icon, color, context.text.button, leading: leading),
       ),
     ));
   }
@@ -96,13 +100,15 @@ class SecondaryButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
+  /// Instead of [icon]: a brand's logo.
+  final Widget? leading;
   final bool expand;
   final String? semanticsId;
   const SecondaryButton({super.key, required this.label, required this.onPressed, this.icon,
-    this.expand = true, this.semanticsId});
+    this.leading, this.expand = true, this.semanticsId});
 
   @override
-  Widget build(BuildContext context) => _OutlineButton(label: label, onPressed: onPressed, icon: icon,
+  Widget build(BuildContext context) => _OutlineButton(label: label, onPressed: onPressed, icon: icon, leading: leading,
     expand: expand, semanticsId: semanticsId, fg: context.colors.textPrimary, line: context.colors.border);
 }
 

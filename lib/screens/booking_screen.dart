@@ -394,7 +394,7 @@ class _BookingScreenState extends State<BookingScreen> {
               Expanded(child: SecondaryButton(label: tr('התקשר', 'Call'), icon: Icons.call_outlined, semanticsId: 'daily_limit_call',
                 onPressed: () => openExternalLink(ctx, Uri(scheme: 'tel', path: phone)))),
               const SizedBox(width: AppSpace.s8),
-              Expanded(child: SecondaryButton(label: 'WhatsApp', icon: Icons.chat_outlined, semanticsId: 'daily_limit_whatsapp',
+              Expanded(child: BrandButton(brand: Brand.whatsapp, label: 'WhatsApp', semanticsId: 'daily_limit_whatsapp',
                 onPressed: () => sendWhatsApp(ctx,
                   tr('שלום, יש לי הזמנה ב-${b['date']} בשעה ${b['time']} ב$placeName ואני רוצה להזמין עוד שעה באותו יום: ${slotRangeLabel(_visibleSlots[_selSlot!])}',
                      'Hi, I have a booking on ${b['date']} at ${b['time']} at $placeName and would like another time that day: ${slotRangeLabel(_visibleSlots[_selSlot!])}'),
@@ -715,7 +715,7 @@ class _BookingScreenState extends State<BookingScreen> {
           ],
           if (_payMethod == 'paybox') ...[
             const SizedBox(height: AppSpace.s16),
-            PrimaryButton(label: tr('שלם ₪$typePrice ב-PayBox', 'Pay ₪$typePrice with PayBox'), icon: Icons.phone_iphone,
+            PayboxButton(label: tr('שלם ₪$typePrice ב-PayBox', 'Pay ₪$typePrice with PayBox'),
               semanticsId: 'booking_pay_now', onPressed: () => openPaybox(dialogContext, widget.stadium)),
             const SizedBox(height: AppSpace.s8),
             // The code tells the court admin which booking a PayBox payment is for.
@@ -833,11 +833,12 @@ class _BookingScreenState extends State<BookingScreen> {
     actions: [GhostButton(label: tr('אישור', 'OK'), onPressed: () => Navigator.pop(ctx))],
   ));
 
-  /// Copies the court's direct booking link.
-  void _shareCourt() {
-    Clipboard.setData(ClipboardData(text: courtBookingLink(widget.stadium['id'] as String)));
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור למגרש הועתק', 'Court link copied'))));
-  }
+  /// The court's direct booking link: the share sheet on phones, copied on
+  /// the website.
+  Future<void> _shareCourt(BuildContext button, String title) => shareOrCopyLink(button,
+    link: courtBookingLink(widget.stadium['id'] as String),
+    title: title,
+    copied: tr('הקישור למגרש הועתק', 'Court link copied'));
 
   Widget _slotPill(int i, Map<String, String> slot) {
     final label = slotRangeLabel(slot);
@@ -876,8 +877,10 @@ class _BookingScreenState extends State<BookingScreen> {
       appBar: AppTopBar(
         title: tr('הזמנת מגרש', 'Book a court'),
         actions: [
-          CircleIconButton(icon: Icons.link_rounded, tooltip: tr('העתק קישור למגרש', 'Copy court link'),
-            semanticsId: 'booking_share', onPressed: _shareCourt),
+          Builder(builder: (button) => CircleIconButton(
+            icon: sharesLinks ? Icons.share_outlined : Icons.link_rounded,
+            tooltip: sharesLinks ? tr('שתף את המגרש', 'Share court') : tr('העתק קישור למגרש', 'Copy court link'),
+            semanticsId: 'booking_share', onPressed: () => _shareCourt(button, title))),
         ],
       ),
       bottomNavigationBar: BookBar(

@@ -14,6 +14,13 @@ abstract final class TeamColors {
   static const pitch = Color(0xFF15301F);
 }
 
+/// Other companies' colours, only for buttons that open their app
+/// (DESIGN.md 6, brand buttons). Logos are in assets/brands.
+abstract final class BrandColors {
+  static const paybox = Color(0xFF00A3E0);
+  static const onPaybox = Color(0xFFFFFFFF);
+}
+
 @immutable
 class AppColors extends ThemeExtension<AppColors> {
   final Color bg;
