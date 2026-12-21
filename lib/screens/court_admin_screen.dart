@@ -108,13 +108,13 @@ class _CourtLinkBar extends StatelessWidget {
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('הקישור הועתק', 'Link copied'))));
           }
         }),
-        CompactButton(icon: Icons.share_outlined, label: tr('שתף', 'Share'), semanticsId: 'court_link_share', onPressed: () async {
+        Builder(builder: (button) => CompactButton(icon: Icons.share_outlined, label: tr('שתף', 'Share'), semanticsId: 'court_link_share', onPressed: () async {
           try {
-            await SharePlus.instance.share(ShareParams(text: message, subject: name));
+            await SharePlus.instance.share(ShareParams(text: message, subject: name, sharePositionOrigin: shareOrigin(button)));
           } catch (_) {
             await Clipboard.setData(ClipboardData(text: link));
           }
-        }),
+        })),
         CompactButton(icon: Icons.qr_code_2_rounded, label: 'QR', semanticsId: 'court_link_qr', onPressed: () => _qr(context, link, name)),
       ]),
     ]));

@@ -54,18 +54,27 @@ Future<void> sendWhatsApp(BuildContext context, String text, {String? phone}) =>
 bool get sharesLinks => !kIsWeb &&
     (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
+/// Where an iPad attaches the share sheet: the tapped button, clipped to the
+/// screen. [context] is the button's own (wrap it in a [Builder]). An iPad
+/// refuses to open the sheet without this.
+Rect? shareOrigin(BuildContext context) {
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize) return null;
+  final rect = (box.localToGlobal(Offset.zero) & box.size).intersect(Offset.zero & MediaQuery.sizeOf(context));
+  return rect.isEmpty ? null : rect;
+}
+
 /// Sends [link] with the share sheet on phones ("[title]" above it), or
 /// copies it on the website and says so ([copied]). Copies too when the
 /// share sheet can't open. [context] is the button's: iPads open the sheet
 /// next to it.
 Future<void> shareOrCopyLink(BuildContext context, {required String link, required String title, required String copied}) async {
   if (sharesLinks) {
-    final box = context.findRenderObject() as RenderBox?;
     try {
       await SharePlus.instance.share(ShareParams(
         text: title.isEmpty ? link : '$title\n$link',
         subject: title.isEmpty ? null : title,
-        sharePositionOrigin: box == null || !box.hasSize ? null : box.localToGlobal(Offset.zero) & box.size,
+        sharePositionOrigin: shareOrigin(context),
       ));
       return;
     } catch (_) {/* copy instead */}

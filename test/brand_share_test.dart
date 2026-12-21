@@ -1,6 +1,8 @@
 // Brand buttons (Waze, Google Maps, PayBox, Apple) keep their identity, links open
 // the share sheet on phones, and the top bar stays in the content column.
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stadium_app/screens/login_screen.dart';
 import 'package:stadium_app/services/contact_share.dart';
+import 'package:stadium_app/widgets/booking_share_panel.dart';
 import 'package:stadium_app/widgets/court_info.dart';
 import 'package:stadium_app/widgets/design/design.dart';
 
@@ -117,6 +120,43 @@ void main() {
       await tapShare(tester, sheetFails: true);
       debugDefaultTargetPlatformOverride = null;
       expect(copied, 'https://x/?court=1');
+    });
+  });
+
+  group('an iPad gets the button to attach the share sheet to', () {
+    testWidgets('sending a booking link passes the button', (tester) async {
+      tester.view.physicalSize = const Size(820, 1180);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Map<Object?, Object?>? args;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dev.fluttercommunity.plus/share'), (call) async {
+        args = call.arguments as Map;
+        return 'dev.fluttercommunity.plus/share/unavailable';
+      });
+      await tester.pumpWidget(app(const BookingSharePanel(bookingId: 'b1', code: '1234', summary: 'ארנה')));
+      await tester.tap(find.text('שלח קישור'));
+      await tester.pump();
+      final button = tester.getRect(find.ancestor(of: find.text('שלח קישור'), matching: find.byType(SecondaryButton)));
+      expect(Rect.fromLTWH(args!['originX'] as double, args!['originY'] as double,
+        args!['originWidth'] as double, args!['originHeight'] as double), button);
+    });
+
+    testWidgets('it stays inside the screen', (tester) async {
+      final half = GlobalKey();
+      final gone = GlobalKey();
+      await tester.pumpWidget(app(Stack(clipBehavior: Clip.none, children: [
+        Positioned(left: -50, top: 10, child: SizedBox(key: half, width: 120, height: 40)),
+        Positioned(left: 0, top: 5000, child: SizedBox(key: gone, width: 120, height: 40)),
+      ])));
+      expect(shareOrigin(half.currentContext!), const Rect.fromLTWH(0, 10, 70, 40));
+      expect(shareOrigin(gone.currentContext!), isNull);
+    });
+
+    test('every share call in the app passes it', () {
+      for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+        final code = f.readAsStringSync();
+        expect('sharePositionOrigin: shareOrigin('.allMatches(code).length, 'ShareParams('.allMatches(code).length, reason: f.path);
+      }
     });
   });
 

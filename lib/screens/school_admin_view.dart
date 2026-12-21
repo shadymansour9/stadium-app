@@ -100,13 +100,13 @@ class SchoolAdminView extends StatelessWidget {
             }
           })),
           const SizedBox(width: AppSpace.s8),
-          Expanded(child: CompactButton(semanticsId: 'school_link_share', icon: Icons.share_outlined, label: tr('שתף', 'Share'), onPressed: () async {
+          Expanded(child: Builder(builder: (button) => CompactButton(semanticsId: 'school_link_share', icon: Icons.share_outlined, label: tr('שתף', 'Share'), onPressed: () async {
             try {
-              await SharePlus.instance.share(ShareParams(text: message, subject: venueName));
+              await SharePlus.instance.share(ShareParams(text: message, subject: venueName, sharePositionOrigin: shareOrigin(button)));
             } catch (_) {
               await Clipboard.setData(ClipboardData(text: message));
             }
-          })),
+          }))),
         ]),
       ])),
     ]);

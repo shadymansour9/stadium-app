@@ -24,10 +24,11 @@ class BookingSharePanel extends StatelessWidget {
     if (context.mounted) _snack(context, done);
   }
 
+  /// [context] is the button's: an iPad opens the sheet next to it.
   Future<void> _sendLink(BuildContext context, String link) async {
     final text = tr('הצטרף למשחק: $summary\nקוד: $code\n$link', 'Join the game: $summary\nCode: $code\n$link');
     try {
-      await SharePlus.instance.share(ShareParams(text: text, subject: 'STADIUM'));
+      await SharePlus.instance.share(ShareParams(text: text, subject: 'STADIUM', sharePositionOrigin: shareOrigin(context)));
     } catch (_) {
       if (context.mounted) await _copy(context, text, tr('הקישור הועתק', 'Link copied'));
     }
@@ -58,8 +59,8 @@ class BookingSharePanel extends StatelessWidget {
       ),
       const SizedBox(height: AppSpace.s12),
       Row(children: [
-        Expanded(child: SecondaryButton(label: tr('שלח קישור', 'Send link'), icon: Icons.send_outlined, semanticsId: 'share_send_link',
-          onPressed: () => _sendLink(context, link))),
+        Expanded(child: Builder(builder: (button) => SecondaryButton(label: tr('שלח קישור', 'Send link'), icon: Icons.send_outlined, semanticsId: 'share_send_link',
+          onPressed: () => _sendLink(button, link)))),
         const SizedBox(width: AppSpace.s12),
         Expanded(child: SecondaryButton(label: tr('העתק קישור', 'Copy link'), icon: Icons.link_rounded, semanticsId: 'share_copy_link',
           onPressed: () => _copy(context, link, tr('הקישור הועתק', 'Link copied')))),

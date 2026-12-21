@@ -447,13 +447,13 @@ class GameShareScreen extends StatelessWidget {
                       }
                     })),
                     const SizedBox(width: AppSpace.s8),
-                    Expanded(child: CompactButton(semanticsId: 'game_share_share', icon: Icons.share_outlined, label: tr('שתף', 'Share'), onPressed: () async {
+                    Expanded(child: Builder(builder: (button) => CompactButton(semanticsId: 'game_share_share', icon: Icons.share_outlined, label: tr('שתף', 'Share'), onPressed: () async {
                       try {
-                        await SharePlus.instance.share(ShareParams(text: message));
+                        await SharePlus.instance.share(ShareParams(text: message, sharePositionOrigin: shareOrigin(button)));
                       } catch (_) {
                         await Clipboard.setData(ClipboardData(text: message));
                       }
-                    })),
+                    }))),
                   ]),
                   if (g['weekly'] != null) ...[
                     const SizedBox(height: AppSpace.s16),
