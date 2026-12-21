@@ -283,7 +283,7 @@ class _SchoolMessageScreenState extends State<SchoolMessageScreen> {
       tr('להביא בקבוק מים ונעלי כדורגל.', 'Bring a water bottle and football boots.'),
     ];
     return Scaffold(
-      appBar: schoolAppBar(tr('עדכון להורים', 'Update the parents'), 'school_message_screen'),
+      appBar: schoolAppBar(tr('עדכון להורים', 'Update the parents'), 'school_message_screen', maxWidth: 640),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _groups,
         builder: (context, gSnap) {

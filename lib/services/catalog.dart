@@ -185,7 +185,21 @@ final List<Map<String, dynamic>> hiddenCourts = [];
 /// A doc with the same id as a code-defined entry overrides it (active:false
 /// hides it). On any failure the current lists stay as they are, so the
 /// football venues keep working.
-Future<void> loadCatalog() async {
+Future<void> loadCatalog() {
+  final load = _loadCatalog();
+  _loadingCatalog = load;
+  return load.whenComplete(() { if (identical(_loadingCatalog, load)) _loadingCatalog = null; });
+}
+
+Future<void>? _loadingCatalog;
+
+/// Waits until there are venues to look at, joining a load that already
+/// runs instead of starting a second one.
+Future<void> ensureCatalog() async {
+  if (venues.isEmpty) await (_loadingCatalog ?? loadCatalog());
+}
+
+Future<void> _loadCatalog() async {
   try {
     final db = FirebaseFirestore.instance;
     final results = await Future.wait([

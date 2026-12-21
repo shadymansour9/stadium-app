@@ -265,7 +265,7 @@ class _ChildEditScreenState extends State<ChildEditScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: schoolAppBar(_isNew ? tr('הוספת ילד', 'Add a child') : tr('פרטי הילד', "Child's details"), 'child_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('הוספת ילד', 'Add a child') : tr('פרטי הילד', "Child's details"), 'child_edit_screen', maxWidth: 560),
       body: Form(key: _formKey, child: PageList(maxWidth: 560, top: AppSpace.s16, children: [
           AppTextField(
             controller: _name,
@@ -350,7 +350,7 @@ class _SchoolVenueScreenState extends State<SchoolVenueScreen> {
     final venueName = isHebrew ? (venue?['name'] as String? ?? '') : (venue?['nameEn'] as String? ?? venue?['name'] as String? ?? '');
     final member = !isGuestUser;
     return Scaffold(
-      appBar: PlayerAppBar(title: venueName.isEmpty ? tr('בית ספר', 'School') : venueName),
+      appBar: PlayerAppBar(title: venueName.isEmpty ? tr('בית ספר', 'School') : venueName, maxWidth: AppSize.wide),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: member ? _myChildren() : const Stream.empty(),
         builder: (context, kidsSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -572,7 +572,7 @@ class _SchoolGroupScreenState extends State<SchoolGroupScreen> {
   Widget build(BuildContext context) {
     final member = !isGuestUser;
     return Scaffold(
-      appBar: schoolAppBar(tr('הרשמה לקבוצה', 'Sign up'), 'school_group_signup_screen'),
+      appBar: schoolAppBar(tr('הרשמה לקבוצה', 'Sign up'), 'school_group_signup_screen', maxWidth: 600),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: schoolDb.collection('school_groups').doc(widget.groupId).snapshots(),
         builder: (context, gSnap) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -772,7 +772,7 @@ class MySchoolScreen extends StatelessWidget {
                 subtitle: tr('הוסף ילד עם תאריך הלידה, ואז בחר לו קבוצה בבית הספר.', 'Add a child with their date of birth, then pick a group at a school.'),
               );
             }
-            return PageList(maxWidth: 700, top: AppSpace.s16, children: [
+            return PageList(maxWidth: AppSize.column, top: AppSpace.s16, children: [
                 for (final k in kids) ...[
                   _ChildHeader(id: k.id, data: k.data()),
                   const SizedBox(height: AppSpace.s8),

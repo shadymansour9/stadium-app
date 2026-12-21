@@ -269,7 +269,7 @@ class _CrmCustomerScreenState extends State<CrmCustomerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: schoolAppBar(tr('כרטיס לקוח', 'Customer'), 'crm_customer_screen'),
+      appBar: schoolAppBar(tr('כרטיס לקוח', 'Customer'), 'crm_customer_screen', maxWidth: AppSize.column),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: _ref.snapshots(),
         builder: (context, snap) {
@@ -417,7 +417,7 @@ class _CrmBulkMessageScreenState extends State<CrmBulkMessageScreen> {
     final done = _next >= total;
     final current = done ? null : widget.customers[_next];
     return Scaffold(
-      appBar: schoolAppBar(tr('הודעה ל${widget.title}', 'Message: ${widget.title}'), 'crm_bulk_screen'),
+      appBar: schoolAppBar(tr('הודעה ל${widget.title}', 'Message: ${widget.title}'), 'crm_bulk_screen', maxWidth: 600),
       body: PageList(maxWidth: 600, top: AppSpace.s16, children: [
           AppNotice(tone: StatusTone.info, text: tr('{name} יוחלף בשם הפרטי של כל לקוח. וואטסאפ נפתח לכל אחד בתורו, ואתה לוחץ "שלח". בלי עלות.',
               "{name} becomes each customer's first name. WhatsApp opens for each one in turn and you tap Send. No cost.")),

@@ -30,8 +30,8 @@ class NotificationsScreen extends StatelessWidget {
             for (final d in docs) Padding(
               padding: const EdgeInsetsDirectional.only(bottom: AppSpace.item),
               child: _NotificationCard(
-                title: (d.data()['title'] as String?) ?? '',
-                body: (d.data()['body'] as String?) ?? '',
+                title: savedText((d.data()['title'] as String?) ?? ''),
+                body: savedText((d.data()['body'] as String?) ?? ''),
                 read: d.data()['read'] == true,
                 onTap: () => notifications.doc(d.id).update({'read': true}),
               ),

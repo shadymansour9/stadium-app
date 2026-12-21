@@ -221,6 +221,25 @@ void main() {
       expect(title.dx, closeTo(195, 1));
     });
 
+    for (final width in [390.0, 1440.0, 1920.0, 2560.0]) {
+      testWidgets('AppTopBar main tab: the whole title shows at $width, on the content column', (tester) async {
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: Directionality(textDirection: TextDirection.rtl,
+          child: Scaffold(
+            appBar: AppTopBar(title: 'ההזמנות שלי', actions: [
+              CircleIconButton(icon: Icons.menu_rounded, tooltip: 'x', onPressed: () {}),
+              CircleIconButton(icon: Icons.notifications_none_rounded, tooltip: 'y', onPressed: () {}),
+            ]),
+            body: const PageList(children: [SizedBox(key: ValueKey('content'), height: 40)])))));
+        final title = tester.getRect(find.text('ההזמנות שלי'));
+        final natural = tester.renderObject<RenderBox>(find.text('ההזמנות שלי')).getMaxIntrinsicWidth(double.infinity);
+        expect(title.width, moreOrLessEquals(natural, epsilon: 1));
+        expect(title.right, moreOrLessEquals(tester.getRect(find.byKey(const ValueKey('content'))).right, epsilon: 1));
+      });
+    }
+
     testWidgets('AppTopBar main tab: no back, title at the start', (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;

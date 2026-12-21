@@ -399,7 +399,7 @@ class _SchoolCoachEditScreenState extends State<SchoolCoachEditScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: schoolAppBar(_isNew ? tr('מאמן חדש', 'New coach') : tr('עריכת מאמן', 'Edit coach'), 'school_coach_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('מאמן חדש', 'New coach') : tr('עריכת מאמן', 'Edit coach'), 'school_coach_edit_screen', maxWidth: 560),
       body: Form(key: _formKey, child: PageList(maxWidth: 560, top: AppSpace.s16, children: [
           Center(child: coachAvatar(_photoUrl, _name.text, size: 96)),
           const SizedBox(height: AppSpace.s8),
@@ -653,7 +653,7 @@ class _SchoolPlanEditScreenState extends State<SchoolPlanEditScreen> {
       _ => tr('ההורה משלם כל חודש.', 'The parent pays every month.'),
     };
     return Scaffold(
-      appBar: schoolAppBar(_isNew ? tr('מנוי חדש', 'New plan') : tr('עריכת מנוי', 'Edit plan'), 'school_plan_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('מנוי חדש', 'New plan') : tr('עריכת מנוי', 'Edit plan'), 'school_plan_edit_screen', maxWidth: 560),
       body: Form(key: _formKey, child: PageList(maxWidth: 560, top: AppSpace.s16, children: [
           FieldLabel(tr('סוג המנוי', 'Plan type')),
           Semantics(identifier: 'school_plan_type', container: true, child: AppChoice<String>(
@@ -1078,7 +1078,7 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
     final years = [for (var y = thisYear - 3; y >= thisYear - 19; y--) (y, '$y')];
     final courts = _courts;
     return Scaffold(
-      appBar: schoolAppBar(_isNew ? tr('קבוצה חדשה', 'New group') : tr('עריכת קבוצה', 'Edit group'), 'school_group_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('קבוצה חדשה', 'New group') : tr('עריכת קבוצה', 'Edit group'), 'school_group_edit_screen', maxWidth: 560),
       body: Form(key: _formKey, child: PageList(maxWidth: 560, top: AppSpace.s16, children: [
           Row(children: [
             Expanded(child: _dropdown<int>('school_group_year_from', tr('משנתון לידה', 'Born from'), _yearFrom, years,

@@ -523,7 +523,7 @@ class _StoreProductEditScreenState extends State<StoreProductEditScreen> {
   Widget build(BuildContext context) {
     final stockKeys = _sizes.isEmpty ? ['_'] : _sizes;
     return Scaffold(
-      appBar: schoolAppBar(_isNew ? tr('מוצר חדש', 'New product') : tr('עריכת מוצר', 'Edit product'), 'store_product_edit_screen'),
+      appBar: schoolAppBar(_isNew ? tr('מוצר חדש', 'New product') : tr('עריכת מוצר', 'Edit product'), 'store_product_edit_screen', maxWidth: 560),
       body: Form(key: _formKey, child: PageList(maxWidth: 560, top: AppSpace.s16, children: [
           if (_photoUrl.isNotEmpty) ...[
             Center(child: ClipRRect(borderRadius: BorderRadius.circular(AppRadius.md),

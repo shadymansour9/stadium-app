@@ -138,10 +138,11 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **`AppTopBar`** — `bg` background, no elevation, no divider, title `h2`. Icons `textSecondary` 22px.
   - Inner screens with a back button (Booking, Match room, …): title **centered**, round bordered back button at the start, optional round action at the end.
   - Main tab screens (Home, My bookings, Profile, …): logo/title at the **start**, no back button.
-  - Wide screens: the back button, title and actions stay **inside the centered content column** (same max width and 20 px padding as the page below: 720 on inner screens, 1100 on Home, grids and admin), never at the window's edges.
+  - Wide screens: the back button, title and actions stay **inside the centered content column** (same max width and 20 px padding as the page below: 720 on inner screens, 1100 on Home, grids and admin), never at the window's edges. Forms that are narrower than 720 pass their own width to the bar (`maxWidth`), so the back button always lines up with the edge of the page. A main tab's title must show in full on every width, up to 2560.
 - **Bottom navigation** — `bg` with 1px top `border`; active icon + label `accent`, inactive `textSecondary`; no indicator pill.
 - **`SectionHeader`** — `h2` title + optional ghost action at the end ("הכל / See all").
-- **`EmptyState`** — 48px outline icon in `textSecondary`, `h2` title, `body` subtitle, optional PrimaryButton. No emojis, no illustrations with colors.
+- **`EmptyState`** — 48px outline icon in `textSecondary`, `h2` title, `body` subtitle, optional PrimaryButton. No emojis, no illustrations with colors. The content is at most 440 px wide, also on a desktop.
+- **Saved texts** (notifications): they stay in the language they were written in. Show them with `savedText()`, so Hebrew reads right on an English screen and "20:00 - 21:30" keeps its order.
 - **Loading** (`Skeleton`, `SkeletonList`) — skeleton blocks in `surfaceRaised` with a slow shimmer, matching the final layout. No full-screen spinners except splash.
 - **Bottom sheets / dialogs** — `surface`, radius lg on top corners, 4×36 grab handle in `border`.
 - **Avatars** — circle, initials in `bodyStrong` on `surfaceRaised` when there's no photo.

@@ -24,7 +24,7 @@ class ContactScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: PlayerAppBar(title: tr('צור קשר', 'Contact us')),
+      appBar: PlayerAppBar(title: tr('צור קשר', 'Contact us'), maxWidth: 560),
       body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('app_config').doc('contact').snapshots(),
         builder: (ctx, snap) {

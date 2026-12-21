@@ -162,7 +162,7 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
   Widget build(BuildContext context) {
     final days = {..._recent, _day}.toList()..sort((a, b) => b.compareTo(a));
     return Scaffold(
-      appBar: schoolAppBar('${tr('נוכחות', 'Attendance')} · ${groupTitle(widget.group)}', 'school_attendance_screen'),
+      appBar: schoolAppBar('${tr('נוכחות', 'Attendance')} · ${groupTitle(widget.group)}', 'school_attendance_screen', maxWidth: AppSize.column),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _regs,
         builder: (context, rSnap) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -177,7 +177,7 @@ class _SchoolAttendanceScreenState extends State<SchoolAttendanceScreen> {
               ..sort((a, b) => ((a.data()['childName'] as String?) ?? '').compareTo((b.data()['childName'] as String?) ?? ''));
             final att = (sSnap.data?.data()?['attendance'] as Map?) ?? const {};
             final here = kids.where((k) => att[k.id] == true).toList();
-            return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 700), child: Column(children: [
+            return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: AppSize.column), child: Column(children: [
               SizedBox(height: 56, child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s8),

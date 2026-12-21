@@ -167,6 +167,9 @@ bool schoolGroupsOpen = false;
 Future<void> checkSchoolGroups() async {
   try {
     final snap = await FirebaseFirestore.instance.collection('school_groups').where('active', isEqualTo: true).limit(20).get();
+    // Right after sign-in the venues may still be loading: without them no
+    // school looks open and the tab stayed hidden until the next start.
+    await ensureCatalog();
     final open = {for (final g in snap.docs) g.data()['venueId']};
     schoolGroupsOpen = venues.any((v) => schoolOpenAt(v) && open.contains(v['id']));
   } catch (_) {/* keep the last answer */}

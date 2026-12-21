@@ -26,7 +26,8 @@ class EmptyState extends StatelessWidget {
       // Fills a page and centers in it; in a list it takes only its own height.
       child: Center(child: Padding(
         padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen, vertical: AppSpace.s32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        // On a wide window the text and the button keep a readable width.
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 48, color: c.textSecondary),
           const SizedBox(height: AppSpace.s16),
           Text(title, style: t.h2, textAlign: TextAlign.center),
@@ -41,7 +42,7 @@ class EmptyState extends StatelessWidget {
             const SizedBox(height: AppSpace.s24),
             action!,
           ],
-        ]),
+        ])),
       )),
     );
   }

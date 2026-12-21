@@ -47,14 +47,19 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
         toolbarHeight: height,
         centerTitle: back,
         automaticallyImplyLeading: false,
-        titleSpacing: back ? AppSpace.s8 : gutter + AppSpace.screen,
+        titleSpacing: back ? AppSpace.s8 : 0,
         leadingWidth: back ? gutter + edge + AppSize.touch : 0,
         leading: !back ? null : Padding(
           padding: EdgeInsetsDirectional.only(start: gutter + edge),
           child: CircleIconButton(icon: Icons.arrow_back_ios_new_rounded, tooltip: backTooltip, semanticsId: 'top_bar_back',
             onPressed: () => Navigator.maybePop(context)),
         ),
-        title: titleWidget ?? Text(title, style: context.text.h2, maxLines: 1, overflow: TextOverflow.ellipsis),
+        // Padding, not titleSpacing: that one is taken off both sides, and on
+        // a wide window it left no room for the title at all.
+        title: Padding(
+          padding: EdgeInsetsDirectional.only(start: back ? 0 : gutter + AppSpace.screen),
+          child: titleWidget ?? Text(title, style: context.text.h2, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
         actions: [...actions, SizedBox(width: gutter + edge)],
         bottom: under == null ? null : PreferredSize(
           preferredSize: under.preferredSize,

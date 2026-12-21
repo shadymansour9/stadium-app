@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../modules/crm_screens.dart';
 import '../modules/owner_licenses.dart';
 import '../modules/store_admin.dart';
+import '../modules/license.dart';
 import '../modules/store_shop.dart';
+import '../modules/venue_modules.dart';
 import '../school/school_admin.dart';
 import '../school/school_attendance.dart';
 import '../school/school_coach.dart';
@@ -30,6 +32,7 @@ import '../screens/super_admin_screen.dart';
 import '../screens/venue_image_screen.dart';
 import '../home/match_room.dart';
 import '../services/catalog.dart';
+import '../services/lang.dart';
 
 /// Debug builds only: opens any real screen straight away, for a look at it
 /// with the emulator's data (see emulators.dart). #/design-preview/app/NAME
@@ -73,7 +76,8 @@ class AppScreenPreview extends StatelessWidget {
       'venue-image' => VenueImageScreen(venueId: 'arena', venueName: '${venue('arena')['name']}'),
       'booking-types' => BookingTypesScreen(stadiumId: 'arena_1', stadiumName: '${court()['name']}'),
       'customer' => const CrmCustomerScreen(cardId: 'arena__player'),
-      'store-admin' => const StoreAdminHome(venueId: 'arena'),
+      'store-admin' => ModulePage(module: kModStore, title: tr('חנות', 'Store'), venue: venue('arena'),
+          builder: (_, readOnly) => StoreAdminHome(venueId: 'arena', readOnly: readOnly)),
       'product' => StoreProductEditScreen(venueId: 'arena', id: 's1', data: await _doc('store_products/s1')),
       'coaches' => const SchoolCoachesScreen(venueId: 'arena'),
       'coach-edit' => SchoolCoachEditScreen(venueId: 'arena', id: 'c1', data: await _doc('school_coaches/c1')),
@@ -97,11 +101,17 @@ class AppScreenPreview extends StatelessWidget {
 
   static final _loaded = <String, Future<Widget>>{};
 
+  /// Main screens have no back button in the app, so none here either.
+  static const _roots = {'home', 'my-bookings', 'schools', 'join', 'profile', 'court-admin', 'coach', 'owner'};
+  static Widget _asRoot(Widget screen) =>
+      Navigator(onGenerateRoute: (_) => MaterialPageRoute<void>(builder: (_) => screen));
+
   @override
   Widget build(BuildContext context) => FutureBuilder<Widget>(
     future: _loaded[name] ??= _screen(),
     builder: (ctx, snap) => snap.hasError
         ? Scaffold(body: Center(child: Text('${snap.error}')))
-        : snap.data ?? const Scaffold(body: SizedBox.shrink()),
+        : !snap.hasData ? const Scaffold(body: SizedBox.shrink())
+        : _roots.contains(name) ? _asRoot(snap.data!) : snap.data!,
   );
 }

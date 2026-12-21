@@ -140,7 +140,7 @@ class _StoreScreenState extends State<StoreScreen> {
     final venue = venueById(widget.venueId);
     final open = storeOpenAt(venue);
     return Scaffold(
-      appBar: PlayerAppBar(title: tr('החנות', 'The store')),
+      appBar: PlayerAppBar(title: tr('החנות', 'The store'), maxWidth: AppSize.wide),
       bottomNavigationBar: _cart.isEmpty ? null : AppBottomBar(child: PrimaryButton(
         label: tr('לסל · $_count פריטים · ₪${_total.round()}', 'Cart · $_count items · ₪${_total.round()}'),
         icon: Icons.shopping_bag_outlined,
@@ -268,7 +268,7 @@ class _StoreCheckoutScreenState extends State<_StoreCheckoutScreen> {
   Widget build(BuildContext context) {
     final total = widget.cart.fold<num>(0, (n, l) => n + l.price * l.qty);
     return Scaffold(
-      appBar: schoolAppBar(tr('הסל שלי', 'My cart'), 'store_checkout_screen'),
+      appBar: schoolAppBar(tr('הסל שלי', 'My cart'), 'store_checkout_screen', maxWidth: 560),
       body: _orderId != null
           ? StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               // The server places it in a second or two.
