@@ -192,6 +192,14 @@ void main() {
     expect(find.text('הזמן חברים'), findsNothing); // the game is over
   });
 
+  testWidgets('the bench "plays the winners" only until the game is over', (tester) async {
+    await pumpRoom(tester, sampleMatch('match', now));
+    expect(find.text('עולה נגד המנצחת'), findsOneWidget);
+    await pumpRoom(tester, sampleMatch('match-over', now), votes: {'p0': 'p1'});
+    expect(find.bySemanticsIdentifier('match_bench'), findsOneWidget);
+    expect(find.text('עולה נגד המנצחת'), findsNothing);
+  });
+
   testWidgets('padel: two sides, no pitch, no sizes, no limit note', (tester) async {
     final b = sampleMatch('match', now)
       ..['sport'] = kSportPadel

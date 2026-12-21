@@ -323,7 +323,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
         ),
         if (l.bench.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s12),
-          _benchCard(l, names, mvp),
+          _benchCard(l, names, mvp, over),
         ],
       ],
       if (canEdit) ...[
@@ -366,14 +366,14 @@ class _MatchRoomViewState extends State<MatchRoomView> {
         ],
       ]));
 
-  Widget _benchCard(Lineup l, Map<String, String> names, List<String> mvp) {
+  Widget _benchCard(Lineup l, Map<String, String> names, List<String> mvp, bool over) {
     final t = context.text;
     return StadiumCard(
       semanticsId: 'match_bench',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(child: TeamDot(color: TeamColors.c, label: '${teamName(kTeamC)} · ${tr('על הספסל', 'on the bench')}')),
-          Text(tr('עולה נגד המנצחת', 'Plays the winners'), style: t.caption),
+          if (!over) Text(tr('עולה נגד המנצחת', 'Plays the winners'), style: t.caption),
         ]),
         const SizedBox(height: AppSpace.s12),
         Wrap(spacing: AppSpace.s4, runSpacing: AppSpace.s12, children: [
