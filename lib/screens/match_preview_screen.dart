@@ -10,6 +10,9 @@ import '../services/lang.dart';
 // can't easily reach. Nothing here reads or writes Firestore.
 //   #/design-preview/match          18 coming, sixes, everyone placed (booker)
 //   #/design-preview/match-waiting  17 coming in fives: two waiting, some maybe
+//   #/design-preview/match-fives    14 coming in fives: 5, 5 and 4 on the bench
+//   #/design-preview/match-full     18 coming in fives: a full bench, three waiting
+//   #/design-preview/match-maybe    10 coming in fives, three "maybe"
 //   #/design-preview/match-few      8 coming in fives: 4 and 4, no bench
 //   #/design-preview/match-empty    not drawn yet
 //   #/design-preview/match-limit    sevens past the court's limit
@@ -29,9 +32,9 @@ class MatchPreviewScreen extends StatefulWidget {
 Map<String, dynamic> sampleMatch(String variant, DateTime now) {
   const names = ['יוסי כהן', 'מוחמד עלי', 'דניאל לוי', 'רמי חדד', 'עומר נסר', 'איתי בר', 'אלון גל', 'תומר שמש', 'כרים סעיד',
     'ליאור דהן', 'סאמר ח׳ורי', 'נועם פז', 'גיא רון', 'רועי אדר', 'באסל עיסא', 'עידו מור', 'טל שגב', 'ניר אלון', 'אמיר זועבי', 'שי כץ'];
-  final coming = switch (variant) { 'match-waiting' => 17, 'match-few' => 8, 'match-empty' => 6, 'match-limit' => 15, _ => 18 };
-  final others = switch (variant) { 'match-waiting' => 3, 'match-few' || 'match-empty' => 6, _ => 0 };
-  final size = switch (variant) { 'match-waiting' || 'match-few' => 5, 'match-limit' => 7, _ => 6 };
+  final coming = switch (variant) { 'match-waiting' => 17, 'match-fives' => 14, 'match-maybe' => 10, 'match-few' => 8, 'match-empty' => 6, 'match-limit' => 15, _ => 18 };
+  final others = switch (variant) { 'match-waiting' => 3, 'match-maybe' => 4, 'match-few' || 'match-empty' => 6, _ => 0 };
+  final size = switch (variant) { 'match-waiting' || 'match-fives' || 'match-full' || 'match-maybe' || 'match-few' => 5, 'match-limit' => 7, _ => 6 };
   final ids = [for (var i = 0; i < coming + others; i++) 'p$i'];
   final over = variant == 'match-vote' || variant == 'match-over';
   final day = over ? now.subtract(const Duration(days: 1)) : now.add(const Duration(days: 2));
@@ -45,13 +48,15 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
     'durationMinutes': 90,
     'bookingCode': '4821',
     'priceAmount': 350,
-    'maxPlayers': switch (variant) { 'match-limit' => 15, 'match-few' || 'match-empty' => 15, _ => 21 },
+    'maxPlayers': switch (variant) { 'match-limit' || 'match-fives' || 'match-maybe' || 'match-few' || 'match-empty' => 15, _ => 21 },
     'playerIds': ids,
     'players': [for (var i = 0; i < ids.length; i++) names[i]],
     'roster': {for (var i = 0; i < ids.length; i++) ids[i]: names[i]},
     'attending': {
       for (var i = 0; i < coming; i++) ids[i]: 'yes',
-      for (var i = 0; i < others; i++)
+      if (variant == 'match-maybe')
+        for (var i = 0; i < others; i++) ids[coming + i]: i < 3 ? 'maybe' : 'no'
+      else for (var i = 0; i < others; i++)
         if (i % 3 != 2) ids[coming + i]: i.isEven ? 'maybe' : 'no',
     },
     if (variant != 'match-empty') ...{

@@ -67,6 +67,23 @@ void main() {
     expect(find.descendant(of: bench, matching: find.text('בהמתנה')), findsOneWidget);
   });
 
+  testWidgets('14 in fives: 5 against 5, four on the bench, nobody waiting', (tester) async {
+    await pumpRoom(tester, sampleMatch('match-fives', now));
+    expect(find.descendant(of: find.byType(MatchPitch), matching: find.byType(AppAvatar)), findsNWidgets(10));
+    final bench = find.bySemanticsIdentifier('match_bench');
+    expect(find.descendant(of: bench, matching: find.byType(AppAvatar)), findsNWidgets(4));
+    expect(find.text('בהמתנה'), findsNothing);
+    expect(find.textContaining('מוגבל'), findsNothing); // three fives fit in 15
+  });
+
+  testWidgets('18 in fives: the last three to sign up wait', (tester) async {
+    await pumpRoom(tester, sampleMatch('match-full', now));
+    expect(find.descendant(of: find.byType(MatchPitch), matching: find.byType(AppAvatar)), findsNWidgets(10));
+    final bench = find.bySemanticsIdentifier('match_bench');
+    expect(find.descendant(of: bench, matching: find.byType(AppAvatar)), findsNWidgets(8));
+    expect(find.descendant(of: bench, matching: find.text('בהמתנה')), findsOneWidget);
+  });
+
   testWidgets('8 in fives: 4 against 4 and no bench', (tester) async {
     await pumpRoom(tester, sampleMatch('match-few', now));
     expect(find.descendant(of: find.byType(MatchPitch), matching: find.byType(AppAvatar)), findsNWidgets(8));
@@ -196,7 +213,7 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
   });
 
-  for (final v in ['match', 'match-waiting', 'match-few', 'match-empty', 'match-limit', 'match-vote', 'match-over']) {
+  for (final v in ['match', 'match-fives', 'match-full', 'match-maybe', 'match-waiting', 'match-few', 'match-empty', 'match-limit', 'match-vote', 'match-over']) {
     for (final (light, hebrew, width) in [(false, true, 360.0), (true, false, 390.0), (true, true, 1440.0)]) {
       testWidgets('$v fits (${light ? 'light' : 'dark'}, ${hebrew ? 'he' : 'en'}, $width)', (tester) async {
         await pumpRoom(tester, sampleMatch(v, now), light: light, hebrew: hebrew, size: Size(width, 2400));

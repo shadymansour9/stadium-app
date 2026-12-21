@@ -197,6 +197,16 @@ void main() {
       expect(tester.widget<Text>(find.text('פרופיל')).style!.color, AppColors.dark.textSecondary);
     });
 
+    testWidgets('StatTile: the number and what it counts; a colour only when it needs attention', (tester) async {
+      await tester.pumpWidget(app(const Column(children: [
+        StatTile(value: '42', label: 'הזמנות'),
+        StatTile(value: '₪145', label: 'חוב פתוח', tone: StatusTone.danger),
+      ])));
+      expect(find.text('הזמנות'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('42')).style!.color, AppColors.dark.textPrimary);
+      expect(tester.widget<Text>(find.text('₪145')).style!.color, AppColors.dark.danger);
+    });
+
     testWidgets('EmptyState shows icon, texts and action', (tester) async {
       var taps = 0;
       await tester.pumpWidget(app(EmptyState(icon: Icons.event_busy_outlined, title: 'אין הזמנות',

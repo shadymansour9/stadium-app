@@ -4,10 +4,11 @@
 //
 // Test groups:
 //   1. Pure unit tests   — logic helpers that don't depend on Flutter runtime
-//   2. Widget unit tests — Design-System widgets that don't need Firebase
-//   3. Screen tests      — full screens that require Firebase mocks (skipped
+//   2. Screen tests      — full screens that require Firebase mocks (skipped
 //                          until firebase_auth_mocks / fake_cloud_firestore
 //                          packages are added to dev_dependencies)
+//
+// The components have their own tests: design_components_test.dart.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +16,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:stadium_app/services/lang.dart';
 import 'package:stadium_app/services/navigation.dart';
 import 'package:stadium_app/services/booking_logic.dart';
-import 'package:stadium_app/widgets/design_widgets.dart';
 import 'package:stadium_app/screens/login_screen.dart';
 
 void main() {
@@ -202,95 +202,7 @@ void main() {
   });
 
   // ============================================================
-  // 2) WIDGET UNIT TESTS — Design System widgets (no Firebase)
-  // ============================================================
-  group('Design System widgets', () {
-    Widget wrap(Widget child) => MaterialApp(
-          home: Scaffold(body: child),
-        );
-
-    testWidgets('appPrimaryButton renders label and is tappable', (tester) async {
-      var tapped = false;
-      await tester.pumpWidget(wrap(
-        appPrimaryButton(
-          label: 'Confirm',
-          icon: Icons.check,
-          onPressed: () => tapped = true,
-        ),
-      ));
-
-      expect(find.text('Confirm'), findsOneWidget);
-      expect(find.byIcon(Icons.check), findsOneWidget);
-
-      // ElevatedButton.icon creates a subclass; use a predicate finder.
-      final buttonFinder = find.byWidgetPredicate((w) => w is ElevatedButton);
-      expect(buttonFinder, findsOneWidget);
-
-      await tester.tap(find.text('Confirm'));
-      expect(tapped, isTrue);
-    });
-
-    testWidgets('appPrimaryButton with onPressed=null is disabled', (tester) async {
-      await tester.pumpWidget(wrap(
-        appPrimaryButton(label: 'Disabled', onPressed: null),
-      ));
-
-      expect(find.text('Disabled'), findsOneWidget);
-      final btn = tester.widgetList<ElevatedButton>(
-        find.byWidgetPredicate((w) => w is ElevatedButton),
-      ).first;
-      expect(btn.onPressed, isNull);
-    });
-
-    testWidgets('appBadge renders text with given color', (tester) async {
-      await tester.pumpWidget(wrap(
-        appBadge('TEST', Colors.red),
-      ));
-      expect(find.text('TEST'), findsOneWidget);
-    });
-
-    testWidgets('appCard renders its child', (tester) async {
-      await tester.pumpWidget(wrap(
-        appCard(child: const Text('inside-card')),
-      ));
-      expect(find.text('inside-card'), findsOneWidget);
-    });
-
-    testWidgets('appStatCell renders value and label', (tester) async {
-      await tester.pumpWidget(wrap(
-        appStatCell('42', 'BOOKINGS'),
-      ));
-      expect(find.text('42'), findsOneWidget);
-      expect(find.text('BOOKINGS'), findsOneWidget);
-    });
-
-    testWidgets('appChip toggles active state visually', (tester) async {
-      await tester.pumpWidget(wrap(
-        Column(children: [
-          appChip('Inactive'),
-          appChip('Active', active: true),
-        ]),
-      ));
-      expect(find.text('Inactive'), findsOneWidget);
-      expect(find.text('Active'), findsOneWidget);
-    });
-
-    testWidgets('appEmptyState shows icon, title, subtitle', (tester) async {
-      await tester.pumpWidget(wrap(
-        appEmptyState(
-          icon: Icons.inbox_outlined,
-          title: 'Nothing here',
-          subtitle: 'Try later',
-        ),
-      ));
-      expect(find.byIcon(Icons.inbox_outlined), findsOneWidget);
-      expect(find.text('Nothing here'), findsOneWidget);
-      expect(find.text('Try later'), findsOneWidget);
-    });
-  });
-
-  // ============================================================
-  // 3) SCREEN TESTS — require Firebase mocking
+  // 2) SCREEN TESTS — require Firebase mocking
   // ------------------------------------------------------------
   // To enable these, add to dev_dependencies in pubspec.yaml:
   //   firebase_auth_mocks: ^0.14.x
