@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/lang.dart';
 
@@ -32,6 +33,20 @@ Map<String, String> bookingAttendance(Map<String, dynamic> b) =>
 /// Most players in the game: the booking's own number, else the court's.
 int bookingMaxPlayers(Map<String, dynamic> b) =>
     (b['maxPlayers'] as num?)?.toInt() ?? courtMaxPlayers(stadiumById((b['stadiumId'] as String?) ?? ''));
+
+/// The game is over.
+bool bookingOver(Map<String, dynamic> b, DateTime now) {
+  final start = bookingStart(b);
+  if (start == null) return false;
+  return now.isAfter(start.add(Duration(minutes: (b['durationMinutes'] as int?) ?? 120)));
+}
+
+/// The MVP vote runs for three days from the game.
+bool mvpOpen(Map<String, dynamic> b, DateTime now) {
+  final start = bookingStart(b);
+  if (start == null || !bookingOver(b, now)) return false;
+  return now.isBefore(start.add(const Duration(days: 3)));
+}
 
 /// A booking's attendance as Home and the match room show it.
 class GameAttendance {

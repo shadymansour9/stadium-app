@@ -3,9 +3,12 @@ import '../services/lang.dart';
 import '../widgets/design/design.dart';
 import 'match_pitch.dart';
 import 'match_teams.dart';
+import 'player_card.dart';
+import 'player_stats.dart';
 
-/// Tapping a player in the match room: who they are, their answer, and (for
-/// the booker) the teams they can move to. Pops with the picked team.
+/// Tapping a player in the match room: who they are, their answer, the games
+/// you played together (your own: all your games) and, for the booker, the
+/// teams they can move to. Pops with the picked team.
 class PlayerSheet extends StatelessWidget {
   final String name;
   final bool isYou;
@@ -13,8 +16,9 @@ class PlayerSheet extends StatelessWidget {
   final StatusBadge status;
   final String? team;
   final List<String> moveTo;
+  final Future<PlayerStats>? stats;
   const PlayerSheet({super.key, required this.name, required this.status, this.isYou = false, this.isBooker = false,
-    this.team, this.moveTo = const []});
+    this.team, this.moveTo = const [], this.stats});
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +35,14 @@ class PlayerSheet extends StatelessWidget {
         const SizedBox(width: AppSpace.s8),
         status,
       ]),
+      if (stats != null) ...[
+        const SizedBox(height: AppSpace.s20),
+        Text(isYou ? tr('המשחקים שלך', 'Your games') : tr('משחקים ששיחקתם ביחד', 'Games you played together'), style: t.bodyStrong),
+        const SizedBox(height: AppSpace.s12),
+        FutureBuilder<PlayerStats>(
+          future: stats,
+          builder: (context, snap) => PlayerStatsView(stats: snap.data, failed: snap.hasError, together: !isYou)),
+      ],
       if (moveTo.isNotEmpty) ...[
         const SizedBox(height: AppSpace.s20),
         Text(tr('להעביר ל...', 'Move to...'), style: t.label),

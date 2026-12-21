@@ -17,6 +17,7 @@ import 'match_pitch.dart';
 import 'match_teams.dart';
 import 'next_game.dart';
 import 'player_sheet.dart';
+import 'player_stats.dart';
 import 'price_split.dart';
 
 // ==================== MATCH ROOM ====================
@@ -25,20 +26,7 @@ import 'price_split.dart';
 // the game, the MVP vote. Lives on the booking doc (roster, attending,
 // teamSize, teams) and bookings/{id}/votes.
 
-export 'attendance.dart' show bookingRoster;
-
-/// The game is over (and for 3 days after: MVP time).
-bool bookingOver(Map<String, dynamic> b, DateTime now) {
-  final start = bookingStart(b);
-  if (start == null) return false;
-  return now.isAfter(start.add(Duration(minutes: (b['durationMinutes'] as int?) ?? 120)));
-}
-
-bool mvpOpen(Map<String, dynamic> b, DateTime now) {
-  final start = bookingStart(b);
-  if (start == null || !bookingOver(b, now)) return false;
-  return now.isBefore(start.add(const Duration(days: 3)));
-}
+export 'attendance.dart' show bookingRoster, bookingOver, mvpOpen;
 
 class MatchRoomScreen extends StatelessWidget {
   final String bookingId;
@@ -66,6 +54,7 @@ class MatchRoomScreen extends StatelessWidget {
           onAnswer: (v) => setAttendance(bookingId, uid, v),
           onTeams: (teams, size) => ref.update({'teams': teams, 'teamSize': size}),
           onClearTeams: () => ref.update({'teams': FieldValue.delete()}),
+          stats: (id) async => playerStats(id, await loadPlayedGames(uid), withUid: id == uid ? null : uid),
           onVote: (forUid) => ref.collection('votes').doc(uid).set({'for': forUid, 'at': DateTime.now().toIso8601String()}),
         );
         // The votes matter once the game is over (and only players see them).
@@ -109,8 +98,10 @@ class MatchRoomView extends StatefulWidget {
   final Future<void> Function(Map<String, String> teams, int size) onTeams;
   final Future<void> Function() onClearTeams;
   final Future<void> Function(String forUid) onVote;
+  /// The numbers on a player's card; null leaves them out.
+  final Future<PlayerStats> Function(String id)? stats;
   const MatchRoomView({super.key, required this.bookingId, required this.b, required this.uid, required this.votes,
-    this.now, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote});
+    this.now, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats});
   @override
   State<MatchRoomView> createState() => _MatchRoomViewState();
 }
@@ -169,9 +160,12 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final team = l.teamOf(id);
     final name = _roster[id] ?? '';
     final canMove = _isBooker && l.drawn && team != null && !bookingOver(_b, widget.now ?? DateTime.now());
+    // Only the game's players: they're the ones with games in common.
+    final stats = _roster.containsKey(_uid) ? widget.stats?.call(id) : null;
     final to = await showAppSheet<String>(context, builder: (ctx) => PlayerSheet(
       name: name,
       isYou: id == _uid,
+      stats: stats,
       status: _statusOf(l, id),
       isBooker: id == _b['userId'],
       team: team,

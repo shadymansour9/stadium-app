@@ -16,6 +16,8 @@ import 'player_shell.dart';
 import '../modules/store_shop.dart';
 import '../modules/venue_modules.dart';
 import '../school/school_parent.dart';
+import '../home/player_card.dart';
+import '../home/player_stats.dart';
 import '../widgets/design/design.dart';
 
 // ==================== PROFILE ====================
@@ -27,8 +29,9 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  late Future<List<dynamic>> _future;
-  static final _memory = TabMemory<List<dynamic>>();
+  late Future<DocumentSnapshot<Map<String, dynamic>>> _future;
+  late Future<List<PlayedGame>> _games;
+  static final _memory = TabMemory<DocumentSnapshot<Map<String, dynamic>>>();
 
   @override
   void initState() {
@@ -41,10 +44,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (user != null && !user.emailVerified) {
       refreshVerified(user).then((ok) { if (ok && mounted) setState(() {}); }).catchError((_) {});
     }
-    _future = Future.wait([
-      FirebaseFirestore.instance.collection('users').doc(user?.uid).get(),
-      FirebaseFirestore.instance.collection('bookings').where('userId', isEqualTo: user?.uid).get(),
-    ]);
+    _future = FirebaseFirestore.instance.collection('users').doc(user?.uid).get();
+    _games = loadPlayedGames(user?.uid ?? '', refresh: true);
   }
 
   @override
@@ -52,19 +53,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = FirebaseAuth.instance.currentUser;
     return Scaffold(
       appBar: PlayerAppBar(title: tr('פרופיל', 'Profile')),
-      body: FutureBuilder<List<dynamic>>(
+      body: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         future: _future,
         builder: (ctx, snap) {
           if (snap.hasData) _memory.save(snap.data!);
           final waiting = snap.connectionState == ConnectionState.waiting;
-          final results = snap.hasData ? snap.data : (waiting ? _memory.value : null);
-          if (waiting && results == null) {
+          final userDoc = snap.hasData ? snap.data : (waiting ? _memory.value : null);
+          if (waiting && userDoc == null) {
             return const SkeletonList(rows: 4, height: 120);
           }
-          final userDoc = results?[0] as DocumentSnapshot<Map<String, dynamic>>?;
-          final bookingsSnap = results?[1] as QuerySnapshot<Map<String, dynamic>>?;
           final data = userDoc?.data() ?? <String, dynamic>{};
-          final total = bookingsSnap?.docs.length ?? 0;
 
           final name = (data['name'] as String?) ?? user?.displayName ?? '';
           final email = (data['email'] as String?) ?? user?.email ?? '';
@@ -76,25 +74,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
           return RefreshIndicator(
             onRefresh: () async => setState(_refresh),
             child: PageList(children: [
-              StadiumCard(padding: const EdgeInsetsDirectional.all(AppSpace.s24), child: Column(children: [
-                AppAvatar(name: name.isNotEmpty ? name : (user?.email ?? ''), size: 80, photoUrl: user?.photoURL),
-                const SizedBox(height: AppSpace.s12),
-                Text(name.isNotEmpty ? name : tr('שחקן', 'Player'), style: context.text.h1, textAlign: TextAlign.center),
-                if (city.isNotEmpty) Text(city, style: context.text.label),
-                if (user?.emailVerified == false) ...[
-                  const SizedBox(height: AppSpace.s12),
-                  StatusBadge(label: tr('אימייל לא אומת', 'Email not verified'), tone: StatusTone.warning, icon: Icons.warning_amber_rounded),
-                ],
-              ])),
-              const SizedBox(height: AppSpace.item),
-              Row(children: [
-                Expanded(child: StatTile(value: '$total', label: tr('הזמנות', 'Bookings'))),
-                const SizedBox(width: AppSpace.item),
-                Expanded(child: StatTile(
-                  value: '${{for (final d in bookingsSnap?.docs ?? const []) (d.data() as Map<String, dynamic>)['stadiumName']}.length}',
-                  label: tr('מגרשים ששיחקת בהם', 'Courts played'),
-                )),
-              ]),
+              FutureBuilder<List<PlayedGame>>(
+                future: _games,
+                initialData: playedGamesNow(user?.uid ?? ''),
+                builder: (context, games) => PlayerCard(
+                  name: name.isNotEmpty ? name : tr('שחקן', 'Player'),
+                  photoUrl: user?.photoURL,
+                  city: city,
+                  stats: games.hasData ? playerStats(user?.uid ?? '', games.data!) : null,
+                  failed: games.hasError,
+                  badge: user?.emailVerified == false
+                      ? StatusBadge(label: tr('אימייל לא אומת', 'Email not verified'), tone: StatusTone.warning, icon: Icons.warning_amber_rounded)
+                      : null,
+                ),
+              ),
 
               const SizedBox(height: AppSpace.section),
               SectionHeader(title: tr('פרטים אישיים', 'Personal details')),

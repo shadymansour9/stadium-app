@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../home/match_room.dart';
+import '../home/player_stats.dart';
 import '../home/match_teams.dart';
+import '../services/catalog.dart';
 import '../services/lang.dart';
 
 // ==================== MATCH ROOM PREVIEW (debug builds only) ====================
@@ -59,6 +61,10 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
   };
 }
 
+/// Made-up numbers for the player card.
+const samplePlayerStats = PlayerStats(games: 24, mvp: 5, promised: 25, came: 23, sports: [kSportFootball, kSportPadel],
+  venue: 'מגרש מרכזי', teammates: [('מוחמד עלי', 18), ('דניאל לוי', 15), ('רמי חדד', 11)]);
+
 class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
   late Map<String, dynamic> _b = sampleMatch(widget.variant, DateTime.now());
   late final Map<String, String> _votes = {
@@ -80,6 +86,7 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
     onAnswer: (v) => _set({'attending': {...(_b['attending'] as Map), if (widget.variant == 'match-player') 'p3': v else 'p0': v}}),
     onTeams: (teams, size) => _set({'teams': teams, 'teamSize': size}),
     onClearTeams: () => _set({'teams': <String, String>{}}),
+    stats: (id) async => samplePlayerStats,
     onVote: (id) async => setState(() => _votes['p0'] = id),
   );
 }
