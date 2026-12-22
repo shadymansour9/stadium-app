@@ -5,8 +5,7 @@
       "namespace": "android_app",
       "package_name": "com.regstadium.app",
       "sha256_cert_fingerprints": [
-        "CA:FF:28:8B:AB:CB:37:39:68:9A:AC:0F:AD:FC:2D:09:86:51:E2:85:DC:A9:B2:3E:25:BD:FB:B7:E5:DE:01:DC",
-        "PLAY_APP_SIGNING_KEY_SHA256_GOES_HERE"
+        "CA:FF:28:8B:AB:CB:37:39:68:9A:AC:0F:AD:FC:2D:09:86:51:E2:85:DC:A9:B2:3E:25:BD:FB:B7:E5:DE:01:DC"
       ]
     }
   }
