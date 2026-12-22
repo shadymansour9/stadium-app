@@ -55,6 +55,9 @@ void main() {
         '$rlmאולי',
         '$rlmשחקן',
         '',
+        '$rlmעוד לא ענו',
+        '$rlmשחקן',
+        '',
         '$rlmלא מגיעים',
         '$rlmרמי',
         '',
@@ -75,33 +78,56 @@ void main() {
       expect(shareName('\u202Eיוסי'), 'יוסי');
     });
 
-    test('every section: coming in sign-up order, maybe, waiting in order, not coming', () {
+    test('every section: coming in sign-up order, maybe, waiting in order, no answer, not coming', () {
       final b = sampleMatch('match-waiting', now); // 17 coming in fives: two waiting; p17 maybe, p18 no, p19 no answer
       final ids = [for (var i = 0; i < 20; i++) 'p$i'];
       final text = attendanceText(b, link: link);
       expect(block(text, 'מגיעים (15/21)'), [for (var i = 0; i < 15; i++) '${i + 1}. ${names(b, ids)[i]}']);
       expect(block(text, 'אולי'), [names(b, ids)[17]]);
       expect(block(text, 'בהמתנה'), ['1. ${names(b, ids)[15]}', '2. ${names(b, ids)[16]}']);
+      expect(block(text, 'עוד לא ענו'), [names(b, ids)[19]]);
       expect(block(text, 'לא מגיעים'), [names(b, ids)[18]]);
-      expect(text, isNot(contains(names(b, ids)[19])));
       // In that order, the link last.
-      final heads = plain(text).where((l) => const ['מגיעים (15/21)', 'אולי', 'בהמתנה', 'לא מגיעים'].contains(l)).toList();
-      expect(heads, ['מגיעים (15/21)', 'אולי', 'בהמתנה', 'לא מגיעים']);
+      const order = ['מגיעים (15/21)', 'אולי', 'בהמתנה', 'עוד לא ענו', 'לא מגיעים'];
+      expect(plain(text).where(order.contains).toList(), order);
       expect(text.split('\n').last, link);
     });
 
+    test('no answer yet: everyone in the game without an answer, in sign-up order, not numbered', () {
+      final b = {
+        ...small(),
+        'playerIds': ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+        'roster': {...(small()['roster'] as Map), 'f': 'אבי', 'g': 'Omer'},
+        // f answered something the app doesn't know: still no answer.
+        'attending': {'a': 'yes', 'c': 'maybe', 'd': 'no', 'f': 'later'},
+      };
+      final text = attendanceText(b, link: link);
+      expect(block(text, 'עוד לא ענו'), ['Dani Levi', 'שחקן', 'אבי', 'Omer']);
+      expect(block(text, 'מגיעים (1/15)'), ['1. יוסי כהן']);
+      // A name, a phone number or an email as name: never the number.
+      expect(text, isNot(contains('052')));
+      // Somebody who left the game isn't listed, even with an old answer.
+      final left = attendanceText({...b, 'playerIds': ['a', 'b', 'c', 'd']}, link: link);
+      expect(block(left, 'עוד לא ענו'), ['Dani Levi']);
+    });
+
     test('empty sections are left out', () {
-      final only = {...small(), 'attending': {'a': 'yes', 'b': 'yes'}};
+      final only = {...small(), 'playerIds': ['a', 'b'], 'attending': {'a': 'yes', 'b': 'yes'}};
       final text = attendanceText(only, link: link);
-      for (final head in ['אולי', 'בהמתנה', 'לא מגיעים']) {
+      for (final head in ['אולי', 'בהמתנה', 'עוד לא ענו', 'לא מגיעים']) {
         expect(plain(text), isNot(contains(head)));
       }
       expect(block(text, 'מגיעים (2/15)'), ['1. יוסי כהן', '2. Dani Levi']);
 
-      // Nobody answered yet: the game and the link.
-      final none = plain(attendanceText({...small(), 'attending': <String, String>{}}, link: link));
-      expect(none.length, 4);
-      expect(none[2], 'להצטרפות ולאישור הגעה:');
+      // Everyone answered: no "no answer yet" section.
+      final answered = attendanceText({...small(), 'attending': {...(small()['attending'] as Map), 'e': 'no'}}, link: link);
+      expect(plain(answered), isNot(contains('עוד לא ענו')));
+      expect(block(answered, 'לא מגיעים'), ['רמי', 'שחקן']);
+
+      // Nobody answered yet: the game, everyone under "no answer yet", the link.
+      final none = attendanceText({...small(), 'attending': <String, String>{}}, link: link);
+      expect(plain(none).where((l) => l.isNotEmpty && !l.contains('·')).toList(),
+        ['עוד לא ענו', 'יוסי כהן', 'Dani Levi', 'שחקן', 'רמי', 'שחקן', 'להצטרפות ולאישור הגעה:', link]);
 
       // Not drawn: nobody is waiting, everyone coming is listed.
       final open = attendanceText(sampleMatch('match-empty', now), link: link);
@@ -127,6 +153,7 @@ void main() {
       expect(lines.first, '$lrm⚽ ${gameDayLabel(bookingStart(b)!)} · ${lrm}20:00 - 21:30$lrm · מגרש מרכזי · Arena North');
       expect(block(text, 'Coming (2/15)'), ['1. יוסי כהן', '2. Dani Levi']);
       expect(block(text, 'Maybe'), ['Player']);
+      expect(block(text, 'No answer yet'), ['Player']);
       expect(block(text, 'Not coming'), ['רמי']);
       expect(block(text, 'Join and answer here:'), [link]);
       for (final line in lines) {

@@ -53,7 +53,8 @@ String _message(List<List<String>> blocks) {
 List<String> _numbered(List<String> names) => [for (final (i, n) in names.indexed) '${i + 1}. $n'];
 
 /// Who's coming: the game, then coming (numbered, in sign-up order, out of
-/// the game's limit), maybe, waiting (in order) and not coming. Empty
+/// the game's limit), maybe, waiting (in order), no answer yet (players in the
+/// game who haven't answered, in sign-up order) and not coming. Empty
 /// sections are left out. Ends with the link to join and answer.
 String attendanceText(Map<String, dynamic> b, {required String link, String venue = ''}) {
   final l = lineupOf(b);
@@ -67,6 +68,7 @@ String attendanceText(Map<String, dynamic> b, {required String link, String venu
     if (placed.isNotEmpty) [tr('מגיעים (${placed.length}/$max)', 'Coming (${placed.length}/$max)'), ..._numbered(names(placed))],
     if (l.maybe.isNotEmpty) [tr('אולי', 'Maybe'), ...names(l.maybe)],
     if (l.waiting.isNotEmpty) [tr('בהמתנה', 'Waiting'), ..._numbered(names(l.waiting))],
+    if (l.noAnswer.isNotEmpty) [tr('עוד לא ענו', 'No answer yet'), ...names(l.noAnswer)],
     if (l.out.isNotEmpty) [tr('לא מגיעים', 'Not coming'), ...names(l.out)],
     [tr('להצטרפות ולאישור הגעה:', 'Join and answer here:'), link],
   ]);
