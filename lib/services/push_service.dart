@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/enums.dart';
+import 'app_links.dart';
 import 'auth_service.dart';
 import 'lang.dart';
 import 'navigation.dart';
@@ -155,9 +156,51 @@ Future<void> forgetPushToken() async {
 
 bool _pushListening = false;
 
+/// The screen a notification opens: the link the server puts in its data
+/// (functions/push.js), one of the app's own links (app_links.dart). Null:
+/// it opens just the app.
+@visibleForTesting
+Uri? pushLink(Map<String, dynamic> data) {
+  final raw = data['link'];
+  if (raw is! String || raw.isEmpty) return null;
+  final uri = Uri.tryParse(raw);
+  return uri != null && parseAppLink(uri) != AppLink.home ? uri : null;
+}
+
+final _emoji = RegExp(r'[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}\u{FE0F}\u{200D}]', unicode: true);
+
+/// The snack bar's text: the notification without its emojis (DESIGN.md:
+/// none in the app).
+@visibleForTesting
+String pushSnackText(String? title, String? body) => [title, body]
+    .whereType<String>()
+    .map((s) => s.replaceAll(_emoji, '').replaceAll(RegExp(r'\s{2,}'), ' ').trim())
+    .where((s) => s.isNotEmpty)
+    .join('\n');
+
+/// A notification that came while the app is open; "Open" when it has a screen.
+@visibleForTesting
+SnackBar pushSnackBar(String? title, String? body, Map<String, dynamic> data) {
+  final link = pushLink(data);
+  return SnackBar(
+    content: Text(pushSnackText(title, body)),
+    duration: const Duration(seconds: 6),
+    action: link == null ? null : SnackBarAction(label: tr('פתח', 'Open'), onPressed: () => openAppLink(link)),
+  );
+}
+
+/// A tapped notification opens its screen (the game's room, a court).
+void _openPush(RemoteMessage m) {
+  final uri = pushLink(m.data);
+  if (uri != null) openAppLink(uri);
+}
+
 /// A notification that arrives while the app is open shows as a snack bar,
-/// on every platform. An iPhone would show a banner as well: it only plays
-/// the sound instead, so the notification isn't shown twice.
+/// on every platform, with "Open" when it has a screen. An iPhone would show
+/// a banner as well: it only plays the sound instead, so the notification
+/// isn't shown twice. A notification tapped with the app in the background,
+/// or closed, opens its screen (the website: the service worker opens the
+/// link, web/firebase-messaging-sw.js).
 void listenForegroundPush() {
   if (_pushListening) return;
   _pushListening = true;
@@ -170,11 +213,16 @@ void listenForegroundPush() {
     FirebaseMessaging.onMessage.listen((m) {
       final n = m.notification;
       if (n == null) return;
-      appMessengerKey.currentState?.showSnackBar(SnackBar(
-        content: Text([n.title, n.body].whereType<String>().join('\n')),
-        duration: const Duration(seconds: 6),
-      ));
+      appMessengerKey.currentState?.showSnackBar(pushSnackBar(n.title, n.body, m.data));
     });
+    if (!kIsWeb) {
+      FirebaseMessaging.onMessageOpenedApp.listen(_openPush);
+      // Opened from a notification while it was closed: before the splash
+      // is done the link waits for it (openAppLink).
+      unawaited(FirebaseMessaging.instance.getInitialMessage().then((m) {
+        if (m != null) _openPush(m);
+      }).catchError((Object _) {}));
+    }
   } catch (_) {}
 }
 

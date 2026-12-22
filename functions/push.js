@@ -22,18 +22,22 @@ async function tokensOf(uids) {
 
 /**
  * The message for [tokens]. iPhone (apns) plays the default sound; Android
- * and the web use their own settings.
+ * and the web use their own settings. [tag]: a newer push with the same tag
+ * replaces the older one (apns-collapse-id on iPhone). [link]: the STADIUM
+ * link a tap opens (data.link in the app, the page on the web).
  */
-function multicastMessage(tokens, {title, body, tag}) {
+function multicastMessage(tokens, {title, body, tag, link}) {
+  const collapse = tag && Buffer.byteLength(tag) <= 64 ? {headers: {"apns-collapse-id": tag}} : {};
   return {
     tokens,
     notification: {title, body},
+    ...(link ? {data: {link}} : {}),
     webpush: {
-      fcmOptions: {link: APP_URL},
+      fcmOptions: {link: link || APP_URL},
       notification: {icon: `${APP_URL}/icons/Icon-192.png`, badge: `${APP_URL}/icons/Icon-192.png`, ...(tag ? {tag} : {})},
     },
     android: {priority: "high", notification: {...(tag ? {tag} : {})}},
-    apns: {payload: {aps: {sound: "default"}}},
+    apns: {...collapse, payload: {aps: {sound: "default"}}},
   };
 }
 
@@ -41,7 +45,7 @@ function multicastMessage(tokens, {title, body, tag}) {
  * Sends one notification to every device of [uids]. Tokens that no longer
  * work are removed from the user's profile. Never throws.
  */
-async function sendPush(uids, {title, body, tag}) {
+async function sendPush(uids, {title, body, tag, link}) {
   try {
     const byUser = await tokensOf(uids);
     const pairs = Object.entries(byUser).flatMap(([uid, ts]) => ts.map((t) => [uid, t]));
@@ -49,7 +53,7 @@ async function sendPush(uids, {title, body, tag}) {
     let sent = 0;
     for (let i = 0; i < pairs.length; i += 500) {
       const chunk = pairs.slice(i, i + 500);
-      const res = await admin.messaging().sendEachForMulticast(multicastMessage(chunk.map(([, t]) => t), {title, body, tag}));
+      const res = await admin.messaging().sendEachForMulticast(multicastMessage(chunk.map(([, t]) => t), {title, body, tag, link}));
       sent += res.successCount;
       const dead = [];
       res.responses.forEach((r, j) => {

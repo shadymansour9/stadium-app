@@ -156,7 +156,7 @@ void main() {
       builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true),
         child: Directionality(textDirection: TextDirection.rtl, child: child!)),
       home: MatchRoomView(bookingId: 'b1', b: sampleMatch('match-player', DateTime.now()), uid: 'p3', votes: const {},
-        onAnswer: (_) async {}, onTeams: (_, __) async {}, onClearTeams: () async {}, onVote: (_) async {},
+        onAnswer: (_) async {}, onTeams: (_, __, ___) async {}, onClearTeams: () async {}, onVote: (_) async {},
         stats: (id) async { asked.add(id); return samplePlayerStats; }),
     ));
     await tester.pump(const Duration(milliseconds: 300));

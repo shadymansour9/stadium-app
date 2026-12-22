@@ -53,8 +53,10 @@ class MatchRoomScreen extends StatelessWidget {
         MatchRoomView view(Map<String, String> votes) => MatchRoomView(
           bookingId: bookingId, b: b, uid: uid, votes: votes,
           onAnswer: (v) => setAttendance(bookingId, uid, v),
-          onTeams: (teams, size) => ref.update({'teams': teams, 'teamSize': size}),
-          onClearTeams: () => ref.update({'teams': FieldValue.delete()}),
+          // drawnAt only on a draw: the server pushes the lineup to everyone coming.
+          onTeams: (teams, size, drawn) => ref.update({'teams': teams, 'teamSize': size,
+            if (drawn) 'drawnAt': FieldValue.serverTimestamp()}),
+          onClearTeams: () => ref.update({'teams': FieldValue.delete(), 'drawnAt': FieldValue.delete()}),
           stats: (id) async => playerStats(id, await loadPlayedGames(uid), withUid: id == uid ? null : uid),
           onVote: (forUid) => ref.collection('votes').doc(uid).set({'for': forUid, 'at': DateTime.now().toIso8601String()}),
         );
@@ -96,7 +98,8 @@ class MatchRoomView extends StatefulWidget {
   final Map<String, String> votes;
   final DateTime? now;
   final Future<void> Function(String value) onAnswer;
-  final Future<void> Function(Map<String, String> teams, int size) onTeams;
+  /// [drawn]: a new draw (the draw button), not a move or a new team size.
+  final Future<void> Function(Map<String, String> teams, int size, bool drawn) onTeams;
   final Future<void> Function() onClearTeams;
   final Future<void> Function(String forUid) onVote;
   /// The numbers on a player's card; null leaves them out.
@@ -139,10 +142,10 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     if (mounted) setState(() => _answering = null);
   }
 
-  Future<void> _saveTeams(Map<String, String> teams, int size) async {
+  Future<void> _saveTeams(Map<String, String> teams, int size, {bool drawn = false}) async {
     if (_savingTeams) return;
     setState(() => _savingTeams = true);
-    await _try(() => widget.onTeams(teams, size));
+    await _try(() => widget.onTeams(teams, size, drawn));
     if (mounted) setState(() { _savingTeams = false; _pickedSize = null; });
   }
 
@@ -360,7 +363,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
             semanticsId: 'room_draw',
             onPressed: l.coming.length < 2 || _savingTeams ? null
                 // Racket games: everyone plays, two sides.
-                : () => _saveTeams(drawTeams(l.coming, _racket ? (l.coming.length + 1) ~/ 2 : size), size),
+                : () => _saveTeams(drawTeams(l.coming, _racket ? (l.coming.length + 1) ~/ 2 : size), size, drawn: true),
           )),
           if (l.drawn) ...[
             const SizedBox(width: AppSpace.s8),

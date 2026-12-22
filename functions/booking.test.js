@@ -35,7 +35,10 @@ test("the booker gets a push: day name, date, time and court", async () => {
   assert.strictEqual(announcedIt, true);
   const push = calls.find((c) => c[0] === "push");
   assert.deepStrictEqual(push[1], ["u1"]);
-  assert.deepStrictEqual(push[2], {title: "✅ ההזמנה נקבעה", body: "יום רביעי 23/12 20:00 - 21:30 · מגרש מרכזי", tag: "booked-bk1"});
+  assert.deepStrictEqual(push[2], {
+    title: "✅ ההזמנה נקבעה", body: "יום רביעי 23/12 20:00 - 21:30 · מגרש מרכזי", tag: "booked-bk1",
+    link: "https://stadium-d5b5f.web.app/?join=bk1",
+  });
 });
 
 test("besides the email, and the court admins still get theirs", async () => {
@@ -74,14 +77,14 @@ test("a failed email doesn't stop the pushes, nor a failed push the admins'", as
 
 test("a date that can't be read: the push goes out without a day name", async () => {
   assert.deepStrictEqual(bookerPush(booking({date: "?"}), "bk2", null),
-    {title: "✅ ההזמנה נקבעה", body: "? 20:00 - 21:30 · מגרש מרכזי", tag: "booked-bk2"});
+    {title: "✅ ההזמנה נקבעה", body: "? 20:00 - 21:30 · מגרש מרכזי", tag: "booked-bk2", link: "https://stadium-d5b5f.web.app/?join=bk2"});
 });
 
 test("iPhone plays the default sound; Android and the web stay as they were", () => {
   const m = multicastMessage(["t1", "t2"], {title: "T", body: "B", tag: "booked-bk1"});
   assert.deepStrictEqual(m.tokens, ["t1", "t2"]);
   assert.deepStrictEqual(m.notification, {title: "T", body: "B"});
-  assert.deepStrictEqual(m.apns, {payload: {aps: {sound: "default"}}});
+  assert.deepStrictEqual(m.apns, {headers: {"apns-collapse-id": "booked-bk1"}, payload: {aps: {sound: "default"}}});
   assert.deepStrictEqual(m.android, {priority: "high", notification: {tag: "booked-bk1"}});
   assert.strictEqual(m.webpush.notification.tag, "booked-bk1");
   assert.match(m.webpush.fcmOptions.link, /^https:/);
@@ -91,6 +94,18 @@ test("iPhone plays the default sound; Android and the web stay as they were", ()
   assert.deepStrictEqual(plain.android.notification, {});
   assert.strictEqual("tag" in plain.webpush.notification, false);
   assert.deepStrictEqual(plain.apns.payload.aps, {sound: "default"});
+  assert.strictEqual("headers" in plain.apns, false);
+  assert.strictEqual("data" in plain, false, "no link: nothing to open");
+});
+
+test("a tap opens the push's link: data.link in the app, the page on the web", () => {
+  const m = multicastMessage(["t"], {title: "T", body: "B", tag: "lineup-bk1", link: "https://stadium-d5b5f.web.app/?join=bk1"});
+  assert.deepStrictEqual(m.data, {link: "https://stadium-d5b5f.web.app/?join=bk1"});
+  assert.strictEqual(m.webpush.fcmOptions.link, "https://stadium-d5b5f.web.app/?join=bk1");
+  // A tag too long for iPhone's collapse id (64 bytes) is left off there only.
+  const long = multicastMessage(["t"], {title: "T", body: "B", tag: "x".repeat(65)});
+  assert.strictEqual("headers" in long.apns, false);
+  assert.strictEqual(long.android.notification.tag, "x".repeat(65));
 });
 
 (async () => {

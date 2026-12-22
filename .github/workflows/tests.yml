@@ -8,6 +8,8 @@
 #     exactly 5 placed, stock never below zero)
 #   - Player games: the waitlist moves up when a seat opens (never past the
 #     cap, even with two promotions at once)
+#   - Game pushes: who gets the lineup, the evening-before and the
+#     two-hours-before pushes, once each, and nothing new at night
 name: Tests
 
 on:
@@ -47,4 +49,4 @@ jobs:
       - name: Run tests on the Firestore emulator
         run: >
           firebase emulators:exec --only firestore --project demo-stadium
-          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js && node functions/booking.test.js"
+          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js && node functions/booking.test.js && node functions/notify.test.js"

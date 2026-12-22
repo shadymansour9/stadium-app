@@ -490,6 +490,15 @@ describe("match room (a booking's players)", () => {
     await assertFails(parent(1).doc("bookings/m1").update({teams: {parent1: "A"}}));
   });
 
+  it("a draw (drawnAt, the lineup push): the booker saves and clears it, a player can't", async () => {
+    const {FieldValue} = require("firebase/compat/app").default.firestore;
+    const draw = {teams: {parent0: "A", parent1: "B"}, teamSize: 5, drawnAt: FieldValue.serverTimestamp()};
+    await assertSucceeds(parent(0).doc("bookings/m1").update(draw));
+    await assertFails(parent(1).doc("bookings/m1").update({drawnAt: FieldValue.serverTimestamp()}));
+    await assertFails(parent(3).doc("bookings/m1").update({drawnAt: FieldValue.serverTimestamp()}));
+    await assertSucceeds(parent(0).doc("bookings/m1").update({teams: FieldValue.delete(), drawnAt: FieldValue.delete()}));
+  });
+
   it("the booker answers only for themselves", async () => {
     await assertSucceeds(parent(0).doc("bookings/m1").update({"attending.parent0": "maybe"}));
     await assertFails(parent(0).doc("bookings/m1").update({"attending.parent1": "yes"}));

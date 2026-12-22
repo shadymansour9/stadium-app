@@ -1,0 +1,1138 @@
+[
+ {
+  "name": "not drawn yet",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 15,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "maybe"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [],
+   "b": [],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3"
+   ],
+   "maybe": [
+    "p4"
+   ],
+   "out": [],
+   "noAnswer": [
+    "p5"
+   ],
+   "drawn": false
+  }
+ },
+ {
+  "name": "18 in sixes",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 18,
+   "teamSize": 6,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p13",
+    "p14",
+    "p15",
+    "p16",
+    "p17"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes",
+    "p6": "yes",
+    "p7": "yes",
+    "p8": "yes",
+    "p9": "yes",
+    "p10": "yes",
+    "p11": "yes",
+    "p12": "yes",
+    "p13": "yes",
+    "p14": "yes",
+    "p15": "yes",
+    "p16": "yes",
+    "p17": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "A",
+    "p3": "A",
+    "p4": "A",
+    "p5": "A",
+    "p6": "B",
+    "p7": "B",
+    "p8": "B",
+    "p9": "B",
+    "p10": "B",
+    "p11": "B",
+    "p12": "C",
+    "p13": "C",
+    "p14": "C",
+    "p15": "C",
+    "p16": "C",
+    "p17": "C"
+   }
+  },
+  "lineup": {
+   "size": 6,
+   "a": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "b": [
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11"
+   ],
+   "bench": [
+    "p12",
+    "p13",
+    "p14",
+    "p15",
+    "p16",
+    "p17"
+   ],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p13",
+    "p14",
+    "p15",
+    "p16",
+    "p17"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "17 in fives: two waiting",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 21,
+   "teamSize": 5,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p13",
+    "p14",
+    "p15",
+    "p16"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes",
+    "p6": "yes",
+    "p7": "yes",
+    "p8": "yes",
+    "p9": "yes",
+    "p10": "yes",
+    "p11": "yes",
+    "p12": "yes",
+    "p13": "yes",
+    "p14": "yes",
+    "p15": "yes",
+    "p16": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "A",
+    "p3": "A",
+    "p4": "A",
+    "p5": "B",
+    "p6": "B",
+    "p7": "B",
+    "p8": "B",
+    "p9": "B",
+    "p10": "C",
+    "p11": "C",
+    "p12": "C",
+    "p13": "C",
+    "p14": "C",
+    "p15": "C",
+    "p16": "C"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4"
+   ],
+   "b": [
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9"
+   ],
+   "bench": [
+    "p10",
+    "p11",
+    "p12",
+    "p13",
+    "p14"
+   ],
+   "waiting": [
+    "p15",
+    "p16"
+   ],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p13",
+    "p14",
+    "p15",
+    "p16"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "8 in fives: 4 and 4",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 15,
+   "teamSize": 5,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes",
+    "p6": "yes",
+    "p7": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "A",
+    "p3": "A",
+    "p4": "B",
+    "p5": "B",
+    "p6": "B",
+    "p7": "B"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p1",
+    "p2",
+    "p3"
+   ],
+   "b": [
+    "p4",
+    "p5",
+    "p6",
+    "p7"
+   ],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "said yes after the draw: a free place, then the bench, then waiting",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 21,
+   "teamSize": 5,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p13",
+    "p14",
+    "p15",
+    "p16",
+    "p17"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes",
+    "p6": "yes",
+    "p7": "yes",
+    "p8": "yes",
+    "p9": "yes",
+    "p10": "yes",
+    "p11": "yes",
+    "p12": "yes",
+    "p13": "yes",
+    "p14": "yes",
+    "p15": "yes",
+    "p16": "yes",
+    "p17": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "A",
+    "p3": "A",
+    "p4": "A",
+    "p5": "B",
+    "p6": "B",
+    "p7": "B",
+    "p8": "B",
+    "p9": "C",
+    "p10": "C",
+    "p11": "C",
+    "p12": "C"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4"
+   ],
+   "b": [
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p13"
+   ],
+   "bench": [
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p14"
+   ],
+   "waiting": [
+    "p15",
+    "p16",
+    "p17"
+   ],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p13",
+    "p14",
+    "p15",
+    "p16",
+    "p17"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "maybe and not coming drop off their team",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 15,
+   "teamSize": 5,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "maybe",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes",
+    "p6": "no",
+    "p7": "yes",
+    "p8": "yes",
+    "p9": "yes",
+    "p10": "yes",
+    "p11": "no"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "A",
+    "p3": "A",
+    "p4": "A",
+    "p5": "B",
+    "p6": "B",
+    "p7": "B",
+    "p8": "B",
+    "p9": "B",
+    "p10": "C",
+    "p11": "C"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p2",
+    "p3",
+    "p4"
+   ],
+   "b": [
+    "p5",
+    "p7",
+    "p8",
+    "p9"
+   ],
+   "bench": [
+    "p10"
+   ],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p7",
+    "p8",
+    "p9",
+    "p10"
+   ],
+   "maybe": [
+    "p1"
+   ],
+   "out": [
+    "p6",
+    "p11"
+   ],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "no answer after the draw stays off",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 15,
+   "teamSize": 5,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes",
+    "p6": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p2": "A",
+    "p4": "A",
+    "p1": "B",
+    "p3": "B",
+    "p5": "B"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p2",
+    "p4",
+    "p6"
+   ],
+   "b": [
+    "p1",
+    "p3",
+    "p5"
+   ],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [
+    "p7",
+    "p8"
+   ],
+   "drawn": true
+  }
+ },
+ {
+  "name": "older teams without a size: as big as drawn",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 21,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p13"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes",
+    "p6": "yes",
+    "p7": "yes",
+    "p8": "yes",
+    "p9": "yes",
+    "p10": "yes",
+    "p11": "yes",
+    "p12": "yes",
+    "p13": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "A",
+    "p3": "A",
+    "p4": "A",
+    "p5": "A",
+    "p6": "B",
+    "p7": "B",
+    "p8": "B",
+    "p9": "B",
+    "p10": "B",
+    "p11": "B",
+    "p12": "C",
+    "p13": "C"
+   }
+  },
+  "lineup": {
+   "size": 6,
+   "a": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "b": [
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11"
+   ],
+   "bench": [
+    "p12",
+    "p13"
+   ],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11",
+    "p12",
+    "p13"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "older teams of three: at least fives",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 15,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "A",
+    "p3": "B",
+    "p4": "B",
+    "p5": "B"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p1",
+    "p2"
+   ],
+   "b": [
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "size from the limit: 21 -> sevens",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 21,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes"
+   }
+  },
+  "lineup": {
+   "size": 7,
+   "a": [],
+   "b": [],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": false
+  }
+ },
+ {
+  "name": "size from the limit: 10 -> fives",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 10,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [],
+   "b": [],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": false
+  }
+ },
+ {
+  "name": "a saved size that isn't 5-7 is ignored",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 18,
+   "teamSize": 9,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes",
+    "p6": "yes",
+    "p7": "yes",
+    "p8": "yes",
+    "p9": "yes",
+    "p10": "yes",
+    "p11": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "A",
+    "p3": "A",
+    "p4": "A",
+    "p5": "A",
+    "p6": "B",
+    "p7": "B",
+    "p8": "B",
+    "p9": "B",
+    "p10": "B",
+    "p11": "B"
+   }
+  },
+  "lineup": {
+   "size": 6,
+   "a": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "b": [
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11"
+   ],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5",
+    "p6",
+    "p7",
+    "p8",
+    "p9",
+    "p10",
+    "p11"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "unknown team letters are ignored",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 15,
+   "teamSize": 5,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes",
+    "p4": "yes",
+    "p5": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "B",
+    "p3": "B",
+    "p4": "X",
+    "p5": "D"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p1",
+    "p4"
+   ],
+   "b": [
+    "p2",
+    "p3",
+    "p5"
+   ],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3",
+    "p4",
+    "p5"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "the same player twice counts once",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 15,
+   "teamSize": 5,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p0",
+    "p2",
+    "p3",
+    ""
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p2": "A",
+    "p1": "B",
+    "p3": "B"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p2"
+   ],
+   "b": [
+    "p1",
+    "p3"
+   ],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "padel: two a side",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 4,
+   "teamSize": 5,
+   "sport": "padel",
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3"
+   ],
+   "attending": {
+    "p0": "yes",
+    "p1": "yes",
+    "p2": "yes",
+    "p3": "yes"
+   },
+   "teams": {
+    "p0": "A",
+    "p2": "A",
+    "p1": "B",
+    "p3": "B"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [
+    "p0",
+    "p2"
+   ],
+   "b": [
+    "p1",
+    "p3"
+   ],
+   "bench": [],
+   "waiting": [],
+   "coming": [
+    "p0",
+    "p1",
+    "p2",
+    "p3"
+   ],
+   "maybe": [],
+   "out": [],
+   "noAnswer": [],
+   "drawn": true
+  }
+ },
+ {
+  "name": "teams but nobody coming any more",
+  "booking": {
+   "userId": "p0",
+   "maxPlayers": 15,
+   "teamSize": 5,
+   "playerIds": [
+    "p0",
+    "p1",
+    "p2",
+    "p3"
+   ],
+   "attending": {
+    "p0": "no",
+    "p1": "no",
+    "p2": "no",
+    "p3": "no"
+   },
+   "teams": {
+    "p0": "A",
+    "p1": "A",
+    "p2": "B",
+    "p3": "B"
+   }
+  },
+  "lineup": {
+   "size": 5,
+   "a": [],
+   "b": [],
+   "bench": [],
+   "waiting": [],
+   "coming": [],
+   "maybe": [],
+   "out": [
+    "p0",
+    "p1",
+    "p2",
+    "p3"
+   ],
+   "noAnswer": [],
+   "drawn": false
+  }
+ }
+]

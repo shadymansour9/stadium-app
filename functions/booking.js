@@ -2,6 +2,7 @@
 // set, the court's admins get a push. Demo bookings and bookings the court
 // adds by hand are announced to nobody.
 const {dayOfKey} = require("./mail");
+const {linkOf} = require("./notify");
 
 /** Whether anyone hears about this new booking. */
 function announced(b) {
@@ -13,9 +14,12 @@ function when(b, day) {
   return `${day ? `יום ${day.dayName} ` : ""}${b.date} ${b.time}`;
 }
 
-/** To the person who booked. */
+/** To the person who booked; a tap opens the game's match room. */
 function bookerPush(b, bookingId, day) {
-  return {title: "✅ ההזמנה נקבעה", body: `${when(b, day)} · ${b.stadiumName || ""}`, tag: `booked-${bookingId}`};
+  return {
+    title: "✅ ההזמנה נקבעה", body: `${when(b, day)} · ${b.stadiumName || ""}`, tag: `booked-${bookingId}`,
+    link: linkOf(bookingId),
+  };
 }
 
 /** To the court's admins. */

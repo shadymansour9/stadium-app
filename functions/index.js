@@ -1,11 +1,17 @@
 // Scheduled emails (Israel time):
 //   07:00       dailyCourtReport  - each court admin gets yesterday + today
 //                                   (bookings and weekly fixed slots), with Excel.
-//   20:00       gameReminders     - everyone in tomorrow's games, and owners of
-//                                   tomorrow's fixed slots, get a reminder.
+//   20:00       gameReminders     - tomorrow's games: one push each (coming: time,
+//                                   court, team; maybe / no answer: please answer;
+//                                   not coming: nothing; the organizer: a summary)
+//                                   and an email to all but "not coming"; owners of
+//                                   tomorrow's fixed slots get a reminder too.
 //   on cancel   onBookingCancelled / onFixedDateFreed - players and the court admin hear about it.
-//   every hour  sameDayReminders  - games booked after last evening's reminders
-//                                   get one 45 minutes to 3 hours before they start.
+//   every 15 min sameDayReminders - two hours before a game, a push to everyone
+//                                   coming (the only one that also goes at night).
+//   on a draw   onBookingUpdated  - the organizer drew the teams: everyone coming
+//                                   hears their team (notify.js). Drawn 23:00-08:00:
+//   08:00       nightLineups        sent at 08:00 instead.
 //   Sun 08:00   schoolWeeklyReport - the week at each venue's kids school, to its admins
 //               (the 07:00 report also has a school section).
 //   kids school onSchoolRegistrationCreated / Updated - the parent hears about each
@@ -15,8 +21,9 @@
 //               someone joins; no-show counting.
 // Reminders, cancellations, freed times and the waitlist also go out as push
 // notifications (push.js) to devices that turned them on.
-// A booking that got a reminder is marked reminderSentFor: "<d/M>", so nobody
-// gets the same reminder twice.
+// A booking that got the evening reminder is marked reminderSentFor: "<d/M>",
+// so nobody gets it twice; the two-hours-before runs each cover their own
+// quarter hour. Game pushes carry the game's link: a tap opens its match room.
 //
 // Mail goes out through Gmail. Setup (once):
 //   functions/.env.stadium-d5b5f   MAIL_FROM=<the app's gmail address>
@@ -33,7 +40,7 @@ const admin = require("firebase-admin");
 const nodemailer = require("nodemailer");
 const {
   israelDay, dayOfKey, isUpcoming, reportWorkbook, reportEmail, reminderEmail, cancelEmail,
-  waitlistEmail, noShowEmail, confirmEmail, timesOverlap, fixedOn, fixedTime, minutesUntil,
+  waitlistEmail, noShowEmail, confirmEmail, timesOverlap, fixedOn, fixedTime, APP_URL,
 } = require("./mail");
 
 const NO_SHOW_LIMIT = 3; // same as kNoShowLimit in the app and the rules
@@ -44,6 +51,7 @@ const crm = require("./crm");
 const store = require("./store");
 const games = require("./games");
 const booking = require("./booking");
+const notify = require("./notify");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -150,19 +158,20 @@ const uidsOf = (b) => [...new Set([b.userId, ...(b.playerIds || [])])]
 const firstName = (u) => (u.displayName || "").trim().split(/\s+/)[0];
 
 /**
- * Emails a reminder for each booking to its players and marks the booking.
+ * The evening before: emails everyone in each game but those who said "not
+ * coming", one push each (notify.eveningPushes), and marks the booking.
  * Returns how many emails went out.
  */
-async function remindBookings(transport, bookings, day, when) {
+async function remindBookings(transport, bookings, day) {
   if (!bookings.length) return 0;
   const users = await usersByUid(bookings.flatMap(uidsOf));
   const courts = await courtsById(bookings.map((b) => b.stadiumId));
   let sent = 0;
   for (const b of bookings) {
-    for (const uid of uidsOf(b)) {
+    for (const uid of notify.eveningEmailUids(b)) {
       const u = users[uid];
       if (!u || !u.email) continue; // guests and unknown accounts
-      const {subject, html} = reminderEmail({name: firstName(u), booking: b, day, court: courts[b.stadiumId], when});
+      const {subject, html} = reminderEmail({name: firstName(u), booking: b, day, court: courts[b.stadiumId], when: "tomorrow"});
       try {
         await sendMail(transport, {to: u.email, subject, html});
         sent++;
@@ -170,15 +179,23 @@ async function remindBookings(transport, bookings, day, when) {
         logger.error("reminder mail failed", {booking: b.id, uid, error: String(e)});
       }
     }
-    await push(uidsOf(b), {
-      title: `⏰ ${when === "today" ? "היום" : "מחר"} ${b.time} · ${b.stadiumName}`,
-      body: `תזכורת למשחק ביום ${day.dayName} ${day.key}. לא מגיעים? בטלו באפליקציה.`,
-      tag: `reminder-${b.id}`,
-    });
+    for (const {uid, msg} of notify.eveningPushes(b, b.id, day, (courts[b.stadiumId] || {}).maxPlayers)) {
+      await push([uid], msg);
+    }
     await admin.firestore().collection("bookings").doc(b.id)
       .set({reminderSentFor: day.key}, {merge: true}).catch(() => {});
   }
   return sent;
+}
+
+/** The lineup push for a draw (notify.lineupPushes). */
+async function pushLineup(b, bookingId) {
+  let players = 0;
+  for (const {uid, msg} of notify.lineupPushes(b, bookingId, dayOfKey(b.date))) {
+    await push([uid], msg);
+    players++;
+  }
+  logger.info("lineup pushed", {booking: bookingId, players});
 }
 
 exports.dailyCourtReport = onSchedule(
@@ -260,7 +277,7 @@ exports.gameReminders = onSchedule(
     const day = israelDay(1);
     const transport = mailer();
     const bookings = (await bookingsOn([day.key])).filter((b) => b.reminderSentFor !== day.key);
-    let sent = await remindBookings(transport, bookings, day, "tomorrow");
+    let sent = await remindBookings(transport, bookings, day);
 
     // Weekly fixed slots that belong to a player (approved requests).
     const fixed = (await fixedBlocks()).filter((f) => f.userId && fixedOn(f, day));
@@ -288,19 +305,33 @@ exports.gameReminders = onSchedule(
     logger.info("reminders sent", {sent, games: bookings.length, fixed: fixed.length});
   });
 
+// Two hours before a game, to everyone who said "coming". Runs every 15
+// minutes; each run takes the games starting 1:45-2:00 after its scheduled
+// time, so each game is in exactly one run. Goes out at night too.
 exports.sameDayReminders = onSchedule(
-  {schedule: "0 8-22 * * *", timeZone: "Asia/Jerusalem", secrets: [GMAIL_APP_PASSWORD]},
-  async () => {
-    const day = israelDay(0);
-    // Booked today (after last evening's reminders), starting in 1-3 hours.
-    const due = (await bookingsOn([day.key])).filter((b) => {
-      if (b.reminderSentFor === day.key) return false;
-      const m = minutesUntil(b.time);
-      return m !== null && m >= 45 && m <= 180;
-    });
-    if (!due.length) return;
-    const sent = await remindBookings(mailer(), due, day, "today");
-    logger.info("same-day reminders sent", {sent, games: due.length});
+  {schedule: "*/15 * * * *", timeZone: "Asia/Jerusalem"},
+  async (event) => {
+    const at = new Date(event.scheduleTime || Date.now());
+    const due = (await bookingsOn([israelDay(0, at).key, israelDay(1, at).key])).filter((b) => notify.dueSoon(b, at));
+    let pushes = 0;
+    for (const b of due) {
+      for (const {uid, msg} of notify.soonPushes(b, b.id)) {
+        await push([uid], msg);
+        pushes++;
+      }
+    }
+    if (due.length) logger.info("two-hours-before reminders", {games: due.length, pushes});
+  });
+
+// Lineups drawn between 23:00 and 08:00 wait for this run.
+exports.nightLineups = onSchedule(
+  {schedule: "0 8 * * *", timeZone: "Asia/Jerusalem"},
+  async (event) => {
+    const at = new Date(event.scheduleTime || Date.now());
+    const keys = Array.from({length: 15}, (_, i) => israelDay(i, at).key);
+    const drawn = (await bookingsOn(keys)).filter((b) => notify.drawnLastNight(b, at) && isUpcoming(b.date, b.time, at));
+    for (const b of drawn) await pushLineup(b, b.id);
+    logger.info("night lineups", {games: drawn.length});
   });
 
 /**
@@ -324,6 +355,7 @@ async function notifyWaitlist(transport, {stadiumId, dateKey, time, skipUids = [
         title: `🔔 התפנה! ${day.key} ${e.time}`,
         body: `${e.stadiumName} · מי שמזמין ראשון תופס`,
         tag: `waitlist-${d.id}`,
+        link: `${APP_URL}/?court=${encodeURIComponent(e.stadiumId || "")}`,
       });
     }
     if (u && u.email && !skipUids.includes(e.userId)) {
@@ -380,6 +412,7 @@ exports.onBookingCancelled = onDocumentDeleted(
       title: `❌ המשחק בוטל · ${day.key} ${b.time}`,
       body: `${b.stadiumName}. רוצים לשחק? אפשר להזמין שעה אחרת.`,
       tag: `cancel-${event.params.bookingId}`,
+      link: notify.linkOf(event.params.bookingId),
     });
     await pushCourtAdmins(b.stadiumId, {
       title: `הזמנה בוטלה · ${day.key} ${b.time}`,
@@ -418,6 +451,8 @@ exports.onFixedDateFreed = onDocumentUpdated(
   });
 
 // A booking changed:
+//  - the organizer drew the teams (drawnAt): everyone coming hears their team,
+//    unless it's 23:00-08:00 (then nightLineups sends it at 08:00);
 //  - someone joined the game: push to the booker;
 //  - the court admin marked "didn't show up" (or undid it): count it on the
 //    booker's profile and tell them. At NO_SHOW_LIMIT the rules stop them
@@ -427,6 +462,11 @@ exports.onBookingUpdated = onDocumentUpdated(
   async (event) => {
     const before = event.data.before.data() || {};
     const after = event.data.after.data() || {};
+
+    const at = new Date(event.time || Date.now());
+    if (notify.lineupNow(before, after, at) && isUpcoming(after.date, after.time, at)) {
+      await pushLineup(after, event.params.bookingId);
+    }
 
     const was = new Set(before.playerIds || []);
     const joinedIds = (after.playerIds || []).filter((u) => !was.has(u) && u !== after.userId);
@@ -438,6 +478,7 @@ exports.onBookingUpdated = onDocumentUpdated(
         title: `⚽ ${names.join(", ") || "שחקן"} הצטרף למשחק שלך`,
         body: `${after.stadiumName} · ${after.date} ${after.time} · ${count}${after.maxPlayers ? "/" + after.maxPlayers : ""} שחקנים`,
         tag: `join-${event.params.bookingId}`,
+        link: notify.linkOf(event.params.bookingId),
       });
     }
 
@@ -456,6 +497,7 @@ exports.onBookingUpdated = onDocumentUpdated(
     await push([uid], {
       title: "סומן שלא הגעת להזמנה",
       body: `${after.stadiumName} · ${after.date} ${after.time}. זו הפעם ה-${count} מתוך ${NO_SHOW_LIMIT}.`,
+      link: notify.linkOf(event.params.bookingId),
     });
     const users = await usersByUid([uid]);
     const u = users[uid];

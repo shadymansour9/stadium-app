@@ -17,7 +17,8 @@ import 'package:stadium_app/widgets/design/design.dart';
 
 class Saved {
   final answers = <String>[];
-  final teams = <(Map<String, String>, int)>[];
+  /// teams, size, and whether it was a draw (the server pushes the lineup).
+  final teams = <(Map<String, String>, int, bool)>[];
   final votes = <String>[];
 }
 
@@ -36,7 +37,7 @@ Future<Saved> pumpRoom(WidgetTester tester, Map<String, dynamic> b, {String uid 
       child: Directionality(textDirection: hebrew ? TextDirection.rtl : TextDirection.ltr, child: child!)),
     home: MatchRoomView(bookingId: 'b1', b: b, uid: uid, votes: votes,
       onAnswer: (v) async => saved.answers.add(v),
-      onTeams: (t, s) async => saved.teams.add((t, s)),
+      onTeams: (t, s, drawn) async => saved.teams.add((t, s, drawn)),
       onClearTeams: () async {},
       onVote: (id) async => saved.votes.add(id)),
   ));
@@ -107,6 +108,7 @@ void main() {
     await tester.tap(find.text('חמישיות'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(saved.teams.single.$2, 5);
+    expect(saved.teams.single.$3, isFalse, reason: 'a new size is not a draw');
     final t = saved.teams.single.$1;
     expect([for (final k in ['A', 'B', 'C']) t.values.where((v) => v == k).length], [5, 5, 8]);
   });
@@ -120,7 +122,15 @@ void main() {
     await tester.tap(find.text('הגרל קבוצות'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(saved.teams.single.$2, 7);
+    expect(saved.teams.single.$3, isTrue);
     expect(saved.teams.single.$1.keys.toSet(), {for (var i = 0; i < 6; i++) 'p$i'});
+  });
+
+  testWidgets('drawing again is a draw too', (tester) async {
+    final saved = await pumpRoom(tester, sampleMatch('match', now));
+    await tester.tap(find.text('הגרלה מחדש'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(saved.teams.single.$3, isTrue);
   });
 
   testWidgets('a player who is not the booker: no draw, no sizes to pick, no moving', (tester) async {
@@ -145,6 +155,7 @@ void main() {
     await tester.pumpAndSettle();
     final t = saved.teams.single.$1;
     expect((t['p12'], t['p0']), ('A', 'C'));
+    expect(saved.teams.single.$3, isFalse, reason: 'a move is not a draw');
   });
 
   for (final hebrew in [true, false]) {

@@ -89,7 +89,7 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
     uid: widget.variant == 'match-player' ? 'p3' : 'p0',
     votes: _votes,
     onAnswer: (v) => _set({'attending': {...(_b['attending'] as Map), if (widget.variant == 'match-player') 'p3': v else 'p0': v}}),
-    onTeams: (teams, size) => _set({'teams': teams, 'teamSize': size}),
+    onTeams: (teams, size, drawn) => _set({'teams': teams, 'teamSize': size}),
     onClearTeams: () => _set({'teams': <String, String>{}}),
     stats: (id) async => samplePlayerStats,
     onVote: (id) async => setState(() => _votes['p0'] = id),
