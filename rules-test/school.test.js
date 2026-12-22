@@ -691,6 +691,9 @@ describe("bookings privacy", () => {
     await assertFails(p1.collection("bookings").where("players", "array-contains", "Dana Levi").get());
     await assertSucceeds(admin("admin1@test.com").collection("bookings").where("stadiumId", "==", "s1").get());
     await assertFails(admin("admin2@test.com").collection("bookings").where("stadiumId", "==", "s1").get());
+    // By name the rules can't tell whose court it is: the app lists by stadiumId.
+    await assertFails(admin("admin1@test.com").collection("bookings").where("stadiumName", "==", "Court 1").get());
+    await assertSucceeds(admin(OWNER).collection("bookings").where("stadiumName", "==", "Court 1").get());
   });
 
   it("anyone signed in sees the public slot (no phone); only the owner writes it", async () => {
@@ -710,6 +713,31 @@ describe("bookings privacy", () => {
     await assertSucceeds(join(1));
     await assertSucceeds(parent(1).doc("bookings/b1").get());
     await assertFails(join(2));
+  });
+});
+
+describe("courts: who edits a court's details", () => {
+  beforeEach(async () => {
+    await seed({
+      "stadiums/s1": {name: "Court 1", venueId: "v1", type: "padel", pricePerHour: 300, openTime: "08:00", closeTime: "23:00"},
+      "stadiums/s2": {name: "Court 2", venueId: "v2", type: "padel"},
+    });
+  });
+
+  it("the owner renames a court and changes its details", async () => {
+    await assertSucceeds(admin(OWNER).doc("stadiums/s1").update({name: "Court One", pricePerHour: 350, address: "1 Main St"}));
+  });
+
+  it("the court's admin changes its details, not another court's", async () => {
+    // An unchanged name is no change, so sending it along is fine.
+    await assertSucceeds(admin("admin1@test.com").doc("stadiums/s1").update({name: "Court 1", pricePerHour: 350, openTime: "09:00"}));
+    await assertFails(admin("admin2@test.com").doc("stadiums/s1").update({pricePerHour: 350}));
+    await assertFails(parent(0).doc("stadiums/s1").update({pricePerHour: 1}));
+  });
+
+  it("the court's admin can't rename it (only the owner, for now)", async () => {
+    await assertFails(admin("admin1@test.com").doc("stadiums/s1").update({name: "Court One"}));
+    await assertFails(admin("admin1@test.com").doc("stadiums/s1").update({name: "Court One", pricePerHour: 350}));
   });
 });
 
