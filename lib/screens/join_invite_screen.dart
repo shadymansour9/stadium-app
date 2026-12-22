@@ -15,9 +15,12 @@ import '../widgets/design/design.dart';
 import 'login_screen.dart';
 
 // ==================== JOIN FROM A LINK ====================
-// What ?join=<booking id> opens, in the app and on the website: the game
-// (from its public copy, booking_slots) and three answers. No code to type;
-// that's the Join tab. Already in the game: straight to the match room.
+// What ?join=<booking id> opens, in the app and on the website: whose game,
+// when and who's on the list (from its public copy, booking_slots), then
+// one question, "put you on the list?". Yes or maybe puts them in and opens
+// the match room with where they stand on top; "not this time" goes Home.
+// No code to type; that's the Join tab. Already in the game: straight to
+// the match room.
 
 enum InviteState { open, inGame, full, cancelled, past, signedOut }
 
@@ -28,6 +31,16 @@ int inviteLimit(Map<String, dynamic> b) => (b['maxPlayers'] as num?)?.toInt() ??
 /// First names of who's in, in sign-up order.
 List<String> invitePlayers(Map<String, dynamic> b) =>
     [for (final n in (b['players'] as List?) ?? const []) if ('$n'.trim().isNotEmpty) '$n'.trim()];
+
+/// Who's on the list in one line: the first [shown] names, then "ועוד X"
+/// for the rest of the [count] players (names or not).
+String inviteNames(List<String> names, int count, {int shown = 6}) {
+  final first = names.take(shown).toList();
+  final more = count - first.length;
+  if (first.isEmpty) return '';
+  final list = first.join(', ');
+  return more > 0 ? tr('$list ועוד $more', '$list and $more more') : list;
+}
 
 int inviteCount(Map<String, dynamic> b) {
   final ids = (b['playerIds'] as List?) ?? const [];
@@ -76,7 +89,8 @@ class InviteBackend {
   Future<String?> join(Map<String, dynamic> b, String answer) => joinBooking(b, answer: answer);
   /// Guests are asked to sign in, accounts without a phone to add one.
   Future<bool> account(BuildContext context) => requireAccount(context);
-  Widget room(String bookingId) => MatchRoomScreen(bookingId: bookingId);
+  /// [joinedAs]: the answer they just joined with (the confirmation on top).
+  Widget room(String bookingId, {String? joinedAs}) => MatchRoomScreen(bookingId: bookingId, joined: joinedAs != null);
   Widget signIn() => const LoginScreen();
 }
 
@@ -87,13 +101,15 @@ class JoinInviteScreen extends StatefulWidget {
   final String bookingId;
   /// Today, for the preview and the tests.
   final DateTime? now;
-  const JoinInviteScreen({super.key, required this.bookingId, this.now});
+  /// Sample data for the design preview; else [inviteBackend].
+  final InviteBackend? backend;
+  const JoinInviteScreen({super.key, required this.bookingId, this.now, this.backend});
   @override
   State<JoinInviteScreen> createState() => _JoinInviteScreenState();
 }
 
 class _JoinInviteScreenState extends State<JoinInviteScreen> {
-  InviteBackend get _api => inviteBackend;
+  InviteBackend get _api => widget.backend ?? inviteBackend;
   Map<String, dynamic>? _b;
   InviteState? _state;
   bool _failed = false;
@@ -126,7 +142,8 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     }
   }
 
-  void _toRoom() => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => _api.room(widget.bookingId)));
+  void _toRoom({String? joinedAs}) => Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => _api.room(widget.bookingId, joinedAs: joinedAs)));
 
   void _home() => Navigator.of(context).popUntil((r) => r.isFirst);
 
@@ -146,7 +163,7 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     final err = await _api.join(_b!, answer);
     if (!mounted) return;
     if (err == null) {
-      _toRoom();
+      _toRoom(joinedAs: answer);
       return;
     }
     setState(() { _saving = null; _error = err; });
@@ -204,13 +221,11 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     final players = invitePlayers(b);
     final count = inviteCount(b);
     final limit = inviteLimit(b);
+    final names = inviteNames(players, count);
     final busy = _saving != null;
     return PageList(maxWidth: 480, children: [
-      Text(tr('הוזמנת למשחק', "You're invited to a game"), style: t.h1),
-      if (organizer.isNotEmpty) ...[
-        const SizedBox(height: AppSpace.s4),
-        Text('${tr('מארגן', 'Organizer')}: $organizer', style: t.label),
-      ],
+      Text(organizer.isEmpty ? tr('הוזמנת למשחק', "You're invited to a game")
+          : tr('הוזמנת למשחק של $organizer', "You're invited to $organizer's game"), style: t.h1),
       const SizedBox(height: AppSpace.s16),
       StadiumCard(semanticsId: 'invite_card', child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -232,14 +247,21 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
             Text(tr('שחקנים', 'players'), style: t.caption),
           ])),
         ]),
-        const SizedBox(height: AppSpace.s16),
-        Row(children: [
-          if (players.isNotEmpty) ...[
-            AvatarStack(names: players, max: 5),
-            const SizedBox(width: AppSpace.s8),
-          ],
-          Expanded(child: Text(missingLabel(limit - count), style: t.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        ]),
+        if (names.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s16),
+          Divider(height: 1, color: c.border),
+          const SizedBox(height: AppSpace.s16),
+          Text(tr('ברשימה', 'On the list'), style: t.label),
+          const SizedBox(height: AppSpace.s8),
+          Semantics(identifier: 'invite_names', container: true, child: Row(children: [
+            // No "+N" circle: the names line says how many more.
+            AvatarStack(names: players.take(4).toList(), max: 4),
+            const SizedBox(width: AppSpace.s12),
+            Expanded(child: Text(names, style: t.bodyStrong, maxLines: 2, overflow: TextOverflow.ellipsis)),
+          ])),
+        ],
+        const SizedBox(height: AppSpace.s12),
+        Text(missingLabel(limit - count), style: t.label),
       ])),
       const SizedBox(height: AppSpace.s24),
       if (_error.isNotEmpty && !full) ...[
@@ -252,18 +274,18 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
         const SizedBox(height: AppSpace.s16),
         ButtonWidth(child: SecondaryButton(label: tr('לדף הבית', 'Go to Home'), semanticsId: 'invite_home', onPressed: _home)),
       ] else ...[
-        Text(tr('אתה מגיע?', 'Are you coming?'), style: t.bodyStrong),
+        Semantics(header: true, child: Text(tr('להכניס אותך לרשימה?', 'Put you on the list?'), style: t.h2)),
+        const SizedBox(height: AppSpace.s4),
+        Text(tr('אפשר לשנות את התשובה אחר כך בחדר המשחק.', 'You can change your answer later in the match room.'), style: t.label),
+        const SizedBox(height: AppSpace.s16),
+        ButtonWidth(child: PrimaryButton(label: tr('כן, אני מגיע', "Yes, I'm in"), semanticsId: 'invite_yes',
+          loading: _saving == kAttendYes, onPressed: busy ? null : () => _answer(kAttendYes))),
         const SizedBox(height: AppSpace.s12),
-        ButtonWidth(maxWidth: ButtonWidth.pair, child: Row(children: [
-          Expanded(child: PrimaryButton(label: tr('מגיע', "I'm in"), semanticsId: 'invite_yes',
-            loading: _saving == kAttendYes, onPressed: busy ? null : () => _answer(kAttendYes))),
-          const SizedBox(width: AppSpace.s12),
-          Expanded(child: SecondaryButton(label: tr('אולי', 'Maybe'), semanticsId: 'invite_maybe',
-            onPressed: busy ? null : () => _answer(kAttendMaybe))),
-        ])),
+        ButtonWidth(child: SecondaryButton(label: tr('אולי', 'Maybe'), semanticsId: 'invite_maybe',
+          onPressed: busy ? null : () => _answer(kAttendMaybe))),
         const SizedBox(height: AppSpace.s8),
-        Center(child: GhostButton(label: tr('לא עכשיו', 'Not now'), semanticsId: 'invite_not_now',
-          onPressed: busy ? null : () => Navigator.of(context).maybePop())),
+        Center(child: GhostButton(label: tr('לא הפעם', 'Not this time'), semanticsId: 'invite_not_now',
+          onPressed: busy ? null : _home)),
       ],
     ]);
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../home/attendance.dart' show kAttendMaybe, kAttendYes;
 import '../home/match_room.dart';
 import '../home/player_stats.dart';
 import '../home/match_teams.dart';
@@ -19,6 +20,10 @@ import '../services/lang.dart';
 //   #/design-preview/match-player   what a player who isn't the booker sees
 //   #/design-preview/match-vote     the game is over: the MVP vote
 //   #/design-preview/match-over     the MVP on the pitch
+//   #/design-preview/match-joined          just joined from a link: spot 12 of 15
+//   #/design-preview/match-joined-maybe    just joined as "maybe"
+//   #/design-preview/match-joined-waiting  just joined past three full teams
+//   #/design-preview/invite                the invite a link opens (join_invite_screen.dart)
 
 class MatchPreviewScreen extends StatefulWidget {
   final String variant;
@@ -66,12 +71,45 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
   };
 }
 
+/// The player who joins in the joined previews.
+const kJoinedId = 'me';
+
+/// The game a link invites to, as the room has it before anyone joins: 11 on
+/// the list, teams not drawn ([waiting]: 20, three full teams of five drawn).
+Map<String, dynamic> sampleBeforeJoin(DateTime now, {bool waiting = false}) {
+  final b = sampleMatch(waiting ? 'match-waiting' : 'match-empty', now);
+  if (waiting) return b;
+  final ids = (b['playerIds'] as List).take(11).toList();
+  return {
+    ...b,
+    'playerIds': ids,
+    'players': (b['players'] as List).take(11).toList(),
+    'roster': {for (final id in ids) id: (b['roster'] as Map)[id]},
+    'attending': {for (final e in (b['attending'] as Map).entries) if (ids.contains(e.key)) e.key: e.value},
+  };
+}
+
+/// [kJoinedId] just joined from a link: match-joined (coming),
+/// match-joined-maybe, match-joined-waiting (coming, past three teams).
+Map<String, dynamic> sampleJoined(String variant, DateTime now) {
+  final b = sampleBeforeJoin(now, waiting: variant == 'match-joined-waiting');
+  return {
+    ...b,
+    'playerIds': [...b['playerIds'] as List, kJoinedId],
+    'players': [...b['players'] as List, 'שחר לוי'],
+    'roster': {...b['roster'] as Map, kJoinedId: 'שחר לוי'},
+    'attending': {...b['attending'] as Map, kJoinedId: variant == 'match-joined-maybe' ? kAttendMaybe : kAttendYes},
+  };
+}
+
 /// Made-up numbers for the player card.
 const samplePlayerStats = PlayerStats(games: 24, mvp: 5, promised: 25, came: 23, sports: [kSportFootball, kSportPadel],
   venue: 'מגרש מרכזי', teammates: [('מוחמד עלי', 18), ('דניאל לוי', 15), ('רמי חדד', 11)]);
 
 class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
-  late Map<String, dynamic> _b = sampleMatch(widget.variant, DateTime.now());
+  bool get _joined => widget.variant.startsWith('match-joined');
+  String get _uid => _joined ? kJoinedId : widget.variant == 'match-player' ? 'p3' : 'p0';
+  late Map<String, dynamic> _b = _joined ? sampleJoined(widget.variant, DateTime.now()) : sampleMatch(widget.variant, DateTime.now());
   late final Map<String, String> _votes = {
     if (widget.variant == 'match-over') ...{'p0': 'p1', 'p2': 'p1', 'p3': 'p1', 'p4': 'p8'},
     if (widget.variant == 'match-vote') 'p2': 'p1',
@@ -86,9 +124,10 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
   Widget build(BuildContext context) => MatchRoomView(
     bookingId: 'preview',
     b: _b,
-    uid: widget.variant == 'match-player' ? 'p3' : 'p0',
+    uid: _uid,
     votes: _votes,
-    onAnswer: (v) => _set({'attending': {...(_b['attending'] as Map), if (widget.variant == 'match-player') 'p3': v else 'p0': v}}),
+    joined: _joined,
+    onAnswer: (v) => _set({'attending': {...(_b['attending'] as Map), _uid: v}}),
     onTeams: (teams, size, drawn) => _set({'teams': teams, 'teamSize': size}),
     onClearTeams: () => _set({'teams': <String, String>{}}),
     stats: (id) async => samplePlayerStats,

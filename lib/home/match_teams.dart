@@ -146,6 +146,51 @@ Lineup lineupOf(Map<String, dynamic> b) {
   );
 }
 
+/// What the room says to a player who just joined from a link.
+enum JoinedKind {
+  /// On the list: [JoinedNote.place] of [JoinedNote.of].
+  listed,
+  /// Coming, but past three full teams: number [JoinedNote.place] in line.
+  waiting,
+  /// Said "maybe": on the list, not in the teams.
+  maybe,
+}
+
+class JoinedNote {
+  final JoinedKind kind;
+  final int place;
+  final int of;
+  /// The team they're in, once drawn ('A' / 'B' / 'C').
+  final String? team;
+  const JoinedNote(this.kind, {this.place = 0, this.of = 0, this.team});
+  @override
+  bool operator ==(Object other) =>
+      other is JoinedNote && other.kind == kind && other.place == place && other.of == of && other.team == team;
+  @override
+  int get hashCode => Object.hash(kind, place, of, team);
+  @override
+  String toString() => 'JoinedNote(${kind.name}, $place/$of, $team)';
+}
+
+/// Where [uid] stands in the game, from the booking as it is now (so it
+/// follows a change of answer). Null: not in the game, not coming or no
+/// answer. [racket]: two sides and everyone plays, nobody waits.
+JoinedNote? joinedNote(Map<String, dynamic> b, String uid, {bool racket = false}) {
+  final l = lineupOf(b);
+  final place = l.order.indexOf(uid);
+  if (place < 0) return null;
+  final answer = bookingAttendance(b)[uid];
+  if (answer == kAttendMaybe) return const JoinedNote(JoinedKind.maybe);
+  if (answer != kAttendYes) return null;
+  if (!racket) {
+    // Drawn: as the bench shows it. Not drawn yet: the draw takes three
+    // full teams in sign-up order, the rest wait.
+    final waiting = l.drawn ? l.waiting.indexOf(uid) : l.coming.indexOf(uid) - l.size * 3;
+    if (waiting >= 0) return JoinedNote(JoinedKind.waiting, place: waiting + 1);
+  }
+  return JoinedNote(JoinedKind.listed, place: place + 1, of: bookingMaxPlayers(b), team: l.teamOf(uid));
+}
+
 /// First names for the pitch; two players with the same one get a letter of
 /// their last name ("מוחמד ח").
 Map<String, String> shortNames(Map<String, String> roster) {

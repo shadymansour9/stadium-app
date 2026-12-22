@@ -23,7 +23,7 @@ class Saved {
 }
 
 Future<Saved> pumpRoom(WidgetTester tester, Map<String, dynamic> b, {String uid = 'p0', Map<String, String> votes = const {},
-    bool light = false, bool hebrew = true, bool still = true, Size size = const Size(390, 2400)}) async {
+    bool light = false, bool hebrew = true, bool still = true, Size size = const Size(390, 2400), bool joined = false}) async {
   isHebrew = hebrew;
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -35,7 +35,7 @@ Future<Saved> pumpRoom(WidgetTester tester, Map<String, dynamic> b, {String uid 
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: still),
       child: Directionality(textDirection: hebrew ? TextDirection.rtl : TextDirection.ltr, child: child!)),
-    home: MatchRoomView(bookingId: 'b1', b: b, uid: uid, votes: votes,
+    home: MatchRoomView(bookingId: 'b1', b: b, uid: uid, votes: votes, joined: joined,
       onAnswer: (v) async => saved.answers.add(v),
       onTeams: (t, s, drawn) async => saved.teams.add((t, s, drawn)),
       onClearTeams: () async {},
@@ -163,7 +163,8 @@ void main() {
       await pumpRoom(tester, sampleMatch('match', now), hebrew: hebrew);
       final pitch = tester.getRect(find.byType(MatchPitch));
       double x(String name) => tester.getCenter(find.descendant(of: find.byType(MatchPitch), matching: find.text(name))).dx;
-      final keeperA = x('יוסי'), keeperB = x('אלון');
+      // The booker (p0, "you") keeps goal for A.
+      final keeperA = x(hebrew ? 'אתה' : 'You'), keeperB = x('אלון');
       if (hebrew) {
         expect(keeperA, greaterThan(pitch.center.dx));
         expect(keeperB, lessThan(pitch.center.dx));
@@ -234,6 +235,92 @@ void main() {
     await pumpRoom(tester, sampleMatch('match', now));
     await tester.pumpAndSettle();
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  group('just joined from a link', () {
+    Finder card() => find.bySemanticsIdentifier('room_joined');
+    Future<void> joined(WidgetTester tester, String variant, {Map<String, dynamic>? b}) =>
+        pumpRoom(tester, b ?? sampleJoined(variant, now), uid: kJoinedId, joined: true);
+
+    testWidgets('coming: on the list, your spot of the limit, on top of the room', (tester) async {
+      await joined(tester, 'match-joined'); // 11 in the game, limit 15
+      expect(find.descendant(of: card(), matching: find.text('נכנסת לרשימה · מקום 12 מתוך 15')), findsOneWidget);
+      expect(find.descendant(of: card(), matching: find.text('אישרת הגעה. אפשר לשנות את התשובה כאן בחדר.')), findsOneWidget);
+      expect(tester.getRect(card()).bottom, lessThanOrEqualTo(tester.getRect(find.bySemanticsIdentifier('match_header')).top));
+      expect(find.textContaining('✅'), findsNothing, reason: 'no emojis (DESIGN.md)');
+      expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+    });
+
+    testWidgets('maybe: says so', (tester) async {
+      await joined(tester, 'match-joined-maybe');
+      expect(find.descendant(of: card(), matching: find.text('סומנת כאולי')), findsOneWidget);
+      expect(find.descendant(of: card(), matching: find.text('אתה ברשימה, אבל לא בקבוצות עד שתסמן מגיע.')), findsOneWidget);
+    });
+
+    testWidgets('past three full teams: waiting, and your number', (tester) async {
+      await joined(tester, 'match-joined-waiting'); // 17 coming in fives: two waiting before you
+      expect(find.descendant(of: card(), matching: find.text('נכנסת לרשימה · בהמתנה, מקום 3')), findsOneWidget);
+      final waiting = find.bySemanticsIdentifier('match_bench');
+      expect(find.descendant(of: waiting, matching: find.text('אתה')), findsOneWidget);
+    });
+
+    testWidgets('once drawn, the team you are in', (tester) async {
+      final b = sampleJoined('match-joined', now)
+        ..['teamSize'] = 5
+        ..['teams'] = {'p0': 'A', 'p1': 'B', 'p2': 'A', 'p3': 'B', 'p4': 'A', 'p5': 'A'};
+      await joined(tester, '', b: b); // A has 4, B 2: you join B, as the pitch shows
+      expect(find.descendant(of: card(), matching: find.text('אתה בקבוצה ב׳')), findsOneWidget);
+      expect(find.descendant(of: find.byType(MatchPitch), matching: find.text('אתה')), findsOneWidget);
+    });
+
+    testWidgets('follows the answer: "not coming" takes it away', (tester) async {
+      final b = sampleJoined('match-joined', now);
+      (b['attending'] as Map)[kJoinedId] = 'no';
+      await joined(tester, '', b: b);
+      expect(card(), findsNothing);
+    });
+
+    testWidgets('closes; and opening the room any other way shows none', (tester) async {
+      await joined(tester, 'match-joined');
+      await tester.tap(find.descendant(of: card(), matching: find.byTooltip('סגור')));
+      await tester.pump();
+      expect(card(), findsNothing);
+      await pumpRoom(tester, sampleJoined('match-joined', now), uid: kJoinedId);
+      expect(card(), findsNothing);
+    });
+
+    testWidgets('in English', (tester) async {
+      await pumpRoom(tester, sampleJoined('match-joined', now), uid: kJoinedId, joined: true, hebrew: false);
+      expect(find.text("You're on the list · spot 12 of 15"), findsOneWidget);
+    });
+  });
+
+  group('"you" in the room', () {
+    testWidgets('not drawn yet: your row says "אתה" on the accent tint', (tester) async {
+      await pumpRoom(tester, sampleJoined('match-joined', now), uid: kJoinedId);
+      final row = find.bySemanticsIdentifier('answers_yes');
+      expect(find.descendant(of: row, matching: find.text('אתה')), findsOneWidget);
+      expect(find.descendant(of: row, matching: find.text('שחר לוי')), findsNothing);
+      expect(find.textContaining('(אתה)'), findsNothing);
+      final tint = tester.widget<DecoratedBox>(find.ancestor(of: find.text('אתה'), matching: find.byType(DecoratedBox)).first);
+      expect((tint.decoration as BoxDecoration).color, AppColors.dark.accentSoft);
+    });
+
+    testWidgets('on the pitch: "אתה" instead of your name', (tester) async {
+      await pumpRoom(tester, sampleMatch('match', now), uid: 'p1'); // מוחמד, team B
+      final pitch = find.byType(MatchPitch);
+      expect(find.descendant(of: pitch, matching: find.text('אתה')), findsOneWidget);
+      expect(find.descendant(of: pitch, matching: find.text('מוחמד')), findsNothing);
+      expect(find.descendant(of: pitch, matching: find.text('דניאל')), findsOneWidget);
+      expect(find.bySemanticsLabel('מוחמד, אתה'), findsOneWidget);
+    });
+
+    testWidgets('on the bench and in a maybe row', (tester) async {
+      await pumpRoom(tester, sampleMatch('match', now), uid: 'p12');
+      expect(find.descendant(of: find.bySemanticsIdentifier('match_bench'), matching: find.text('אתה')), findsOneWidget);
+      await pumpRoom(tester, sampleMatch('match-waiting', now), uid: 'p17'); // ניר, maybe
+      expect(find.descendant(of: find.bySemanticsIdentifier('answers_maybe'), matching: find.text('אתה')), findsOneWidget);
+    });
   });
 
   group('send to WhatsApp', () {
@@ -308,6 +395,14 @@ void main() {
     for (final (light, hebrew, width) in [(false, true, 360.0), (true, false, 390.0), (true, true, 1440.0)]) {
       testWidgets('$v fits (${light ? 'light' : 'dark'}, ${hebrew ? 'he' : 'en'}, $width)', (tester) async {
         await pumpRoom(tester, sampleMatch(v, now), light: light, hebrew: hebrew, size: Size(width, 2400));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+  for (final v in ['match-joined', 'match-joined-maybe', 'match-joined-waiting']) {
+    for (final (light, hebrew, width) in [(false, true, 320.0), (true, false, 390.0), (true, true, 1440.0)]) {
+      testWidgets('$v fits (${light ? 'light' : 'dark'}, ${hebrew ? 'he' : 'en'}, $width)', (tester) async {
+        await pumpRoom(tester, sampleJoined(v, now), uid: kJoinedId, joined: true, light: light, hebrew: hebrew, size: Size(width, 2400));
         expect(tester.takeException(), isNull);
       });
     }

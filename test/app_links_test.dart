@@ -164,7 +164,7 @@ void main() {
       linksReady = true;
       openAppLink(Uri.parse('https://stadium-d5b5f.web.app/?join=b1'));
       await tester.pumpAndSettle();
-      expect(find.text('הוזמנת למשחק'), findsOneWidget);
+      expect(find.text('הוזמנת למשחק של יוסי'), findsOneWidget);
       expect(pendingJoinBookingId, isNull);
       appNavigatorKey.currentState!.pop();
       await tester.pumpAndSettle();
@@ -190,7 +190,7 @@ void main() {
       // all end with openPendingJoin).
       openPendingJoin(appNavigatorKey.currentState!);
       await tester.pumpAndSettle();
-      expect(find.text('הוזמנת למשחק'), findsOneWidget);
+      expect(find.text('הוזמנת למשחק של יוסי'), findsOneWidget);
     });
   });
 }

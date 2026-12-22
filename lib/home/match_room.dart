@@ -31,7 +31,9 @@ export 'attendance.dart' show bookingRoster, bookingOver, mvpOpen;
 
 class MatchRoomScreen extends StatelessWidget {
   final String bookingId;
-  const MatchRoomScreen({super.key, required this.bookingId});
+  /// Just joined from a link: the confirmation on top (where they stand).
+  final bool joined;
+  const MatchRoomScreen({super.key, required this.bookingId, this.joined = false});
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +53,7 @@ class MatchRoomScreen extends StatelessWidget {
         }
         final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
         MatchRoomView view(Map<String, String> votes) => MatchRoomView(
-          bookingId: bookingId, b: b, uid: uid, votes: votes,
+          bookingId: bookingId, b: b, uid: uid, votes: votes, joined: joined,
           onAnswer: (v) => setAttendance(bookingId, uid, v),
           // drawnAt only on a draw: the server pushes the lineup to everyone coming.
           onTeams: (teams, size, drawn) => ref.update({'teams': teams, 'teamSize': size,
@@ -97,6 +99,8 @@ class MatchRoomView extends StatefulWidget {
   final String uid;
   final Map<String, String> votes;
   final DateTime? now;
+  /// Just joined from a link: the confirmation on top of the room.
+  final bool joined;
   final Future<void> Function(String value) onAnswer;
   /// [drawn]: a new draw (the draw button), not a move or a new team size.
   final Future<void> Function(Map<String, String> teams, int size, bool drawn) onTeams;
@@ -105,7 +109,7 @@ class MatchRoomView extends StatefulWidget {
   /// The numbers on a player's card; null leaves them out.
   final Future<PlayerStats> Function(String id)? stats;
   const MatchRoomView({super.key, required this.bookingId, required this.b, required this.uid, required this.votes,
-    this.now, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats});
+    this.now, this.joined = false, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats});
   @override
   State<MatchRoomView> createState() => _MatchRoomViewState();
 }
@@ -116,6 +120,8 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   bool _savingTeams = false;
   /// The size picked before the first draw, until the teams are saved.
   int? _pickedSize;
+  /// The "you're on the list" card was closed.
+  bool _joinedClosed = false;
 
   Map<String, dynamic> get _b => widget.b;
   String get _uid => widget.uid;
@@ -237,6 +243,67 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     builder: (ctx) => SingleChildScrollView(child: BookingSharePanel(
       bookingId: widget.bookingId, code: '${_b['bookingCode'] ?? ''}', summary: _summary)));
 
+  // ---------- just joined ----------
+
+  /// On top of the room after joining from a link: where you stand, from the
+  /// booking as it is now (it follows a change of answer).
+  Widget _joinedCard(JoinedNote n) {
+    final c = context.colors;
+    final t = context.text;
+    final team = n.team;
+    final (IconData icon, Color color, String title, String line) = switch (n.kind) {
+      JoinedKind.listed => (Icons.check_circle_rounded, c.accentText,
+        tr('נכנסת לרשימה · מקום ${n.place} מתוך ${n.of}', "You're on the list · spot ${n.place} of ${n.of}"),
+        team == null
+            ? tr('אישרת הגעה. אפשר לשנות את התשובה כאן בחדר.', "You said you're coming. You can change your answer here.")
+            : tr('אתה ב${teamName(team)}${team == kTeamC ? ' · על הספסל' : ''}',
+                 "You're in ${teamName(team)}${team == kTeamC ? ' · on the bench' : ''}")),
+      JoinedKind.waiting => (Icons.hourglass_top_rounded, c.warning,
+        tr('נכנסת לרשימה · בהמתנה, מקום ${n.place}', "You're on the list · waiting, number ${n.place}"),
+        tr('שלוש הקבוצות מלאות. מי שמוותר מפנה מקום לבא בתור.', 'The three teams are full. When someone drops out, the next in line moves up.')),
+      JoinedKind.maybe => (Icons.help_outline_rounded, c.warning,
+        tr('סומנת כאולי', 'Marked as maybe'),
+        tr('אתה ברשימה, אבל לא בקבוצות עד שתסמן מגיע.', "You're on the list, but not in the teams until you say you're coming.")),
+    };
+    return Semantics(identifier: 'room_joined', container: true, liveRegion: true, child: Container(
+      padding: const EdgeInsetsDirectional.only(start: AppSpace.s16, top: AppSpace.s4, bottom: AppSpace.s4),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: color, width: 1.5),
+      ),
+      child: Row(children: [
+        Icon(icon, color: color, size: AppSize.icon),
+        const SizedBox(width: AppSpace.s12),
+        Expanded(child: Padding(
+          padding: const EdgeInsetsDirectional.symmetric(vertical: AppSpace.s12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: t.bodyStrong.tabular),
+            const SizedBox(height: AppSpace.s4),
+            Text(line, style: t.label),
+          ]),
+        )),
+        IconButton(
+          icon: Icon(Icons.close_rounded, size: 20, color: c.textSecondary),
+          tooltip: tr('סגור', 'Close'),
+          onPressed: () => setState(() => _joinedClosed = true),
+        ),
+      ]),
+    ));
+  }
+
+  /// Your own place in a list: "אתה" on the accent tint (lime is for "you").
+  Widget _youTag({Widget? avatar}) => DecoratedBox(
+    decoration: BoxDecoration(color: context.colors.accentSoft, borderRadius: BorderRadius.circular(AppRadius.full)),
+    child: Padding(
+      padding: EdgeInsetsDirectional.only(start: avatar == null ? AppSpace.s8 : 0, end: AppSpace.s8),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (avatar != null) ...[avatar, const SizedBox(width: AppSpace.s8)],
+        Text(tr('אתה', 'You'), style: context.text.label.copyWith(color: context.colors.accentText)),
+      ]),
+    ),
+  );
+
   // ---------- pieces ----------
 
   Widget _header(DateTime now) {
@@ -343,7 +410,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
         const PitchLegend(),
         const SizedBox(height: AppSpace.s8),
         MatchPitch(
-          a: l.a, b: l.b, names: names, mvp: mvp,
+          a: l.a, b: l.b, names: names, mvp: mvp, me: _uid,
           onPlayer: (id) => _openPlayer(l, id),
           emptyText: l.drawn ? null : canEdit
               ? tr('עוד לא הוגרלו קבוצות. ההגרלה כוללת רק את מי שאישר הגעה.', 'No teams yet. The draw uses only players who said they are coming.')
@@ -426,14 +493,22 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   }
 
   /// A circle with the name under it; without a [color], the neutral one.
+  /// Yours says "אתה" on the accent tint.
   Widget _face(Lineup l, String id, String name, {Color? color, bool ring = false}) => InkWell(
     onTap: () => _openPlayer(l, id),
     borderRadius: BorderRadius.circular(AppRadius.sm),
     child: SizedBox(width: AppSize.touch, child: Column(mainAxisSize: MainAxisSize.min, children: [
       AppAvatar(name: name, color: color, ring: ring),
       const SizedBox(height: AppSpace.s4),
-      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-        style: context.text.caption.copyWith(color: context.colors.textPrimary)),
+      if (id == _uid)
+        DecoratedBox(
+          decoration: BoxDecoration(color: context.colors.accentSoft, borderRadius: BorderRadius.circular(AppRadius.sm)),
+          child: Padding(padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.s4),
+            child: Text(tr('אתה', 'You'), maxLines: 1, textAlign: TextAlign.center,
+              style: context.text.caption.copyWith(color: context.colors.accentText))))
+      else
+        Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+          style: context.text.caption.copyWith(color: context.colors.textPrimary)),
     ])),
   );
 
@@ -451,12 +526,11 @@ class _MatchRoomViewState extends State<MatchRoomView> {
             InkWell(
               onTap: () => _openPlayer(l, p),
               borderRadius: BorderRadius.circular(AppRadius.full),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
+              child: p == _uid ? _youTag(avatar: AppAvatar(name: _roster[p] ?? '', size: 24)) : Row(mainAxisSize: MainAxisSize.min, children: [
                 AppAvatar(name: _roster[p] ?? '', size: 24),
                 const SizedBox(width: AppSpace.s8),
                 ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: Text(
-                  '${_roster[p]}${p == _uid ? tr(' (אתה)', ' (you)') : ''}',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: t.label.copyWith(color: c.textPrimary))),
+                  '${_roster[p]}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.label.copyWith(color: c.textPrimary))),
               ]),
             ),
         ]),
@@ -529,6 +603,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final showMvp = over && widget.votes.isNotEmpty && (!open || widget.votes.containsKey(_uid));
     final mvp = showMvp ? mvpTally(widget.votes).winners : const <String>[];
     final court = stadiumById((_b['stadiumId'] as String?) ?? '');
+    final joined = widget.joined && !_joinedClosed && !over ? joinedNote(_b, _uid, racket: _racket) : null;
 
     return MatchRoomFrame(
       actions: [
@@ -549,6 +624,10 @@ class _MatchRoomViewState extends State<MatchRoomView> {
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (joined != null) ...[
+                _joinedCard(joined),
+                const SizedBox(height: AppSpace.s12),
+              ],
               _header(now),
               if (amIn && !over) ...[
                 const SizedBox(height: AppSpace.s16),

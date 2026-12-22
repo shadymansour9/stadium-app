@@ -171,7 +171,7 @@ void main() {
         expect(find.text('ההרכבים מוכנים\nאתה בקבוצה א׳'), findsOneWidget);
         await tester.tap(find.text('פתח'));
         await tester.pumpAndSettle();
-        expect(find.text('הוזמנת למשחק'), findsOneWidget);
+        expect(find.text('הוזמנת למשחק של יוסי'), findsOneWidget);
       });
 
       testWidgets('nothing to open: no "Open"', (tester) async {

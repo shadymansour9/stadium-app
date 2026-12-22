@@ -1,5 +1,6 @@
 // Match room teams: the draw, the bench and its waiting list, changing the
-// team size, "maybe", and the player limit.
+// team size, "maybe", the player limit, and where someone who just joined
+// stands.
 
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
@@ -181,5 +182,41 @@ void main() {
   test('short names: first name, a letter more when two share it', () {
     expect(shortNames({'a': 'מוחמד עלי', 'b': 'מוחמד חדד', 'c': 'Dana Levi', 'd': 'Avi'}),
       {'a': 'מוחמד ע', 'b': 'מוחמד ח', 'c': 'Dana', 'd': 'Avi'});
+  });
+
+  group('just joined: where you stand', () {
+    test('coming: your place on the list of the limit', () {
+      expect(joinedNote(game('yyymy-y', max: 15), 'p6'), const JoinedNote(JoinedKind.listed, place: 7, of: 15));
+      expect(joinedNote(game('y', max: 15), 'p0'), const JoinedNote(JoinedKind.listed, place: 1, of: 15));
+    });
+
+    test('coming after the draw: and your team', () {
+      final b = game('yyyyy', size: 5, teams: {'p0': 'A', 'p1': 'B', 'p2': 'A', 'p3': 'B'}, max: 15);
+      expect(joinedNote(b, 'p4'), const JoinedNote(JoinedKind.listed, place: 5, of: 15, team: 'A'));
+      final full = game('y' * 11, size: 5, teams: {for (var i = 0; i < 10; i++) 'p$i': i < 5 ? 'A' : 'B'}, max: 15);
+      expect(joinedNote(full, 'p10'), const JoinedNote(JoinedKind.listed, place: 11, of: 15, team: 'C'));
+    });
+
+    test('past three full teams: waiting, and your number in line', () {
+      // Drawn: 5, 5 and a full bench; two more joined after the draw.
+      final b = game('y' * 17, size: 5, teams: {for (var i = 0; i < 15; i++) 'p$i': i < 5 ? 'A' : i < 10 ? 'B' : 'C'}, max: 21);
+      expect(joinedNote(b, 'p15'), const JoinedNote(JoinedKind.waiting, place: 1));
+      expect(joinedNote(b, 'p16'), const JoinedNote(JoinedKind.waiting, place: 2));
+      // Not drawn yet: the draw takes three teams in sign-up order.
+      final open = game('${'y' * 15}my', size: 5, max: 21);
+      expect(joinedNote(open, 'p14'), const JoinedNote(JoinedKind.listed, place: 15, of: 21));
+      expect(joinedNote(open, 'p16'), const JoinedNote(JoinedKind.waiting, place: 1));
+    });
+
+    test('padel and tennis: nobody waits', () {
+      expect(joinedNote(game('y' * 17, size: 5, max: 21), 'p16', racket: true)!.kind, JoinedKind.listed);
+    });
+
+    test('maybe; and nothing for not coming, no answer or not in the game', () {
+      expect(joinedNote(game('ym'), 'p1'), const JoinedNote(JoinedKind.maybe));
+      expect(joinedNote(game('yn'), 'p1'), isNull);
+      expect(joinedNote(game('y-'), 'p1'), isNull);
+      expect(joinedNote(game('yy'), 'stranger'), isNull);
+    });
   });
 }

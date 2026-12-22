@@ -20,8 +20,10 @@ class MatchPitch extends StatefulWidget {
   final ValueChanged<String>? onPlayer;
   /// On the empty pitch, before the teams are drawn.
   final String? emptyText;
+  /// The player looking: "אתה" on an accent pill instead of their name.
+  final String? me;
   const MatchPitch({super.key, required this.a, required this.b, required this.names, this.mvp = const [],
-    this.onPlayer, this.emptyText});
+    this.onPlayer, this.emptyText, this.me});
 
   static const double height = 280;
 
@@ -110,6 +112,7 @@ class _MatchPitchState extends State<MatchPitch> with SingleTickerProviderStateM
                   name: widget.names[id] ?? '',
                   color: color,
                   mvp: widget.mvp.contains(id),
+                  you: id == widget.me,
                   room: room,
                   onTap: widget.onPlayer == null ? null : () => widget.onPlayer!(id),
                 ),
@@ -136,19 +139,21 @@ class _MatchPitchState extends State<MatchPitch> with SingleTickerProviderStateM
   }
 }
 
-/// A 34px circle with the initial and the name on a dark pill under it.
+/// A 34px circle with the initial and the name on a dark pill under it;
+/// [you]: "אתה" on an accent pill.
 class _Player extends StatelessWidget {
   final String name;
   final Color color;
   final bool mvp;
+  final bool you;
   final double room;
   final VoidCallback? onTap;
-  const _Player({required this.name, required this.color, required this.mvp, required this.room, this.onTap});
+  const _Player({required this.name, required this.color, required this.mvp, required this.room, this.you = false, this.onTap});
 
   @override
   Widget build(BuildContext context) => Semantics(
     button: onTap != null,
-    label: mvp ? '$name, MVP' : name,
+    label: [name, if (you) tr('אתה', 'you'), if (mvp) 'MVP'].join(', '),
     excludeSemantics: true,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -159,9 +164,10 @@ class _Player extends StatelessWidget {
         Transform.translate(offset: const Offset(0, -AppSpace.s4), child: Container(
           constraints: BoxConstraints(maxWidth: room),
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4, vertical: 1),
-          decoration: BoxDecoration(color: AppColors.dark.bg.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(6)),
-          child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: context.text.caption.copyWith(color: AppColors.dark.textPrimary)),
+          decoration: BoxDecoration(color: you ? TeamColors.a : AppColors.dark.bg.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(6)),
+          child: Text(you ? tr('אתה', 'You') : name, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: context.text.caption.copyWith(color: you ? TeamColors.onTeam : AppColors.dark.textPrimary)),
         )),
       ]),
     ),

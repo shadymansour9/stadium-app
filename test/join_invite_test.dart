@@ -5,17 +5,20 @@ import 'package:stadium_app/services/lang.dart';
 import 'package:stadium_app/services/navigation.dart';
 import 'package:stadium_app/theme/app_theme.dart';
 
-// What a ?join= link shows: the game and three answers (no code to type),
-// straight to the room when already in, full, cancelled, over, signed out.
+// What a ?join= link shows: whose game, when and who's on the list, then
+// "put you on the list?" (no code to type). Yes / maybe join and open the
+// room with the confirmation; "not this time" goes Home. Straight to the
+// room when already in; full, cancelled, over, signed out.
 
 final now = DateTime(2026, 12, 22, 12); // a Tuesday
+const kNames = ['יוסי', 'דני', 'רמי', 'עומר', 'טל', 'אבי', 'נועם', 'שי', 'גיל'];
 
 /// The booking's public copy (booking_slots): Thursday 24.12, 3 of 15 in.
 Map<String, dynamic> slot({List<String> ids = const ['o', 'p1', 'p2'], int? max = 15, String date = '24/12',
-    String time = '20:00 - 21:30'}) => {
+    String time = '20:00 - 21:30', String organizer = 'יוסי'}) => {
   'id': 'b1', 'stadiumId': 's1', 'stadiumName': 'מגרש 2', 'day': 'חמישי', 'date': date, 'time': time,
-  'bookingCode': '4821', 'userId': 'o', 'userName': 'יוסי',
-  'players': [for (final (i, _) in ids.indexed) ['יוסי', 'דני', 'רמי', 'עומר', 'טל'][i % 5]],
+  'bookingCode': '4821', 'userId': 'o', 'userName': organizer,
+  'players': [for (final (i, _) in ids.indexed) kNames[i % kNames.length]],
   'playerIds': ids,
   if (max != null) 'maxPlayers': max,
 };
@@ -36,12 +39,14 @@ class FakeInvite extends InviteBackend {
     return fails?.call();
   }
   @override Future<bool> account(BuildContext context) async => signsIn;
-  @override Widget room(String bookingId) => Scaffold(body: Text('ROOM $bookingId'));
+  @override Widget room(String bookingId, {String? joinedAs}) =>
+      Scaffold(body: Text(joinedAs == null ? 'ROOM $bookingId' : 'ROOM $bookingId joined $joinedAs'));
   @override Widget signIn() => const Scaffold(body: Text('SIGN IN'));
 }
 
-/// Home with the invite opened on top of it, as a link opens it.
-Future<FakeInvite> openInvite(WidgetTester tester, FakeInvite api, {bool hebrew = true}) async {
+/// Home with the invite opened on top of it, as a link opens it ([over]:
+/// with another screen between them).
+Future<FakeInvite> openInvite(WidgetTester tester, FakeInvite api, {bool hebrew = true, bool over = false, bool light = false}) async {
   isHebrew = hebrew;
   inviteBackend = api;
   tester.view.physicalSize = const Size(390, 844);
@@ -51,10 +56,11 @@ Future<FakeInvite> openInvite(WidgetTester tester, FakeInvite api, {bool hebrew 
   final nav = GlobalKey<NavigatorState>();
   await tester.pumpWidget(MaterialApp(
     navigatorKey: nav,
-    theme: AppTheme.dark(),
+    theme: light ? AppTheme.light() : AppTheme.dark(),
     builder: (context, child) => Directionality(textDirection: hebrew ? TextDirection.rtl : TextDirection.ltr, child: child!),
     home: const Scaffold(body: Text('HOME')),
   ));
+  if (over) nav.currentState!.push(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('SOMEWHERE'))));
   nav.currentState!.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: 'b1', now: now)));
   await tester.pumpAndSettle();
   return api;
@@ -95,19 +101,36 @@ void main() {
     });
   });
 
+  group('who is on the list', () {
+    test('the first six names, then how many more', () {
+      expect(inviteNames(const [], 0), '');
+      expect(inviteNames(const ['יוסי', 'דני', 'רמי'], 3), 'יוסי, דני, רמי');
+      expect(inviteNames(kNames.take(6).toList(), 6), 'יוסי, דני, רמי, עומר, טל, אבי');
+      expect(inviteNames(kNames, 9), 'יוסי, דני, רמי, עומר, טל, אבי ועוד 3');
+      // Players without a name still count.
+      expect(inviteNames(const ['יוסי', 'דני'], 5), 'יוסי, דני ועוד 3');
+    });
+
+    test('in English', () {
+      isHebrew = false;
+      addTearDown(() => isHebrew = true);
+      expect(inviteNames(kNames, 9), 'יוסי, דני, רמי, עומר, טל, אבי and 3 more');
+    });
+  });
+
   group('the invite', () {
-    testWidgets('not in the game: the game, who is in and three answers, no code', (tester) async {
+    testWidgets('not in the game: whose game, when, who is on the list, one question, no code', (tester) async {
       await openInvite(tester, FakeInvite(booking: slot));
-      expect(find.text('הוזמנת למשחק'), findsOneWidget);
-      expect(find.text('מארגן: יוסי'), findsOneWidget);
+      expect(find.text('הוזמנת למשחק של יוסי'), findsOneWidget);
       expect(find.text('20:00'), findsOneWidget);
       expect(find.text("יום ה' · 24.12 · מגרש 2"), findsOneWidget);
       expect(find.text('3/15', findRichText: true), findsOneWidget);
+      expect(find.text('ברשימה'), findsOneWidget);
+      expect(find.text('יוסי, דני, רמי'), findsOneWidget);
       expect(find.text('חסרים עוד 12 שחקנים'), findsOneWidget);
       expect(find.text('י'), findsOneWidget, reason: "the organizer's avatar");
-      expect(find.text('ד'), findsOneWidget);
-      expect(find.text('ר'), findsOneWidget);
-      for (final b in ['מגיע', 'אולי', 'לא עכשיו']) {
+      expect(find.text('להכניס אותך לרשימה?'), findsOneWidget);
+      for (final b in ['כן, אני מגיע', 'אולי', 'לא הפעם']) {
         expect(find.text(b), findsOneWidget);
       }
       expect(find.byType(TextField), findsNothing);
@@ -115,12 +138,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('"coming" joins as coming and opens the room', (tester) async {
+    testWidgets('the question and the answers come in this order, the main one first', (tester) async {
+      await openInvite(tester, FakeInvite(booking: slot));
+      double y(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(y('יוסי, דני, רמי'), lessThan(y('להכניס אותך לרשימה?')));
+      expect(y('להכניס אותך לרשימה?'), lessThan(y('כן, אני מגיע')));
+      expect(y('כן, אני מגיע'), lessThan(y('אולי')));
+      expect(y('אולי'), lessThan(y('לא הפעם')));
+    });
+
+    testWidgets('many players: six names and how many more', (tester) async {
+      await openInvite(tester, FakeInvite(booking: () => slot(ids: List.generate(9, (i) => i == 0 ? 'o' : 'x$i'))));
+      expect(find.text('יוסי, דני, רמי, עומר, טל, אבי ועוד 3'), findsOneWidget);
+      expect(find.text('9/15', findRichText: true), findsOneWidget);
+      // Four circles, no "+N" of their own: the names say how many more.
+      expect(find.textContaining('+'), findsNothing);
+    });
+
+    testWidgets('no organizer name: just "invited to a game"', (tester) async {
+      await openInvite(tester, FakeInvite(booking: () => slot(organizer: '')));
+      expect(find.text('הוזמנת למשחק'), findsOneWidget);
+    });
+
+    testWidgets('"yes" joins as coming and opens the room with the confirmation', (tester) async {
       final api = await openInvite(tester, FakeInvite(booking: slot));
-      await tester.tap(find.text('מגיע'));
+      await tester.tap(find.text('כן, אני מגיע'));
       await tester.pumpAndSettle();
       expect(api.answers, ['yes']);
-      expect(find.text('ROOM b1'), findsOneWidget);
+      expect(find.text('ROOM b1 joined yes'), findsOneWidget);
       expect(pendingJoinBookingId, isNull);
       // Back from the room goes Home, not to the invite.
       tester.state<NavigatorState>(find.byType(Navigator)).pop();
@@ -128,32 +173,34 @@ void main() {
       expect(find.text('HOME'), findsOneWidget);
     });
 
-    testWidgets('"maybe" joins as maybe', (tester) async {
+    testWidgets('"maybe" joins as maybe, with the confirmation', (tester) async {
       final api = await openInvite(tester, FakeInvite(booking: slot));
       await tester.tap(find.text('אולי'));
       await tester.pumpAndSettle();
       expect(api.answers, ['maybe']);
-      expect(find.text('ROOM b1'), findsOneWidget);
+      expect(find.text('ROOM b1 joined maybe'), findsOneWidget);
     });
 
-    testWidgets('"not now" goes back Home', (tester) async {
-      final api = await openInvite(tester, FakeInvite(booking: slot));
-      await tester.tap(find.text('לא עכשיו'));
+    testWidgets('"not this time" does not join and goes Home', (tester) async {
+      final api = await openInvite(tester, FakeInvite(booking: slot), over: true);
+      await tester.tap(find.text('לא הפעם'));
       await tester.pumpAndSettle();
       expect(api.answers, isEmpty);
       expect(find.text('HOME'), findsOneWidget);
+      expect(find.text('SOMEWHERE'), findsNothing);
     });
 
-    testWidgets('already in the game: straight to the room', (tester) async {
+    testWidgets('already in the game: straight to the room, no confirmation', (tester) async {
       await openInvite(tester, FakeInvite(me: 'p1', booking: slot));
       expect(find.text('ROOM b1'), findsOneWidget);
-      expect(find.text('הוזמנת למשחק'), findsNothing);
+      expect(find.textContaining('הוזמנת למשחק'), findsNothing);
     });
 
-    testWidgets('full: says so instead of the answers', (tester) async {
+    testWidgets('full: says so instead of the question', (tester) async {
       final api = await openInvite(tester, FakeInvite(booking: () => slot(ids: List.generate(15, (i) => 'x$i'))));
       expect(find.text('המשחק מלא (15/15). אין מקום פנוי כרגע.'), findsOneWidget);
-      expect(find.text('מגיע'), findsNothing);
+      expect(find.text('להכניס אותך לרשימה?'), findsNothing);
+      expect(find.text('כן, אני מגיע'), findsNothing);
       expect(find.text('אולי'), findsNothing);
       await tester.tap(find.text('לדף הבית'));
       await tester.pumpAndSettle();
@@ -164,7 +211,7 @@ void main() {
     testWidgets('cancelled: a message and the way Home', (tester) async {
       await openInvite(tester, FakeInvite(booking: () => null));
       expect(find.text('המשחק בוטל'), findsOneWidget);
-      expect(find.text('מגיע'), findsNothing);
+      expect(find.text('כן, אני מגיע'), findsNothing);
       await tester.tap(find.text('לדף הבית'));
       await tester.pumpAndSettle();
       expect(find.text('HOME'), findsOneWidget);
@@ -174,7 +221,7 @@ void main() {
       await openInvite(tester, FakeInvite(booking: () => slot(date: '20/12')));
       expect(find.text('המשחק כבר הסתיים'), findsOneWidget);
       expect(find.text('לדף הבית'), findsOneWidget);
-      expect(find.text('מגיע'), findsNothing);
+      expect(find.text('כן, אני מגיע'), findsNothing);
     });
 
     testWidgets('not signed in: sign in, and the invite waits for it', (tester) async {
@@ -188,7 +235,7 @@ void main() {
 
     testWidgets('a guest who answers is asked to sign in first, then comes back here', (tester) async {
       final api = await openInvite(tester, FakeInvite(me: 'guest', isMember: false, signsIn: false, booking: slot));
-      await tester.tap(find.text('מגיע'));
+      await tester.tap(find.text('כן, אני מגיע'));
       await tester.pumpAndSettle();
       expect(api.answers, isEmpty);
       expect(pendingJoinBookingId, 'b1');
@@ -200,22 +247,32 @@ void main() {
         ids = List.generate(15, (i) => 'x$i');
         return 'ההזמנה מלאה (15/15)';
       }));
-      await tester.tap(find.text('מגיע'));
+      await tester.tap(find.text('כן, אני מגיע'));
       await tester.pumpAndSettle();
       expect(api.answers, ['yes']);
-      expect(find.text('ROOM b1'), findsNothing);
+      expect(find.textContaining('ROOM'), findsNothing);
       expect(find.text('המשחק מלא (15/15). אין מקום פנוי כרגע.'), findsOneWidget);
     });
 
     testWidgets('in English', (tester) async {
       await openInvite(tester, FakeInvite(booking: slot), hebrew: false);
-      expect(find.text("You're invited to a game"), findsOneWidget);
-      expect(find.text('Organizer: יוסי'), findsOneWidget);
+      expect(find.text("You're invited to יוסי's game"), findsOneWidget);
       expect(find.text('Thu · 24.12 · מגרש 2'), findsOneWidget);
-      for (final b in ["I'm in", 'Maybe', 'Not now']) {
+      expect(find.text('On the list'), findsOneWidget);
+      expect(find.text('Put you on the list?'), findsOneWidget);
+      for (final b in ["Yes, I'm in", 'Maybe', 'Not this time']) {
         expect(find.text(b), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
     });
+
+    for (final (light, hebrew, width) in [(false, true, 320.0), (true, false, 390.0), (true, true, 1440.0)]) {
+      testWidgets('fits (${light ? 'light' : 'dark'}, ${hebrew ? 'he' : 'en'}, $width)', (tester) async {
+        await openInvite(tester, FakeInvite(booking: () => slot(ids: List.generate(14, (i) => i == 0 ? 'o' : 'x$i'))), hebrew: hebrew, light: light);
+        tester.view.physicalSize = Size(width, 844);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 }

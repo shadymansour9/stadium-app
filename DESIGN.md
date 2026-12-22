@@ -184,6 +184,11 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - Bottom bar: the button waits (disabled) and the line says "בחר שעה" until a time is picked; then the line shows the range "20:00–21:30".
 - **My bookings:** segmented control (Upcoming / Past), nearest game first → cards: date column at start (weekday, day number in `h1`, month in `caption`), court · time · price, `StatusBadge` at end (מארגן / שחקן / הסתיים) over the join code, the players bar, then one `SecondaryButton` "חדר המשחק", two compact actions and a red ghost "בטל הזמנה". A fixed weekly slot is its own card on top.
 - **Match room:**
+  - **Just joined from a link:** a confirmation card on top, above the header: `surface`, radius md, 1.5px border in the tone's color, its icon (no emoji), the title in `bodyStrong`, one `label` line and a close button (×). Worked out from the booking as it is now, so it follows a change of answer ("לא מגיע" takes it away):
+    - coming → accent, check icon: "נכנסת לרשימה · מקום 12 מתוך 15" (sign-up place of the game's limit) + "אישרת הגעה. אפשר לשנות את התשובה כאן בחדר.", or once drawn "אתה בקבוצה א׳" (ג׳ adds "· על הספסל").
+    - coming past three full teams → `warning`, hourglass: "נכנסת לרשימה · בהמתנה, מקום 2" + "שלוש הקבוצות מלאות. מי שמוותר מפנה מקום לבא בתור."
+    - maybe → `warning`, question icon: "סומנת כאולי" + "אתה ברשימה, אבל לא בקבוצות עד שתסמן מגיע."
+  - **You:** wherever you appear, "אתה" replaces your name, in lime: on the pitch an accent name pill (`onAccent` text), on the bench and the waiting row an `accentSoft` tag in `accentText`, in a "מי מגיע?" row an `accentSoft` pill with your avatar.
   - Header card: big time, date · venue, `StatusBadge` "מאושר · בעוד X ימים", join code (tabular, letter-spaced) with copy.
   - RSVP segmented control: מגיע / אולי / לא מגיע (selected = accent fill). "אולי" is not coming yet: never on the pitch or the bench, never in the draw.
   - **Teams — usually 3 teams:** section title "קבוצות" + "N שחקנים · 3 קבוצות", and a team-size selector `AppChip`s: חמישיות (5) / שישיות (6) / שביעיות (7) on the same line. Only the booker picks; everyone else sees the size in play as one chip.
@@ -200,7 +205,12 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - Padel and tennis: two sides as rows of circles in one card. No pitch lineup, bench or team size.
   - Footer: `PrimaryButton` "הזמן חברים" in the `AppBottomBar`.
 - **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google (and Apple, on iPhone) as a `BrandButton`, guest as a `SecondaryButton`.
-- **Invite (a join link, app and web):** no code field. The Join-by-code column; `h1` "הוזמנת למשחק" + "מארגן: name" in `label`; a `StadiumCard` like the next-game card: big time, day · date · court, players `N/limit` + "שחקנים", the avatar stack + "חסרים עוד N". Then "אתה מגיע?", `PrimaryButton` "מגיע" + `SecondaryButton` "אולי" side by side, ghost "לא עכשיו". Full: an `AppNotice` instead of the answers + `SecondaryButton` "לדף הבית". Cancelled or over: `EmptyState` with "לדף הבית". Already in the game: straight to the match room.
+- **Invite (a join link, app and web):** no code field; the Join-by-code column (480).
+  - `h1` "הוזמנת למשחק של <organizer>" (just "הוזמנת למשחק" without a name).
+  - A `StadiumCard` like the next-game card: big time, day · date · court, players `N/limit` + "שחקנים". Under a divider: `label` "ברשימה", the avatar stack (4) + the first 6 names in `bodyStrong` ("יוסי, דני, רמי ועוד 3", at most 2 lines), then "חסרים עוד N". The public copy has no answers, so this is everyone on the list, the organizer first.
+  - Then one clear question in `h2`, "להכניס אותך לרשימה?", and a `label` line "אפשר לשנות את התשובה אחר כך בחדר המשחק.". The answers are stacked, the main one first: `PrimaryButton` "כן, אני מגיע", `SecondaryButton` "אולי", centered ghost "לא הפעם".
+  - Yes / maybe put them on the list and open the match room with the confirmation on top (Match room, below). "לא הפעם" joins nothing and goes Home.
+  - Full: an `AppNotice` instead of the question + `SecondaryButton` "לדף הבית". Cancelled or over: `EmptyState` with "לדף הבית". Already in the game: straight to the match room, no confirmation.
 - **Profile:** the player card (below), then `RowGroup`s: personal details, account. Log out and delete account come last, in `danger`.
 - **Admin:** same components, denser: list rows height 56, tables use `label` text, stats cards show one big number (`display`) + caption.
   - Bottom navigation of five: Bookings, Schedule, Requests, Customers, More. The court's `AppChip`s stay on top of each tab.
