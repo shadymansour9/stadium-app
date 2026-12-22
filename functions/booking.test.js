@@ -1,0 +1,109 @@
+// A new booking: who hears about it and what they get, and the iPhone sound
+// on every push. No emulator needed: node functions/booking.test.js
+const assert = require("assert");
+const {announced, bookerPush, bookingCreated} = require("./booking");
+const {multicastMessage} = require("./push");
+
+// Tuesday 22 December 2026, noon in Israel (the 23rd is a Wednesday).
+const NOW = new Date(Date.UTC(2026, 11, 22, 10));
+const booking = (more = {}) => ({
+  userId: "u1", userName: "יוסי כהן", phone: "0500000010", stadiumId: "arena_1", stadiumName: "מגרש מרכזי",
+  date: "23/12", time: "20:00 - 21:30", ...more,
+});
+
+/** Runs bookingCreated with recording senders; [fail] names steps that throw. */
+async function created(b, fail = []) {
+  const calls = [];
+  const step = (name, args) => {
+    calls.push([name, ...args]);
+    if (fail.includes(name)) throw new Error(`${name} is down`);
+  };
+  const announcedIt = await bookingCreated(b, "bk1", {
+    email: async (...a) => step("email", a),
+    push: async (...a) => step("push", a),
+    pushCourtAdmins: async (...a) => step("pushCourtAdmins", a),
+    failed: (name) => calls.push(["failed", name]),
+  }, NOW);
+  return {announcedIt, calls};
+}
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test("the booker gets a push: day name, date, time and court", async () => {
+  const {announcedIt, calls} = await created(booking());
+  assert.strictEqual(announcedIt, true);
+  const push = calls.find((c) => c[0] === "push");
+  assert.deepStrictEqual(push[1], ["u1"]);
+  assert.deepStrictEqual(push[2], {title: "✅ ההזמנה נקבעה", body: "יום רביעי 23/12 20:00 - 21:30 · מגרש מרכזי", tag: "booked-bk1"});
+});
+
+test("besides the email, and the court admins still get theirs", async () => {
+  const {calls} = await created(booking());
+  assert.deepStrictEqual(calls.map((c) => c[0]), ["email", "push", "pushCourtAdmins"]);
+  const [, b, day] = calls[0];
+  assert.strictEqual(b.userId, "u1");
+  assert.strictEqual(day.dayName, "רביעי");
+  const [, stadiumId, msg] = calls[2];
+  assert.strictEqual(stadiumId, "arena_1");
+  assert.deepStrictEqual(msg, {
+    title: "📅 הזמנה חדשה · יום רביעי 23/12 20:00 - 21:30", body: "יוסי כהן · 0500000010 · מגרש מרכזי", tag: "new-bk1",
+  });
+});
+
+test("demo and manual bookings get nothing, like the email", async () => {
+  for (const b of [
+    booking({isDemo: true}), booking({isManual: true}), booking({userId: "manual"}), booking({userId: ""}),
+    booking({userId: undefined}), null, undefined,
+  ]) {
+    const {announcedIt, calls} = await created(b);
+    assert.strictEqual(announcedIt, false, JSON.stringify(b));
+    assert.deepStrictEqual(calls, [], JSON.stringify(b));
+    assert.strictEqual(announced(b), false);
+  }
+  // Only a real true counts.
+  assert.strictEqual(announced(booking({isDemo: false, isManual: false})), true);
+});
+
+test("a failed email doesn't stop the pushes, nor a failed push the admins'", async () => {
+  let {calls} = await created(booking(), ["email"]);
+  assert.deepStrictEqual(calls.map((c) => c[0]), ["email", "failed", "push", "pushCourtAdmins"]);
+  ({calls} = await created(booking(), ["push"]));
+  assert.deepStrictEqual(calls.map((c) => c[0]), ["email", "push", "failed", "pushCourtAdmins"]);
+});
+
+test("a date that can't be read: the push goes out without a day name", async () => {
+  assert.deepStrictEqual(bookerPush(booking({date: "?"}), "bk2", null),
+    {title: "✅ ההזמנה נקבעה", body: "? 20:00 - 21:30 · מגרש מרכזי", tag: "booked-bk2"});
+});
+
+test("iPhone plays the default sound; Android and the web stay as they were", () => {
+  const m = multicastMessage(["t1", "t2"], {title: "T", body: "B", tag: "booked-bk1"});
+  assert.deepStrictEqual(m.tokens, ["t1", "t2"]);
+  assert.deepStrictEqual(m.notification, {title: "T", body: "B"});
+  assert.deepStrictEqual(m.apns, {payload: {aps: {sound: "default"}}});
+  assert.deepStrictEqual(m.android, {priority: "high", notification: {tag: "booked-bk1"}});
+  assert.strictEqual(m.webpush.notification.tag, "booked-bk1");
+  assert.match(m.webpush.fcmOptions.link, /^https:/);
+  assert.match(m.webpush.notification.icon, /\/icons\/Icon-192\.png$/);
+  // No tag: none on Android or the web either, and the sound stays.
+  const plain = multicastMessage(["t"], {title: "T", body: "B"});
+  assert.deepStrictEqual(plain.android.notification, {});
+  assert.strictEqual("tag" in plain.webpush.notification, false);
+  assert.deepStrictEqual(plain.apns.payload.aps, {sound: "default"});
+});
+
+(async () => {
+  let failed = 0;
+  for (const [name, fn] of tests) {
+    try {
+      await fn();
+      console.log("  ✔", name);
+    } catch (e) {
+      failed++;
+      console.log("  ✘", name, "\n", e);
+    }
+  }
+  console.log(failed ? `${failed} failed` : `${tests.length} passed`);
+  process.exit(failed ? 1 : 0);
+})();

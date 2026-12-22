@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import '../push_env.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -39,9 +39,12 @@ Future<PushState> pushState() async {
   }
 }
 
+bool get _isIos => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
 /// Saves this device's push token on the signed-in user's profile (when
 /// notifications are allowed). [ask] asks for permission first; on the web
-/// that has to come right after a tap.
+/// that has to come right after a tap. The answer comes right away; the token
+/// is saved in the background (an iPhone can take a while to get one).
 Future<PushState> syncPushToken({bool ask = false}) async {
   var state = await pushState();
   if (state == PushState.off && ask) {
@@ -50,20 +53,87 @@ Future<PushState> syncPushToken({bool ask = false}) async {
     } catch (_) {}
     state = await pushState();
   }
-  if (state != PushState.on) return state;
+  if (state == PushState.on) unawaited(_saveToken());
+  return state;
+}
+
+Future<bool>? _saving;
+RetryOnResume? _retry;
+
+/// Saves the token once; true when it was saved. A call while one is running
+/// joins it.
+Future<bool> _saveToken() => _saving ??= _doSaveToken().whenComplete(() => _saving = null);
+
+Future<bool> _doSaveToken() async {
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+  if (uid == null) return false;
+  var saved = false;
   try {
-    final token = await FirebaseMessaging.instance
-        .getToken(vapidKey: kIsWeb ? kWebPushVapidKey : null)
-        .timeout(const Duration(seconds: 20));
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (token != null && uid != null) {
-      await FirebaseFirestore.instance.collection('users').doc(uid)
-          .set({'fcmTokens': FieldValue.arrayUnion([token])}, SetOptions(merge: true));
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_kPushTokenPref, token);
+    // On an iPhone there is no push token until Apple's (APNs) token arrived.
+    if (!_isIos || await waitForApnsToken(FirebaseMessaging.instance.getAPNSToken)) {
+      final token = await FirebaseMessaging.instance
+          .getToken(vapidKey: kIsWeb ? kWebPushVapidKey : null)
+          .timeout(const Duration(seconds: 20));
+      if (token != null && FirebaseAuth.instance.currentUser?.uid == uid) {
+        await FirebaseFirestore.instance.collection('users').doc(uid)
+            .set({'fcmTokens': FieldValue.arrayUnion([token])}, SetOptions(merge: true));
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_kPushTokenPref, token);
+        saved = true;
+      }
     }
   } catch (_) {/* notifications are optional */}
-  return state;
+  if (saved) {
+    _retry?.stop();
+    _retry = null;
+  } else {
+    // No network, or Apple was slow: try again when the app is opened again.
+    _retry ??= RetryOnResume(() async => await pushState() == PushState.on && await _saveToken());
+  }
+  return saved;
+}
+
+/// Asks [read] for Apple's push (APNs) token until there is one: [tries]
+/// times, [every] apart (about 30 seconds in all). False if it never came.
+@visibleForTesting
+Future<bool> waitForApnsToken(Future<String?> Function() read,
+    {int tries = 15, Duration every = const Duration(seconds: 2)}) async {
+  for (var i = 0; i < tries; i++) {
+    try {
+      if (await read() != null) return true;
+    } catch (_) {/* not yet */}
+    if (i < tries - 1) await Future<void>.delayed(every);
+  }
+  return false;
+}
+
+/// Runs [retry] each time the app comes back to the foreground, until it
+/// returns true (or [stop]). One retry at a time.
+@visibleForTesting
+class RetryOnResume with WidgetsBindingObserver {
+  final Future<bool> Function() retry;
+  bool _running = false;
+  bool _stopped = false;
+  RetryOnResume(this.retry) {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  bool get stopped => _stopped;
+
+  void stop() {
+    if (_stopped) return;
+    _stopped = true;
+    WidgetsBinding.instance.removeObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || _running || _stopped) return;
+    _running = true;
+    retry().then((done) {
+      if (done) stop();
+    }).catchError((Object _) {}).whenComplete(() => _running = false);
+  }
 }
 
 /// On sign-out: this device stops getting the account's notifications.
@@ -79,15 +149,24 @@ Future<void> forgetPushToken() async {
     }
     await prefs.remove(_kPushTokenPref);
   } catch (_) {}
+  _retry?.stop();
+  _retry = null;
 }
 
 bool _pushListening = false;
 
-/// A notification that arrives while the app is open shows as a snack bar.
+/// A notification that arrives while the app is open shows as a snack bar,
+/// on every platform. An iPhone would show a banner as well: it only plays
+/// the sound instead, so the notification isn't shown twice.
 void listenForegroundPush() {
   if (_pushListening) return;
   _pushListening = true;
   try {
+    if (_isIos) {
+      unawaited(FirebaseMessaging.instance
+          .setForegroundNotificationPresentationOptions(alert: false, badge: false, sound: true)
+          .catchError((Object _) {}));
+    }
     FirebaseMessaging.onMessage.listen((m) {
       final n = m.notification;
       if (n == null) return;

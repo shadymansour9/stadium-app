@@ -10,8 +10,9 @@
 //               (the 07:00 report also has a school section).
 //   kids school onSchoolRegistrationCreated / Updated - the parent hears about each
 //               step of a sign-up; the venue admins and the coach get pushes.
-//   on booking  onBookingCreated / onBookingUpdated - push to the court admin on a
-//               new booking, to the booker when someone joins; no-show counting.
+//   on booking  onBookingCreated / onBookingUpdated - the booker gets an email and a
+//               push that it is set, the court admin a push; the booker hears when
+//               someone joins; no-show counting.
 // Reminders, cancellations, freed times and the waitlist also go out as push
 // notifications (push.js) to devices that turned them on.
 // A booking that got a reminder is marked reminderSentFor: "<d/M>", so nobody
@@ -42,6 +43,7 @@ const {bookingSlot} = require("./slots");
 const crm = require("./crm");
 const store = require("./store");
 const games = require("./games");
+const booking = require("./booking");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -530,27 +532,24 @@ exports.migrateCourtPhotos = onSchedule(
     logger.info("court photos moved to Storage", {moved});
   });
 
-// A player booked: push to the court's admin (bookings they add by hand
-// themselves are skipped).
+// A player booked: "your booking is set" by email and push to them, a push to
+// the court's admins (see booking.js; bookings the court adds by hand and demo
+// bookings are skipped).
 exports.onBookingCreated = onDocumentCreated(
   {document: "bookings/{bookingId}", secrets: [GMAIL_APP_PASSWORD]}, async (event) => {
-  const b = event.data && event.data.data();
-  if (!b || b.isDemo === true || !b.userId || b.userId === "manual" || b.isManual === true) return;
-  const day = dayOfKey(b.date);
-  // "Your booking is set" to the person who booked.
-  const users = await usersByUid([b.userId]);
-  const u = users[b.userId];
-  if (u && u.email && day) {
-    const court = (await courtsById([b.stadiumId]))[b.stadiumId];
-    const {subject, html} = confirmEmail({name: firstName(u), booking: b, day, court});
-    await sendMail(mailer(), {to: u.email, subject, html})
-      .then(() => logger.info("booking confirmation sent", {booking: event.params.bookingId}))
-      .catch((e) => logger.error("confirmation mail failed", {error: String(e)}));
-  }
-  await pushCourtAdmins(b.stadiumId, {
-    title: `📅 הזמנה חדשה · ${day ? `יום ${day.dayName} ` : ""}${b.date} ${b.time}`,
-    body: `${b.userName || ""}${b.phone ? " · " + b.phone : ""} · ${b.stadiumName}`,
-    tag: `new-${event.params.bookingId}`,
+  const id = event.params.bookingId;
+  await booking.bookingCreated(event.data && event.data.data(), id, {
+    async email(b, day) {
+      const u = (await usersByUid([b.userId]))[b.userId];
+      if (!u || !u.email || !day) return;
+      const court = (await courtsById([b.stadiumId]))[b.stadiumId];
+      const {subject, html} = confirmEmail({name: firstName(u), booking: b, day, court});
+      await sendMail(mailer(), {to: u.email, subject, html});
+      logger.info("booking confirmation sent", {booking: id});
+    },
+    push,
+    pushCourtAdmins,
+    failed: (step, e) => logger.error(`booking ${step} failed`, {booking: id, error: String(e)}),
   });
 });
 

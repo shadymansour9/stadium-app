@@ -21,6 +21,23 @@ async function tokensOf(uids) {
 }
 
 /**
+ * The message for [tokens]. iPhone (apns) plays the default sound; Android
+ * and the web use their own settings.
+ */
+function multicastMessage(tokens, {title, body, tag}) {
+  return {
+    tokens,
+    notification: {title, body},
+    webpush: {
+      fcmOptions: {link: APP_URL},
+      notification: {icon: `${APP_URL}/icons/Icon-192.png`, badge: `${APP_URL}/icons/Icon-192.png`, ...(tag ? {tag} : {})},
+    },
+    android: {priority: "high", notification: {...(tag ? {tag} : {})}},
+    apns: {payload: {aps: {sound: "default"}}},
+  };
+}
+
+/**
  * Sends one notification to every device of [uids]. Tokens that no longer
  * work are removed from the user's profile. Never throws.
  */
@@ -32,15 +49,7 @@ async function sendPush(uids, {title, body, tag}) {
     let sent = 0;
     for (let i = 0; i < pairs.length; i += 500) {
       const chunk = pairs.slice(i, i + 500);
-      const res = await admin.messaging().sendEachForMulticast({
-        tokens: chunk.map(([, t]) => t),
-        notification: {title, body},
-        webpush: {
-          fcmOptions: {link: APP_URL},
-          notification: {icon: `${APP_URL}/icons/Icon-192.png`, badge: `${APP_URL}/icons/Icon-192.png`, ...(tag ? {tag} : {})},
-        },
-        android: {priority: "high", notification: {...(tag ? {tag} : {})}},
-      });
+      const res = await admin.messaging().sendEachForMulticast(multicastMessage(chunk.map(([, t]) => t), {title, body, tag}));
       sent += res.successCount;
       const dead = [];
       res.responses.forEach((r, j) => {
@@ -70,4 +79,4 @@ async function uidsByEmails(emails) {
   return uids;
 }
 
-module.exports = {sendPush, uidsByEmails};
+module.exports = {sendPush, uidsByEmails, multicastMessage};
