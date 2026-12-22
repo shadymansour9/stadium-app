@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["SNMSJQM88L.com.regstadium.app"],
+        "components": [
+          { "/": "/", "?": { "join": "?*" }, "comment": "A game's join link" },
+          { "/": "/", "?": { "court": "?*" }, "comment": "A court's booking link" },
+          { "/": "/", "?": { "school": "?*" }, "comment": "A kids school's sign-up link" },
+          { "/": "/", "?": { "game": "?*" }, "comment": "A player game's link" }
+        ]
+      }
+    ]
+  }
+}

@@ -61,6 +61,10 @@
       {
         "source": "/@(index.html|flutter_bootstrap.js|flutter_service_worker.js|main.dart.js)",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "source": "/.well-known/apple-app-site-association",
+        "headers": [{ "key": "Content-Type", "value": "application/json" }]
       }
     ],
     "rewrites": [

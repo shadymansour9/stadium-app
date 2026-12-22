@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../games/games_logic.dart';
 import '../services/auth_service.dart';
 import '../services/booking_logic.dart';
+import '../services/join_game.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/app_bars.dart';
@@ -14,23 +15,17 @@ import '../home/match_room.dart';
 import '../widgets/design/design.dart';
 
 // ==================== JOIN BY CODE ====================
+// The Join tab: type a booking's 4-digit code. A shared link opens
+// JoinInviteScreen instead (no code to type).
 class JoinByCodeScreen extends StatefulWidget {
-  /// Set when opened from a shared link; the booking loads without typing.
-  final String? bookingId;
-  const JoinByCodeScreen({super.key, this.bookingId});
+  const JoinByCodeScreen({super.key});
   @override State<JoinByCodeScreen> createState() => _JoinByCodeScreenState();
 }
 class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
   final _ctrl = TextEditingController();
   bool _loading=false; String _error='',_success='';
   Map<String,dynamic>? _booking; bool _joined=false;
-  String get _myName => FirebaseAuth.instance.currentUser?.displayName ?? FirebaseAuth.instance.currentUser?.email ?? '';
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.bookingId != null) _loadFromLink(widget.bookingId!);
-  }
+  String get _myName => joinerName();
 
   @override
   void dispose() {
@@ -43,21 +38,6 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     _ctrl.text = (data['bookingCode'] ?? '').toString();
     final uid = FirebaseAuth.instance.currentUser?.uid;
     setState(() { _booking=booking; _joined=uid != null && ((data['playerIds'] as List?)??[]).contains(uid); _loading=false; });
-  }
-
-  Future<void> _loadFromLink(String id) async {
-    setState(() { _loading=true; _error=''; });
-    try {
-      final d = await FirebaseFirestore.instance.collection('booking_slots').doc(id).get();
-      if (!mounted) return;
-      if (!d.exists || !bookingDateIsUpcoming(d.data()?['date'] as String?, DateTime.now())) {
-        setState(() { _error=tr('ההזמנה הזו בוטלה או שכבר הסתיימה','This booking was cancelled or has ended.'); _loading=false; });
-        return;
-      }
-      _show(d.id, d.data()!);
-    } catch (_) {
-      if (mounted) setState(() { _error=tr('לא הצלחנו לפתוח את הקישור, נסה שוב','Could not open the link, please try again.'); _loading=false; });
-    }
   }
 
   Future<void> _find() async {
@@ -75,80 +55,15 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     _show(upcoming.first.id, upcoming.first.data());
   }
 
-  /// Padel/tennis join: read-check-write in one transaction so two players
-  /// can never take the last spot at the same time.
-  /// Returns null on success, or an error message.
-  Future<String?> _joinCapped() async {
-    final ref = FirebaseFirestore.instance.collection('bookings').doc(_booking!['id']);
-    final cap = (_booking!['maxPlayers'] as num).toInt();
-    if (((_booking!['playerIds'] as List?) ?? const []).length >= cap) {
-      return tr('ההזמנה מלאה ($cap/$cap)', 'Booking full ($cap/$cap)');
-    }
-    try {
-      await ref.update({
-        'players': FieldValue.arrayUnion([_myName]),
-        'playerIds': FieldValue.arrayUnion([FirebaseAuth.instance.currentUser?.uid ?? '']),
-        'roster.${FirebaseAuth.instance.currentUser?.uid ?? ''}': _myName,
-      });
-      return null;
-    } on FirebaseException catch (e) {
-      // The rules refuse a join past the cap (someone took the last spot).
-      if (e.code == 'permission-denied') return tr('ההזמנה מלאה ($cap/$cap)', 'Booking full ($cap/$cap)');
-      return tr('שגיאה בהצטרפות, נסה שוב', 'Could not join, please try again');
-    } catch (_) {
-      return tr('שגיאה בהצטרפות, נסה שוב', 'Could not join, please try again');
-    }
-  }
-
   Future<void> _join() async {
     if (!await requireAccount(context) || !mounted) return;
-    if (_booking!['maxPlayers'] != null) {
-      setState(() { _loading=true; _error=''; });
-      final err = await _joinCapped();
-      if (err != null) { setState(() { _error=err; _loading=false; }); return; }
-      final user = FirebaseAuth.instance.currentUser;
-      try {
-        await FirebaseFirestore.instance.collection('notifications').add({
-          'userId': user?.uid,
-          'title': tr('הצטרפת למשחק!','You joined a game!'),
-          'body': tr('הצטרפת ל-${_booking!['stadiumName']} ב-${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}', 'You joined ${_booking!['stadiumName']} on ${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}'),
-          'read': false, 'createdAt': DateTime.now().toIso8601String(),
-        });
-        await FirebaseFirestore.instance.collection('notifications').add({
-          'userId': _booking!['userId'],
-          'title': tr('שחקן חדש הצטרף!','New player joined!'),
-          'body': tr('$_myName הצטרף למשחק שלך ב-${_booking!['stadiumName']}', '$_myName joined your game at ${_booking!['stadiumName']}'),
-          'read': false, 'createdAt': DateTime.now().toIso8601String(),
-        });
-      } catch (_) {/* non-critical */}
-      final p = List<String>.from((_booking!['players'] as List?) ?? const []);
-      if (!p.contains(_myName)) p.add(_myName);
-      setState(() { _booking = {..._booking!, 'players': p}; _success=tr('הצטרפת!',"You're in!"); _loading=false; _joined=true; });
-      return;
-    }
-    // Football (unchanged).
-    final p=(_booking!['players'] as List?)??[];
-    if (p.length>=15) { setState(() { _error=tr('הקבוצה מלאה (15/15)','Team full (15/15)'); }); return; }
-    setState(() { _loading=true; });
-    await FirebaseFirestore.instance.collection('bookings').doc(_booking!['id']).update({
-      'players': FieldValue.arrayUnion([_myName]),
-      'playerIds': FieldValue.arrayUnion([FirebaseAuth.instance.currentUser?.uid ?? '']),
-      'roster.${FirebaseAuth.instance.currentUser?.uid ?? ''}': _myName,
-    });
-    final user = FirebaseAuth.instance.currentUser;
-    await FirebaseFirestore.instance.collection('notifications').add({
-      'userId': user?.uid,
-      'title': tr('הצטרפת למשחק!','You joined a game!'),
-      'body': tr('הצטרפת ל-${_booking!['stadiumName']} ב-${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}', 'You joined ${_booking!['stadiumName']} on ${_booking!['day']} ${_booking!['date']} • ${_booking!['time']}'),
-      'read': false, 'createdAt': DateTime.now().toIso8601String(),
-    });
-    await FirebaseFirestore.instance.collection('notifications').add({
-      'userId': _booking!['userId'],
-      'title': tr('שחקן חדש הצטרף!','New player joined!'),
-      'body': tr('$_myName הצטרף למשחק שלך ב-${_booking!['stadiumName']}', '$_myName joined your game at ${_booking!['stadiumName']}'),
-      'read': false, 'createdAt': DateTime.now().toIso8601String(),
-    });
-    setState(() { _success=tr('הצטרפת!',"You're in!"); _loading=false; _joined=true; });
+    setState(() { _loading=true; _error=''; });
+    final err = await joinBooking(_booking!);
+    if (!mounted) return;
+    if (err != null) { setState(() { _error=err; _loading=false; }); return; }
+    final p = List<String>.from((_booking!['players'] as List?) ?? const []);
+    if (!p.contains(_myName)) p.add(_myName);
+    setState(() { _booking = {..._booking!, 'players': p}; _success=tr('הצטרפת!',"You're in!"); _loading=false; _joined=true; });
   }
 
   Future<void> _leave() async {

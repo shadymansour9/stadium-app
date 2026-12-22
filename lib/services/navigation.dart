@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'catalog.dart';
 import '../screens/booking_screen.dart';
-import '../screens/join_by_code_screen.dart';
+import '../screens/join_invite_screen.dart';
 import '../games/game_page.dart';
 import '../school/school_parent.dart';
 
@@ -45,7 +45,7 @@ void openPendingJoin(NavigatorState nav) {
   final id = pendingJoinBookingId;
   if (id != null && id.isNotEmpty) {
     pendingJoinBookingId = null;
-    nav.push(MaterialPageRoute(builder: (_) => JoinByCodeScreen(bookingId: id)));
+    nav.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: id)));
     return;
   }
   final school = pendingSchoolVenueId;

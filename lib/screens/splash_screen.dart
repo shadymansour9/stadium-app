@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../theme/colors.dart';
+import '../services/app_links.dart';
 import '../services/catalog.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
@@ -58,6 +59,8 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
     final Widget next = user == null ? const LoginScreen() : await homeScreenForUser(user);
     if (!mounted) return;
     final nav = Navigator.of(context);
+    // From here a link is opened as it comes (app_links.dart).
+    linksReady = true;
     nav.pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 600),

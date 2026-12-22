@@ -24,6 +24,20 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- STADIUM links (/?join=, ?court=, ?school=, ?game=) open the app
+                 when it's installed (App Links, verified by
+                 web/.well-known/assetlinks.json). Android can't match the
+                 query, so the front page opens the app; the app reads the
+                 link (lib/services/app_links.dart) and anything else opens Home. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="stadium-d5b5f.web.app" android:path="/"/>
+            </intent-filter>
+            <!-- Links go through the app_links plugin, not Flutter's own
+                 deep linking (which would push a route for them). -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

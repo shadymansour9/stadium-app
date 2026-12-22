@@ -1,0 +1,270 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import '../excel_report.dart' show reportBookingStart;
+import '../home/attendance.dart' show kAttendMaybe, kAttendYes;
+import '../home/match_room.dart';
+import '../home/next_game.dart' show gameDayLabel, hhmm, missingLabel;
+import '../services/auth_service.dart' show requireAccount;
+import '../services/booking_logic.dart' show bookingDateIsUpcoming;
+import '../services/catalog.dart' show venueForStadium;
+import '../services/join_game.dart';
+import '../services/lang.dart';
+import '../services/navigation.dart';
+import '../widgets/design/design.dart';
+import 'login_screen.dart';
+
+// ==================== JOIN FROM A LINK ====================
+// What ?join=<booking id> opens, in the app and on the website: the game
+// (from its public copy, booking_slots) and three answers. No code to type;
+// that's the Join tab. Already in the game: straight to the match room.
+
+enum InviteState { open, inGame, full, cancelled, past, signedOut }
+
+/// Players the game takes: the booking's limit, else 15 (older football
+/// bookings, as joining with a code allows).
+int inviteLimit(Map<String, dynamic> b) => (b['maxPlayers'] as num?)?.toInt() ?? 15;
+
+/// First names of who's in, in sign-up order.
+List<String> invitePlayers(Map<String, dynamic> b) =>
+    [for (final n in (b['players'] as List?) ?? const []) if ('$n'.trim().isNotEmpty) '$n'.trim()];
+
+int inviteCount(Map<String, dynamic> b) {
+  final ids = (b['playerIds'] as List?) ?? const [];
+  return ids.isNotEmpty ? ids.length : invitePlayers(b).length;
+}
+
+/// The game is over: a day gone by, or today past its end ("20:00 - 21:30";
+/// two hours from the start when the end isn't there).
+bool invitePast(Map<String, dynamic> b, DateTime now) {
+  if (!bookingDateIsUpcoming(b['date'] as String?, now)) return true;
+  final start = reportBookingStart(b, now);
+  if (start == null) return false;
+  var end = start.add(const Duration(hours: 2));
+  final to = '${b['time'] ?? ''}'.split('-');
+  final hm = to.length == 2 ? to[1].trim().split(':') : const <String>[];
+  if (hm.length == 2 && int.tryParse(hm[0]) != null && int.tryParse(hm[1]) != null) {
+    end = DateTime(start.year, start.month, start.day, int.parse(hm[0]), int.parse(hm[1]));
+    if (!end.isAfter(start)) end = end.add(const Duration(days: 1)); // past midnight
+  }
+  return now.isAfter(end);
+}
+
+/// What the link shows to [uid] (null: nobody signed in). [b] null: the
+/// booking is gone (cancelled). Someone in the game goes to the room, also
+/// after it (the MVP vote is there).
+InviteState inviteState(Map<String, dynamic>? b, {required String? uid, required DateTime now}) {
+  if (uid == null) return InviteState.signedOut;
+  if (b == null) return InviteState.cancelled;
+  if (b['userId'] == uid || ((b['playerIds'] as List?) ?? const []).contains(uid)) return InviteState.inGame;
+  if (invitePast(b, now)) return InviteState.past;
+  if (inviteCount(b) >= inviteLimit(b)) return InviteState.full;
+  return InviteState.open;
+}
+
+/// Firestore, sign-in and the next screens. Tests replace it.
+class InviteBackend {
+  const InviteBackend();
+  String? get uid => FirebaseAuth.instance.currentUser?.uid;
+  /// A real account (not a guest).
+  bool get member => !(FirebaseAuth.instance.currentUser?.isAnonymous ?? true);
+  /// The booking's public copy with its id; null when it's gone.
+  Future<Map<String, dynamic>?> load(String id) async {
+    final d = await FirebaseFirestore.instance.collection('booking_slots').doc(id).get();
+    return d.exists ? {'id': d.id, ...d.data()!} : null;
+  }
+  Future<String?> join(Map<String, dynamic> b, String answer) => joinBooking(b, answer: answer);
+  /// Guests are asked to sign in, accounts without a phone to add one.
+  Future<bool> account(BuildContext context) => requireAccount(context);
+  Widget room(String bookingId) => MatchRoomScreen(bookingId: bookingId);
+  Widget signIn() => const LoginScreen();
+}
+
+@visibleForTesting
+InviteBackend inviteBackend = const InviteBackend();
+
+class JoinInviteScreen extends StatefulWidget {
+  final String bookingId;
+  /// Today, for the preview and the tests.
+  final DateTime? now;
+  const JoinInviteScreen({super.key, required this.bookingId, this.now});
+  @override
+  State<JoinInviteScreen> createState() => _JoinInviteScreenState();
+}
+
+class _JoinInviteScreenState extends State<JoinInviteScreen> {
+  InviteBackend get _api => inviteBackend;
+  Map<String, dynamic>? _b;
+  InviteState? _state;
+  bool _failed = false;
+  String? _saving;
+  String _error = '';
+
+  DateTime get _now => widget.now ?? DateTime.now();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() { _failed = false; _state = null; });
+    final uid = _api.uid;
+    if (uid == null) {
+      setState(() => _state = InviteState.signedOut);
+      return;
+    }
+    try {
+      final b = await _api.load(widget.bookingId);
+      if (!mounted) return;
+      final state = inviteState(b, uid: uid, now: _now);
+      setState(() { _b = b; _state = state; });
+      if (state == InviteState.inGame) _toRoom();
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  void _toRoom() => Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => _api.room(widget.bookingId)));
+
+  void _home() => Navigator.of(context).popUntil((r) => r.isFirst);
+
+  /// Sign in, then this invite again (openPendingJoin after signing in).
+  void _signIn() {
+    pendingJoinBookingId = widget.bookingId;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _api.signIn()));
+  }
+
+  Future<void> _answer(String answer) async {
+    // A guest signs in first; signing in brings them back here.
+    pendingJoinBookingId = widget.bookingId;
+    final ok = await _api.account(context);
+    if (ok || _api.member) pendingJoinBookingId = null;
+    if (!ok || !mounted) return;
+    setState(() { _saving = answer; _error = ''; });
+    final err = await _api.join(_b!, answer);
+    if (!mounted) return;
+    if (err == null) {
+      _toRoom();
+      return;
+    }
+    setState(() { _saving = null; _error = err; });
+    // Someone may have taken the last spot: show the game as it is now.
+    try {
+      final b = await _api.load(widget.bookingId);
+      if (mounted) setState(() { _b = b; _state = inviteState(b, uid: _api.uid, now: _now); });
+    } catch (_) {/* keep what's shown */}
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppTopBar(title: tr('הזמנה למשחק', 'Game invite'), showBack: true, maxWidth: 480),
+    body: _body(),
+  );
+
+  Widget _body() {
+    if (_failed) {
+      return EmptyState(icon: Icons.wifi_off_rounded, semanticsId: 'invite_failed',
+        title: tr('לא הצלחנו לפתוח את ההזמנה', "Couldn't open the invite"),
+        subtitle: tr('בדוק את החיבור ונסה שוב', 'Check your connection and try again'),
+        actionLabel: tr('נסה שוב', 'Try again'), onAction: _load);
+    }
+    switch (_state) {
+      case null || InviteState.inGame:
+        return const PageList(maxWidth: 480, children: [Skeleton(height: 32, width: 200), SizedBox(height: AppSpace.s16), Skeleton.card(height: 180)]);
+      case InviteState.signedOut:
+        return EmptyState(icon: Icons.login_rounded, semanticsId: 'invite_sign_in',
+          title: tr('הוזמנת למשחק', "You're invited to a game"),
+          subtitle: tr('כדי לראות את המשחק ולהצטרף צריך להתחבר', 'Sign in to see the game and join'),
+          actionLabel: tr('כניסה', 'Sign in'), onAction: _signIn);
+      case InviteState.cancelled:
+        return EmptyState(icon: Icons.event_busy_rounded, semanticsId: 'invite_cancelled',
+          title: tr('המשחק בוטל', 'This game was cancelled'),
+          subtitle: tr('ההזמנה הזו כבר לא קיימת', 'This booking no longer exists'),
+          actionLabel: tr('לדף הבית', 'Go to Home'), onAction: _home);
+      case InviteState.past:
+        return EmptyState(icon: Icons.event_busy_rounded, semanticsId: 'invite_past',
+          title: tr('המשחק כבר הסתיים', 'This game is over'),
+          subtitle: tr('אפשר למצוא משחק אחר בדף הבית', 'Find another game on Home'),
+          actionLabel: tr('לדף הבית', 'Go to Home'), onAction: _home);
+      case InviteState.open || InviteState.full:
+        return _invite(_state == InviteState.full);
+    }
+  }
+
+  Widget _invite(bool full) {
+    final c = context.colors;
+    final t = context.text;
+    final b = _b!;
+    final start = reportBookingStart(b, _now);
+    final court = '${b['stadiumName'] ?? ''}'.trim();
+    final venue = '${venueForStadium('${b['stadiumId'] ?? ''}')?['name'] ?? ''}'.trim();
+    final organizer = '${b['userName'] ?? ''}'.trim();
+    final players = invitePlayers(b);
+    final count = inviteCount(b);
+    final limit = inviteLimit(b);
+    final busy = _saving != null;
+    return PageList(maxWidth: 480, children: [
+      Text(tr('הוזמנת למשחק', "You're invited to a game"), style: t.h1),
+      if (organizer.isNotEmpty) ...[
+        const SizedBox(height: AppSpace.s4),
+        Text('${tr('מארגן', 'Organizer')}: $organizer', style: t.label),
+      ],
+      const SizedBox(height: AppSpace.s16),
+      StadiumCard(semanticsId: 'invite_card', child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(start == null ? '${b['time'] ?? ''}' : hhmm(start), style: t.display, textDirection: TextDirection.ltr),
+            const SizedBox(height: AppSpace.s4),
+            Text([
+              if (start != null) gameDayLabel(start) else '${b['day'] ?? ''} ${b['date'] ?? ''}'.trim(),
+              if (court.isNotEmpty) court,
+              if (venue.isNotEmpty && venue != court) venue,
+            ].join(' · '), style: t.label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ])),
+          const SizedBox(width: AppSpace.s12),
+          Semantics(identifier: 'invite_count', container: true, child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text.rich(TextSpan(children: [
+              TextSpan(text: '$count', style: t.h1.tabular),
+              TextSpan(text: '/$limit', style: t.h2.tabular.copyWith(color: c.textSecondary)),
+            ]), textDirection: TextDirection.ltr),
+            Text(tr('שחקנים', 'players'), style: t.caption),
+          ])),
+        ]),
+        const SizedBox(height: AppSpace.s16),
+        Row(children: [
+          if (players.isNotEmpty) ...[
+            AvatarStack(names: players, max: 5),
+            const SizedBox(width: AppSpace.s8),
+          ],
+          Expanded(child: Text(missingLabel(limit - count), style: t.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
+        ]),
+      ])),
+      const SizedBox(height: AppSpace.s24),
+      if (_error.isNotEmpty && !full) ...[
+        AppNotice(tone: StatusTone.danger, icon: Icons.error_outline_rounded, text: _error),
+        const SizedBox(height: AppSpace.s16),
+      ],
+      if (full) ...[
+        AppNotice(semanticsId: 'invite_full', icon: Icons.group_off_outlined,
+          text: tr('המשחק מלא ($count/$limit). אין מקום פנוי כרגע.', 'The game is full ($count/$limit). There are no spots left.')),
+        const SizedBox(height: AppSpace.s16),
+        ButtonWidth(child: SecondaryButton(label: tr('לדף הבית', 'Go to Home'), semanticsId: 'invite_home', onPressed: _home)),
+      ] else ...[
+        Text(tr('אתה מגיע?', 'Are you coming?'), style: t.bodyStrong),
+        const SizedBox(height: AppSpace.s12),
+        ButtonWidth(maxWidth: ButtonWidth.pair, child: Row(children: [
+          Expanded(child: PrimaryButton(label: tr('מגיע', "I'm in"), semanticsId: 'invite_yes',
+            loading: _saving == kAttendYes, onPressed: busy ? null : () => _answer(kAttendYes))),
+          const SizedBox(width: AppSpace.s12),
+          Expanded(child: SecondaryButton(label: tr('אולי', 'Maybe'), semanticsId: 'invite_maybe',
+            onPressed: busy ? null : () => _answer(kAttendMaybe))),
+        ])),
+        const SizedBox(height: AppSpace.s8),
+        Center(child: GhostButton(label: tr('לא עכשיו', 'Not now'), semanticsId: 'invite_not_now',
+          onPressed: busy ? null : () => Navigator.of(context).maybePop())),
+      ],
+    ]);
+  }
+}

@@ -24,4 +24,21 @@ try {
 
 const missing = wanted.filter((name) => !registered.includes(`import 'package:${name}/`));
 if (missing.length) stop(`build/web is missing these plugins: ${missing.join(', ')}.`);
-console.log(`Web build check: all ${wanted.length} web plugins are in.`);
+
+// The files that let STADIUM links open the app (web/.well-known). The Play
+// signing key has to be in assetlinks.json first: a placeholder there would
+// stop Android from trusting the links.
+for (const f of ['apple-app-site-association', 'assetlinks.json']) {
+  let text;
+  try {
+    text = read('build', 'web', '.well-known', f);
+    JSON.parse(text);
+  } catch (e) {
+    stop(`build/web/.well-known/${f} is missing or broken (${e.message}).`);
+  }
+  if (text.includes('_GOES_HERE')) {
+    console.error(`Web build check failed: web/.well-known/${f} still has a placeholder. Put the Play Console app signing key's SHA-256 in it (Play Console > Test and release > App integrity > App signing), or remove that line, then build again.`);
+    process.exit(1);
+  }
+}
+console.log(`Web build check: all ${wanted.length} web plugins are in, and the app link files are there.`);

@@ -6,10 +6,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dev/emulators.dart';
 import 'firebase_options.dart';
-import 'games/games_logic.dart';
 import 'theme/app_theme.dart';
 import 'theme/colors.dart';
 import 'screens/design_preview_screen.dart';
+import 'services/app_links.dart';
 import 'services/lang.dart';
 import 'services/navigation.dart';
 import 'services/push_service.dart';
@@ -28,11 +28,13 @@ void main() async {
   if (kIsWeb && Uri.base.queryParameters['e2e'] == '1') {
     SemanticsBinding.instance.ensureSemantics();
   }
+  // A shared link (?join= / ?court= / ?school= / ?game=): the website reads
+  // its own address; the phone apps hear it from iOS / Android, from the
+  // start so the link that opened the app isn't missed (app_links.dart).
   if (kIsWeb) {
-    pendingJoinBookingId = Uri.base.queryParameters['join'];
-    pendingSchoolVenueId = Uri.base.queryParameters['school'];
-    pendingCourtId = Uri.base.queryParameters['court'];
-    pendingGameCode = kPlayerGamesOn ? Uri.base.queryParameters['game'] : null;
+    rememberLink(parseAppLink(Uri.base, anyHost: true));
+  } else {
+    listenForAppLinks();
   }
   try {
     final prefs = await SharedPreferences.getInstance();
@@ -74,6 +76,7 @@ class _StadiumAppState extends State<StadiumApp> {
   Widget build(BuildContext context) => MaterialApp(
     title: 'STADIUM', debugShowCheckedModeBanner: false,
     scaffoldMessengerKey: appMessengerKey,
+    navigatorKey: appNavigatorKey,
     theme: AppTheme.light(),
     darkTheme: AppTheme.dark(),
     themeMode: isLightMode ? ThemeMode.light : ThemeMode.dark,

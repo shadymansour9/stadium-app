@@ -200,6 +200,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - Padel and tennis: two sides as rows of circles in one card. No pitch lineup, bench or team size.
   - Footer: `PrimaryButton` "הזמן חברים" in the `AppBottomBar`.
 - **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google (and Apple, on iPhone) as a `BrandButton`, guest as a `SecondaryButton`.
+- **Invite (a join link, app and web):** no code field. The Join-by-code column; `h1` "הוזמנת למשחק" + "מארגן: name" in `label`; a `StadiumCard` like the next-game card: big time, day · date · court, players `N/limit` + "שחקנים", the avatar stack + "חסרים עוד N". Then "אתה מגיע?", `PrimaryButton` "מגיע" + `SecondaryButton` "אולי" side by side, ghost "לא עכשיו". Full: an `AppNotice` instead of the answers + `SecondaryButton` "לדף הבית". Cancelled or over: `EmptyState` with "לדף הבית". Already in the game: straight to the match room.
 - **Profile:** the player card (below), then `RowGroup`s: personal details, account. Log out and delete account come last, in `danger`.
 - **Admin:** same components, denser: list rows height 56, tables use `label` text, stats cards show one big number (`display`) + caption.
   - Bottom navigation of five: Bookings, Schedule, Requests, Customers, More. The court's `AppChip`s stay on top of each tab.
