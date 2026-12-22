@@ -14,6 +14,7 @@ import '../widgets/app_bars.dart';
 import 'add_court_screen.dart';
 import 'admin_stadium_tab.dart';
 import 'app_contact_config_screen.dart';
+import 'court_settings_screen.dart';
 import '../widgets/design/design.dart';
 
 class CourtsAdminTab extends StatefulWidget {
@@ -24,7 +25,7 @@ class CourtsAdminTab extends StatefulWidget {
 class _CourtsAdminTabState extends State<CourtsAdminTab> {
   final _adminsCol = FirebaseFirestore.instance.collection('court_admins');
   final _courtsCol = FirebaseFirestore.instance.collection('stadiums');
-  /// Bookings this month by court name; null while loading.
+  /// Bookings this month by court id; null while loading.
   Map<String, int>? _monthCount;
 
   @override
@@ -112,10 +113,17 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
     final id = court['id'] as String;
     final name = court['name'] as String;
     try {
-      // Availability is keyed by name, and older bookings may lack stadiumId.
-      final snap = await FirebaseFirestore.instance.collection('bookings').where('stadiumName', isEqualTo: name).get();
+      // By id, so a renamed court still finds its bookings. Very old
+      // bookings have no stadiumId and only the name.
+      final col = FirebaseFirestore.instance.collection('bookings');
+      final snaps = await Future.wait([
+        col.where('stadiumId', isEqualTo: id).get(),
+        col.where('stadiumName', isEqualTo: name).get(),
+      ]);
+      Map<String, Map<String, dynamic>> byDoc(QuerySnapshot<Map<String, dynamic>> s) => {for (final d in s.docs) d.id: d.data()};
+      final bookings = courtBookings(byDoc(snaps[0]), byDoc(snaps[1]));
       final now = DateTime.now();
-      final upcoming = snap.docs.where((d) => bookingDateIsUpcoming(d.data()['date'] as String?, now)).length;
+      final upcoming = bookings.where((b) => bookingDateIsUpcoming(b['date'] as String?, now)).length;
       if (upcoming > 0) {
         _toast(
           tr('אי אפשר להסיר את $name: יש $upcoming הזמנות עתידיות', 'Cannot remove $name: it has $upcoming upcoming bookings'),
@@ -246,7 +254,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
               icon: ready ? Icons.check_rounded : null,
             ),
             if (_monthCount != null)
-              StatusBadge(label: monthBookingsLabel(_monthCount![court['name']] ?? 0), tone: StatusTone.neutral),
+              StatusBadge(label: monthBookingsLabel(_monthCount![id] ?? 0), tone: StatusTone.neutral),
           ]),
         ),
         const SizedBox(height: AppSpace.s12),
@@ -289,16 +297,27 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
     );
   }
 
-  /// What's done rarely: fix the sport, take the court off the app.
+  /// The court's details screen, the same one its admin uses, plus the name.
+  Future<void> _editCourt(Map<String, dynamic> court) async {
+    await navigateTo(context, CourtSettingsScreen(court: court, canEditName: true));
+    // Photos save on their own, so reload whether or not "Save" was pressed.
+    await _reload();
+  }
+
+  /// The court's details, and what's done rarely: fix the sport, take the
+  /// court off the app.
   Future<void> _courtMenu(Map<String, dynamic> court, List<String> admins) async {
     final id = court['id'] as String;
     final pick = await showAppSheet<String>(context, title: court['name'] as String, builder: (sheet) => RowGroup(children: [
+      AppRow(semanticsId: 'court_edit_$id', icon: Icons.edit_outlined, title: tr('ערוך פרטי מגרש', 'Edit court details'),
+        subtitle: tr('שם, מחיר, שעות, תמונות', 'Name, price, hours, photos'), onTap: () => Navigator.pop(sheet, 'edit')),
       AppRow(semanticsId: 'court_sport_$id', icon: sportIcon(sportOf(court)), title: tr('שנה ספורט', 'Change the sport'),
         subtitle: sportLabel(sportOf(court)), onTap: () => Navigator.pop(sheet, 'sport')),
       AppRow(semanticsId: 'court_remove_$id', icon: Icons.delete_outline_rounded, title: tr('הסר מגרש', 'Remove the court'),
         danger: true, onTap: () => Navigator.pop(sheet, 'remove')),
     ]));
     if (!mounted) return;
+    if (pick == 'edit') await _editCourt(court);
     if (pick == 'sport') await _changeSport(court);
     if (pick == 'remove') await _removeCourt(court, admins);
   }
@@ -343,17 +362,18 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
         return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: FirebaseFirestore.instance.collection('bookings').snapshots(),
           builder: (ctx, bookSnap) {
-        // Bookings this month per court name ("d/m" dates carry no year).
+        // Bookings this month per court id ("d/m" dates carry no year).
         final month = DateTime.now().month;
         final monthCount = <String, int>{};
         final allBookings = <Map<String, dynamic>>[];
+        final idByName = courtIdsByName();
         for (final d in bookSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
           final b = d.data();
           allBookings.add(b);
           final parts = ((b['date'] as String?) ?? '').split('/');
           if (parts.length >= 2 && int.tryParse(parts[1]) == month) {
-            final n = (b['stadiumName'] as String?) ?? '';
-            monthCount[n] = (monthCount[n] ?? 0) + 1;
+            final id = bookingCourtId(b, idByName);
+            if (id != null) monthCount[id] = (monthCount[id] ?? 0) + 1;
           }
         }
         _monthCount = bookSnap.hasData ? monthCount : null;

@@ -174,15 +174,21 @@ class _CourtPhotosEditorState extends State<CourtPhotosEditor> {
   );
 }
 
-/// Court admin sets the hourly price, opening hours and booking length.
+/// A court's details: price, opening hours, booking length, payment, address
+/// and photos. Opened by the court's admin, and by the owner from the courts
+/// list, who can also rename the court ([canEditName]).
 class CourtSettingsScreen extends StatefulWidget {
   final Map<String, dynamic> court;
-  const CourtSettingsScreen({super.key, required this.court});
+  /// Shows the court's name as a field. Only for people the rules let
+  /// change it (today the owner).
+  final bool canEditName;
+  const CourtSettingsScreen({super.key, required this.court, this.canEditName = false});
   @override State<CourtSettingsScreen> createState() => _CourtSettingsScreenState();
 }
 
 class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
   final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
   late final TextEditingController _priceCtrl;
   late final TextEditingController _phoneCtrl;
   late final TextEditingController _addressCtrl;
@@ -202,6 +208,7 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
   void initState() {
     super.initState();
     final c = widget.court;
+    _nameCtrl = TextEditingController(text: '${c['name'] ?? ''}');
     _maxPlayers = courtMaxPlayers(c);
     _payCash = c['payCash'] != false;
     _payPaybox = c['payPaybox'] == true;
@@ -221,6 +228,7 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
 
   @override
   void dispose() {
+    _nameCtrl.dispose();
     _priceCtrl.dispose();
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
@@ -255,9 +263,25 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
       return;
     }
     final pricePerHour = int.parse(_priceCtrl.text.trim());
+    final id = widget.court['id'] as String;
+    final name = _nameCtrl.text.trim();
+    final renamed = courtRenamed(widget.court, name, canEditName: widget.canEditName);
     setState(() => _saving = true);
     try {
-      await FirebaseFirestore.instance.collection('stadiums').doc(widget.court['id'] as String).update({
+      if (renamed) {
+        await loadCatalog();
+        if (courtNameTaken(name, exceptId: id)) {
+          if (mounted) {
+            setState(() {
+              _saving = false;
+              _error = tr('כבר קיים מגרש בשם "$name". בחר שם אחר.', 'A court named "$name" already exists. Choose another name.');
+            });
+          }
+          return;
+        }
+      }
+      await FirebaseFirestore.instance.collection('stadiums').doc(id).update({
+        if (renamed) 'name': name,
         'pricePerHour': pricePerHour,
         'price': priceForSlot(pricePerHour, _slotMinutes),
         'openTime': _open,
@@ -300,6 +324,18 @@ class _CourtSettingsScreenState extends State<CourtSettingsScreen> {
       ),
       body: Builder(builder: (context) {
         final colA = <Widget>[
+          if (widget.canEditName) ...[
+            AppTextField(
+              controller: _nameCtrl,
+              label: tr('שם המגרש', 'Court name'),
+              prefixIcon: Icons.label_outline_rounded,
+              semanticsId: 'court_settings_name',
+              validator: (v) => (v ?? '').trim().isEmpty ? tr('כתוב שם למגרש', 'Enter a name for the court') : null,
+            ),
+            _help(tr('השחקנים רואים את השם כשהם מזמינים. הזמנות שכבר נקבעו נשארות עם השם הקודם.',
+                    'Players see this name when they book. Bookings already made keep the old name.')),
+            gap,
+          ],
           AppTextField(
             controller: _phoneCtrl,
             label: tr('טלפון ליצירת קשר', 'Contact phone'),

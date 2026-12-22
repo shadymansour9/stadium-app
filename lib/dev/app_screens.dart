@@ -71,6 +71,7 @@ class AppScreenPreview extends StatelessWidget {
       'child' => ChildEditScreen(id: 'k0', data: await _doc('children/k0')),
       'court-admin' => const CourtAdminScreen(stadiumIds: ['arena_1', 'arena_2']),
       'court-settings' => CourtSettingsScreen(court: court()),
+      'court-edit' => CourtSettingsScreen(court: court(), canEditName: true),
       'court-tools' => Scaffold(body: SafeArea(child: AdminStadiumTab(stadiumName: '${court()['name']}', stadiumId: 'arena_1', price: 345))),
       'court-image' => StadiumImageScreen(stadiumId: 'arena_1', stadiumName: '${court()['name']}'),
       'venue-image' => VenueImageScreen(venueId: 'arena', venueName: '${venue('arena')['name']}'),

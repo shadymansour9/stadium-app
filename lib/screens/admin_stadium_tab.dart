@@ -469,12 +469,12 @@ class _AdminStadiumTabState extends State<AdminStadiumTab> with SingleTickerProv
   }
 
   Widget _buildBookingsList({required bool upcoming}) {
-    // Cap to 200 most-recent bookings per stadium. Older ones live in
-    // exports/reports tab. Keeps reads + memory bounded as data grows.
+    // By court id: a court admin may only list bookings by stadiumId (the
+    // rules), and a renamed court keeps its bookings.
     return StreamBuilder(
       stream: FirebaseFirestore.instance
           .collection('bookings')
-          .where('stadiumName', isEqualTo: widget.stadiumName)
+          .where('stadiumId', isEqualTo: widget.stadiumId)
           .snapshots(),
       builder: (ctx, snap) {
         if (!snap.hasData) return const SkeletonList();

@@ -60,12 +60,9 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
     setState(() => _saving = true);
     try {
       final name = _courtNameCtrl.text.trim();
-      // Availability is looked up by court name, so names must stay unique,
-      // including removed courts whose bookings still exist.
+      // Names stay unique, removed courts included.
       await loadCatalog();
-      final taken = [...allStadiums, ...hiddenCourts]
-          .any((c) => (c['name'] as String).toLowerCase() == name.toLowerCase());
-      if (taken) {
+      if (courtNameTaken(name)) {
         setState(() {
           _saving = false;
           _error = tr('כבר קיים מגרש בשם "$name". בחר שם אחר.', 'A court named "$name" already exists. Choose another name.');
@@ -173,7 +170,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
             onPicked: (c) => _cityHeCtrl.text = c.$1),
           gap,
         ],
-        AppTextField(controller: _courtNameCtrl, label: tr('שם המגרש (ייחודי, לא ניתן לשינוי)', "Court name (unique, can't be changed)"), prefixIcon: Icons.label_outline_rounded, validator: _required),
+        AppTextField(controller: _courtNameCtrl, label: tr('שם המגרש (ייחודי)', 'Court name (unique)'), prefixIcon: Icons.label_outline_rounded, validator: _required),
         gap,
         FieldLabel(tr('איזה ספורט?', 'Which sport?')),
         Semantics(identifier: 'add_court_sport', container: true, child: AppChoice<String>(

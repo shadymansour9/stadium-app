@@ -359,7 +359,8 @@ class _BookingScreenState extends State<BookingScreen> {
     final mine = [
       for (final snap in snaps)
         for (final d in snap.docs)
-          if (seen.add(d.id) && d.data()['date'] == date && names.contains(d.data()['stadiumName'])) d,
+          if (seen.add(d.id) && d.data()['date'] == date
+              && (ids.contains(d.data()['stadiumId']) || names.contains(d.data()['stadiumName']))) d,
     ];
     if (mine.isEmpty || !mounted) return false;
     final b = mine.first.data();

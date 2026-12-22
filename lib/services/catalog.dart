@@ -178,8 +178,47 @@ List<Map<String, dynamic>>? _baseStadiums;
 List<Map<String, dynamic>>? _baseVenues;
 
 /// Courts the owner removed. Kept so they can be restored, and so their names
-/// stay reserved: availability is looked up by court name.
+/// stay reserved (see [courtNameTaken]).
 final List<Map<String, dynamic>> hiddenCourts = [];
+
+/// True when another court, a removed one included, already has [name]
+/// (case and outer spaces ignored). Names stay unique: players, bookings
+/// and reports tell courts apart by name. [exceptId] is the court being
+/// renamed, so keeping its own name is fine.
+bool courtNameTaken(String name, {String? exceptId}) {
+  final n = name.trim().toLowerCase();
+  return [...allStadiums, ...hiddenCourts]
+      .any((c) => c['id'] != exceptId && '${c['name'] ?? ''}'.trim().toLowerCase() == n);
+}
+
+/// Whether saving [name] renames [court]: only when the name may be edited
+/// and differs from the saved one (outer spaces ignored). Otherwise the save
+/// leaves `name` out, so a court admin's save stays within their rules.
+bool courtRenamed(Map<String, dynamic> court, String name, {required bool canEditName}) =>
+    canEditName && name.trim().isNotEmpty && name.trim() != '${court['name'] ?? ''}'.trim();
+
+/// Court ids by today's names, removed courts included.
+Map<String, String> courtIdsByName() => {
+  for (final c in [...allStadiums, ...hiddenCourts]) '${c['name'] ?? ''}': c['id'] as String,
+};
+
+/// The court a booking belongs to: its stadiumId, or for very old bookings
+/// without one, the court that has its name today.
+String? bookingCourtId(Map<String, dynamic> b, Map<String, String> idByName) {
+  final id = '${b['stadiumId'] ?? ''}';
+  return id.isNotEmpty ? id : idByName['${b['stadiumName'] ?? ''}'];
+}
+
+/// A court's bookings from two lookups (doc id → data): by stadiumId and by
+/// name, each booking once. One found by name counts only when it has no
+/// stadiumId, because a renamed court's old name may belong to another
+/// court now.
+List<Map<String, dynamic>> courtBookings(
+    Map<String, Map<String, dynamic>> byId, Map<String, Map<String, dynamic>> byName) => [
+  ...byId.values,
+  for (final e in byName.entries)
+    if (!byId.containsKey(e.key) && '${e.value['stadiumId'] ?? ''}'.isEmpty) e.value,
+];
 
 /// Merges the `venues` and `stadiums` collections over the code-defined lists.
 /// A doc with the same id as a code-defined entry overrides it (active:false
