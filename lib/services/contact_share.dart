@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb, visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -30,12 +30,19 @@ String waPhone(String phone) {
   return p;
 }
 
+/// Opens [uri] outside the app; false when nothing could. Tests replace it.
+@visibleForTesting
+Future<bool> Function(Uri uri) launchOutside = (uri) async {
+  try {
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
+};
+
 /// Opens a phone call, WhatsApp chat or web page outside the app.
 Future<void> openExternalLink(BuildContext context, Uri uri) async {
-  var ok = false;
-  try {
-    ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-  } catch (_) {}
+  final ok = await launchOutside(uri);
   if (!ok && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(tr('לא הצלחנו לפתוח', "Couldn't open it")),
@@ -44,11 +51,30 @@ Future<void> openExternalLink(BuildContext context, Uri uri) async {
   }
 }
 
-/// WhatsApp with [text] ready to send, to [phone] or to a chat the user picks.
-Future<void> sendWhatsApp(BuildContext context, String text, {String? phone}) => openExternalLink(
-      context,
-      Uri.parse('https://wa.me/${phone == null ? '' : waPhone(phone)}?text=${Uri.encodeComponent(text)}'),
-    );
+/// WhatsApp with [text] ready to send, to [phone] or to a chat the user
+/// picks. wa.me works on iPhone, Android and the web without asking iOS for
+/// anything. To a chat the user picks: if WhatsApp can't open, the system
+/// share sheet gets the text instead (the website copies it). [context] is
+/// the button's: an iPad opens the sheet next to it.
+Future<void> sendWhatsApp(BuildContext context, String text, {String? phone}) async {
+  final uri = Uri.parse('https://wa.me/${phone == null ? '' : waPhone(phone)}?text=${Uri.encodeComponent(text)}');
+  if (phone != null) return openExternalLink(context, uri);
+  if (await launchOutside(uri) || !context.mounted) return;
+  await shareOrCopyText(context, text: text, copied: tr('ההודעה הועתקה. הדבק אותה בקבוצה.', 'Message copied. Paste it in the group.'));
+}
+
+/// [text] with the system share sheet on phones; the website, or a sheet
+/// that can't open, copies it and says so ([copied]).
+Future<void> shareOrCopyText(BuildContext context, {required String text, required String copied}) async {
+  if (sharesLinks) {
+    try {
+      await SharePlus.instance.share(ShareParams(text: text, sharePositionOrigin: shareOrigin(context)));
+      return;
+    } catch (_) {/* copy instead */}
+  }
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(copied)));
+}
 
 /// The phone apps open the system share sheet for links; the website copies them.
 bool get sharesLinks => !kIsWeb &&

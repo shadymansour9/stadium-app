@@ -14,6 +14,7 @@ import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
 import 'attendance.dart';
 import 'match_pitch.dart';
+import 'match_share.dart';
 import 'match_teams.dart';
 import 'next_game.dart';
 import 'player_sheet.dart';
@@ -203,6 +204,30 @@ class _MatchRoomViewState extends State<MatchRoomView> {
 
   // The time range stays left-to-right inside the Hebrew line.
   String get _summary => '${_b['stadiumName'] ?? ''} • ${_b['day'] ?? ''} ${_b['date'] ?? ''} • \u2066${_b['time'] ?? ''}\u2069';
+
+  /// To the group on WhatsApp: who's coming, or (two full teams drawn) the
+  /// lineup as shown. [button] places the share sheet on an iPad.
+  Future<void> _toWhatsApp(BuildContext button) async {
+    final court = stadiumById((_b['stadiumId'] as String?) ?? '');
+    final venue = '${venueById('${court?['venueId'] ?? ''}')?['name'] ?? ''}';
+    final list = attendanceText(_b, link: bookingJoinLink(widget.bookingId), venue: venue);
+    final lineup = lineupText(_b, venue: venue, racket: _racket);
+    if (lineup == null) return sendWhatsApp(button, list);
+    // Sent from the tap itself: a browser opens WhatsApp only right after one.
+    void send(BuildContext sheet, String text) {
+      Navigator.pop(sheet);
+      sendWhatsApp(button, text);
+    }
+    await showAppSheet<void>(context, title: tr('מה לשלוח לקבוצה?', 'What to send to the group?'),
+      builder: (ctx) => RowGroup(children: [
+        AppRow(icon: Icons.checklist_rounded, title: tr('רשימת הגעה', "Who's coming"), semanticsId: 'room_whatsapp_list',
+          subtitle: tr('מגיעים, אולי, בהמתנה ולא מגיעים, עם הקישור', 'Coming, maybe, waiting and not coming, with the link'),
+          onTap: () => send(ctx, list)),
+        AppRow(icon: Icons.groups_2_outlined, title: tr('הרכבים', 'Teams'), semanticsId: 'room_whatsapp_lineup',
+          subtitle: tr('הקבוצות כמו שהוגרלו, והספסל', 'The teams as drawn, and the bench'),
+          onTap: () => send(ctx, lineup)),
+      ]));
+  }
 
   void _invite() => showAppSheet<void>(context,
     title: tr('הזמן חברים', 'Invite friends'),
@@ -447,11 +472,8 @@ class _MatchRoomViewState extends State<MatchRoomView> {
         if (l.out.isNotEmpty) row('answers_no', tr('לא מגיעים', 'Not coming'), l.out),
         if (amIn && !over) ...[
           const SizedBox(height: AppSpace.s16),
-          BrandButton(brand: Brand.whatsapp, label: tr('שאל בוואטסאפ מי מגיע', "Ask on WhatsApp who's coming"), semanticsId: 'room_whatsapp',
-            onPressed: () {
-              final link = bookingJoinLink(widget.bookingId);
-              sendWhatsApp(context, tr('מי מגיע? $_summary\nאשרו כאן: $link', "Who's coming? $_summary\nAnswer here: $link"));
-            }),
+          Builder(builder: (button) => BrandButton(brand: Brand.whatsapp, label: tr('שלח לווטסאפ', 'Send to WhatsApp'),
+            semanticsId: 'room_whatsapp', onPressed: () => _toWhatsApp(button))),
         ],
       ]),
     );

@@ -1,13 +1,17 @@
 // The match room on screen: RSVP with "maybe", the pitch in both directions,
 // the bench and the waiting list, the limit note, who may edit, MVP.
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stadium_app/home/match_pitch.dart';
 import 'package:stadium_app/home/match_room.dart';
+import 'package:stadium_app/home/match_share.dart';
 import 'package:stadium_app/screens/match_preview_screen.dart';
 import 'package:stadium_app/services/catalog.dart';
+import 'package:stadium_app/services/contact_share.dart';
 import 'package:stadium_app/services/lang.dart';
 import 'package:stadium_app/widgets/design/design.dart';
 
@@ -219,6 +223,74 @@ void main() {
     await pumpRoom(tester, sampleMatch('match', now));
     await tester.pumpAndSettle();
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  group('send to WhatsApp', () {
+    final opened = <Uri>[];
+    var opens = true;
+    final realLaunch = launchOutside;
+    setUp(() {
+      opened.clear();
+      opens = true;
+      launchOutside = (uri) async {
+        opened.add(uri);
+        return opens;
+      };
+    });
+    tearDown(() => launchOutside = realLaunch);
+    String sent() => opened.single.queryParameters['text']!;
+
+    testWidgets('any player sends who is coming straight away while the teams are not full', (tester) async {
+      final b = sampleMatch('match-few', now); // 4 against 4
+      await pumpRoom(tester, b, uid: 'p3');
+      await tester.ensureVisible(find.text('שלח לווטסאפ'));
+      await tester.tap(find.text('שלח לווטסאפ'));
+      await tester.pumpAndSettle();
+      expect(find.text('הרכבים'), findsNothing);
+      expect(opened.single.host, 'wa.me');
+      expect(opened.single.path, '/');
+      expect(sent(), attendanceText(b, link: 'https://stadium-d5b5f.web.app/?join=b1'));
+    });
+
+    testWidgets('two full teams: pick the list or the lineup, the lineup as drawn', (tester) async {
+      final b = sampleMatch('match-full', now);
+      await pumpRoom(tester, b, uid: 'p7');
+      await tester.ensureVisible(find.text('שלח לווטסאפ'));
+      await tester.tap(find.text('שלח לווטסאפ'));
+      await tester.pumpAndSettle();
+      expect(find.text('רשימת הגעה'), findsOneWidget);
+      await tester.tap(find.text('הרכבים'));
+      await tester.pumpAndSettle();
+      expect(sent(), lineupText(b));
+      expect(find.text('רשימת הגעה'), findsNothing);
+    });
+
+    testWidgets('not in the game: no button', (tester) async {
+      await pumpRoom(tester, sampleMatch('match', now), uid: 'stranger');
+      expect(find.text('שלח לווטסאפ'), findsNothing);
+    });
+
+    testWidgets('no WhatsApp: the share sheet, next to the button on an iPad', (tester) async {
+      opens = false;
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      Map<Object?, Object?>? args;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('dev.fluttercommunity.plus/share'), (call) async {
+        args = call.arguments as Map;
+        return 'dev.fluttercommunity.plus/share/unavailable';
+      });
+      final b = sampleMatch('match-few', now);
+      await pumpRoom(tester, b, size: const Size(820, 1800));
+      await tester.ensureVisible(find.text('שלח לווטסאפ'));
+      await tester.pumpAndSettle();
+      final button = tester.getRect(find.ancestor(of: find.text('שלח לווטסאפ'), matching: find.byType(BrandButton)));
+      await tester.tap(find.text('שלח לווטסאפ'));
+      await tester.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+      expect(opened, hasLength(1));
+      expect(args!['text'], attendanceText(b, link: 'https://stadium-d5b5f.web.app/?join=b1'));
+      expect(Rect.fromLTWH(args!['originX'] as double, args!['originY'] as double,
+        args!['originWidth'] as double, args!['originHeight'] as double), button);
+    });
   });
 
   for (final v in ['match', 'match-fives', 'match-full', 'match-maybe', 'match-waiting', 'match-few', 'match-empty', 'match-limit', 'match-vote', 'match-over']) {
