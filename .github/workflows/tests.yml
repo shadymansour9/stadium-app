@@ -10,6 +10,9 @@
 #     cap, even with two promotions at once)
 #   - Game pushes: who gets the lineup, the evening-before and the
 #     two-hours-before pushes, once each, and nothing new at night
+#   - Play with a friend: the draw with picks (pairs, one-sided, chains,
+#     more pairs than fit), one draw per request on the emulator, and picks
+#     that no longer make sense deleted
 name: Tests
 
 on:
@@ -49,4 +52,4 @@ jobs:
       - name: Run tests on the Firestore emulator
         run: >
           firebase emulators:exec --only firestore --project demo-stadium
-          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js && node functions/booking.test.js && node functions/notify.test.js"
+          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js && node functions/booking.test.js && node functions/notify.test.js && node functions/teams.test.js && node functions/picks.test.js"

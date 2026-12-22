@@ -13,6 +13,7 @@ import '../widgets/booking_share_panel.dart';
 import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
 import 'attendance.dart';
+import 'match_picks.dart';
 import 'match_pitch.dart';
 import 'match_share.dart';
 import 'match_teams.dart';
@@ -25,21 +26,36 @@ import 'price_split.dart';
 // DESIGN.md 8. Everything a group needs around one booking: who's coming,
 // the teams on the pitch and on the bench (the booker draws them) and, after
 // the game, the MVP vote. Lives on the booking doc (roster, attending,
-// teamSize, teams) and bookings/{id}/votes.
+// teamSize, teams, pairsOff, pairCount), bookings/{id}/votes and
+// bookings/{id}/picks (play with a friend, match_picks.dart).
 
 export 'attendance.dart' show bookingRoster, bookingOver, mvpOpen;
 
-class MatchRoomScreen extends StatelessWidget {
+class MatchRoomScreen extends StatefulWidget {
   final String bookingId;
   /// Just joined from a link: the confirmation on top (where they stand).
   final bool joined;
   const MatchRoomScreen({super.key, required this.bookingId, this.joined = false});
 
   @override
+  State<MatchRoomScreen> createState() => _MatchRoomScreenState();
+}
+
+class _MatchRoomScreenState extends State<MatchRoomScreen> {
+  late final _ref = FirebaseFirestore.instance.collection('bookings').doc(widget.bookingId);
+  late final String _uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+  // Kept across rebuilds, so a new snapshot of one doesn't restart the other.
+  late final _booking = _ref.snapshots();
+  /// Your own friend pick (only you can read it).
+  late final _pick = _uid.isEmpty ? Stream<String?>.value(null) : pickStream(_ref, _uid);
+
+  @override
   Widget build(BuildContext context) {
-    final ref = FirebaseFirestore.instance.collection('bookings').doc(bookingId);
+    final ref = _ref;
+    final bookingId = widget.bookingId;
+    final joined = widget.joined;
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: ref.snapshots(),
+      stream: _booking,
       builder: (ctx, snap) {
         if (snap.hasError) {
           return MatchRoomFrame(child: EmptyState(icon: Icons.lock_outline_rounded,
@@ -51,16 +67,24 @@ class MatchRoomScreen extends StatelessWidget {
         if (b == null) {
           return MatchRoomFrame(child: EmptyState(icon: Icons.event_busy_rounded, title: tr('המשחק בוטל', 'This game was cancelled')));
         }
-        final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-        MatchRoomView view(Map<String, String> votes) => MatchRoomView(
-          bookingId: bookingId, b: b, uid: uid, votes: votes, joined: joined,
-          onAnswer: (v) => setAttendance(bookingId, uid, v),
-          // drawnAt only on a draw: the server pushes the lineup to everyone coming.
-          onTeams: (teams, size, drawn) => ref.update({'teams': teams, 'teamSize': size,
-            if (drawn) 'drawnAt': FieldValue.serverTimestamp()}),
-          onClearTeams: () => ref.update({'teams': FieldValue.delete(), 'drawnAt': FieldValue.delete()}),
-          stats: (id) async => playerStats(id, await loadPlayedGames(uid), withUid: id == uid ? null : uid),
-          onVote: (forUid) => ref.collection('votes').doc(uid).set({'for': forUid, 'at': DateTime.now().toIso8601String()}),
+        final uid = _uid;
+        Widget view(Map<String, String> votes) => StreamBuilder<String?>(
+          stream: _pick,
+          builder: (ctx, pick) => MatchRoomView(
+            bookingId: bookingId, b: b, uid: uid, votes: votes, joined: joined,
+            myPick: pick.hasError ? null : pick.data,
+            onAnswer: (v) => setAttendance(bookingId, uid, v),
+            // drawnAt only on a draw: the server pushes the lineup to everyone coming.
+            onTeams: (teams, size, drawn) => ref.update({'teams': teams, 'teamSize': size,
+              if (drawn) 'drawnAt': FieldValue.serverTimestamp()}),
+            onClearTeams: () => ref.update({'teams': FieldValue.delete(), 'drawnAt': FieldValue.delete()}),
+            // With picking on, the server draws (it alone sees every pick).
+            onDraw: (size, racket) => requestDraw(ref, teamSize: size, racket: racket, drawnBefore: b['drawnAt']),
+            onPick: (friend) => savePick(ref, uid, friend),
+            onPairsOff: (off) => ref.update({'pairsOff': off}),
+            stats: (id) async => playerStats(id, await loadPlayedGames(uid), withUid: id == uid ? null : uid),
+            onVote: (forUid) => ref.collection('votes').doc(uid).set({'for': forUid, 'at': DateTime.now().toIso8601String()}),
+          ),
         );
         // The votes matter once the game is over (and only players see them).
         if (!(bookingRoster(b).containsKey(uid) && bookingOver(b, DateTime.now()))) return view(const {});
@@ -108,8 +132,18 @@ class MatchRoomView extends StatefulWidget {
   final Future<void> Function(String forUid) onVote;
   /// The numbers on a player's card; null leaves them out.
   final Future<PlayerStats> Function(String id)? stats;
+  /// Play with a friend (match_picks.dart). [myPick]: your pick as saved.
+  final String? myPick;
+  /// Saves your pick; null clears it. Without it, picking isn't offered.
+  final Future<void> Function(String? friend)? onPick;
+  /// The organizer turns picking off ([off]) or on for this game.
+  final Future<void> Function(bool off)? onPairsOff;
+  /// The draw with picks, on the server; throws [DrawFailed]. Without it, or
+  /// with picking off, the phone draws.
+  final Future<void> Function(int size, bool racket)? onDraw;
   const MatchRoomView({super.key, required this.bookingId, required this.b, required this.uid, required this.votes,
-    this.now, this.joined = false, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats});
+    this.now, this.joined = false, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats,
+    this.myPick, this.onPick, this.onPairsOff, this.onDraw});
   @override
   State<MatchRoomView> createState() => _MatchRoomViewState();
 }
@@ -122,6 +156,10 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   int? _pickedSize;
   /// The "you're on the list" card was closed.
   bool _joinedClosed = false;
+  /// Waiting for the server's draw.
+  bool _drawing = false;
+  bool _savingPick = false;
+  bool _savingPairs = false;
 
   Map<String, dynamic> get _b => widget.b;
   String get _uid => widget.uid;
@@ -153,6 +191,86 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     setState(() => _savingTeams = true);
     await _try(() => widget.onTeams(teams, size, drawn));
     if (mounted) setState(() { _savingTeams = false; _pickedSize = null; });
+  }
+
+  /// The draw button. With picking on, the server draws and the room waits
+  /// for it; otherwise (or without a server) the phone draws, as always.
+  Future<void> _draw(Lineup l, int size) async {
+    final onDraw = widget.onDraw;
+    if (onDraw == null || !picksOn(_b)) {
+      // Racket games: everyone plays, two sides.
+      return _saveTeams(drawTeams(l.coming, _racket ? (l.coming.length + 1) ~/ 2 : size), size, drawn: true);
+    }
+    if (_savingTeams) return;
+    setState(() { _savingTeams = true; _drawing = true; });
+    try {
+      await onDraw(size, _racket);
+    } on DrawFailed {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('ההגרלה לא הושלמה, נסה שוב', "The draw didn't finish. Try again."))));
+      }
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+    if (mounted) setState(() { _savingTeams = false; _drawing = false; _pickedSize = null; });
+  }
+
+  // ---------- play with a friend ----------
+
+  Future<void> _openPicks(Lineup l, String? current) async {
+    final t = context.text;
+    final c = context.colors;
+    final chosen = await showAppSheet<String>(context, title: tr('רוצה לשחק עם...', 'Want to play with...'),
+      builder: (ctx) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(tr('בחר חבר אחד מהמגיעים. אם שניכם בוחרים זה בזה, ההגרלה תשאיר אתכם באותה קבוצה. בחירה של צד אחד נשמרת כשיש מקום.',
+            'Pick one friend who is coming. If you pick each other, the draw keeps you on the same team. A one-way pick is kept when there is room.'),
+          style: t.label),
+        const SizedBox(height: AppSpace.s8),
+        Flexible(child: ListView(shrinkWrap: true, children: [
+          for (final id in pickable(l, _uid))
+            Semantics(identifier: 'room_pick_$id', button: true, selected: id == current, container: true, child: ListTile(
+              contentPadding: EdgeInsetsDirectional.zero,
+              leading: AppAvatar(name: _roster[id] ?? ''),
+              title: Text(_roster[id] ?? '', style: t.body.copyWith(color: c.textPrimary)),
+              trailing: id == current ? Icon(Icons.check_rounded, color: c.accentText) : null,
+              onTap: () => Navigator.pop(ctx, id),
+            )),
+        ])),
+        if (current != null) ...[
+          const SizedBox(height: AppSpace.s8),
+          Center(child: GhostButton(label: tr('בלי חבר', 'No one'), semanticsId: 'room_pick_none', onPressed: () => Navigator.pop(ctx, ''))),
+        ],
+      ]));
+    if (chosen == null || !mounted) return;
+    final friend = chosen.isEmpty ? null : chosen;
+    if (friend == current) return;
+    setState(() => _savingPick = true);
+    await _try(() => widget.onPick!(friend));
+    if (mounted) setState(() => _savingPick = false);
+  }
+
+  /// Under the RSVP, for a player coming: who you'd like to play with.
+  Widget _pickRow(Lineup l) {
+    final pick = livePick(l, _uid, widget.myPick);
+    final name = pick == null ? '' : _roster[pick] ?? '';
+    return RowGroup(children: [
+      AppRow(
+        semanticsId: 'room_pick',
+        icon: pick == null ? Icons.group_add_outlined : null,
+        leading: pick == null ? null : AppAvatar(name: name, size: 32),
+        title: pick == null ? tr('רוצה לשחק עם...', 'Want to play with...') : tr('רוצה לשחק עם $name', 'You want to play with $name'),
+        subtitle: pick == null
+            ? tr('בחר חבר מהמגיעים. רק אתה רואה את הבחירה.', 'Pick a friend who is coming. Only you see it.')
+            : tr('רק אתה רואה. אם גם הוא יבחר בך, תהיו באותה קבוצה.', "Only you see it. If they pick you too, you'll be on the same team."),
+        onTap: _savingPick ? null : () => _openPicks(l, pick),
+      ),
+    ]);
+  }
+
+  Future<void> _setPairsOff(bool off) async {
+    setState(() => _savingPairs = true);
+    await _try(() => widget.onPairsOff!(off));
+    if (mounted) setState(() => _savingPairs = false);
   }
 
   Future<void> _pickSize(Lineup l, int size) async {
@@ -421,16 +539,29 @@ class _MatchRoomViewState extends State<MatchRoomView> {
           _benchCard(l, names, mvp, over),
         ],
       ],
+      if (canEdit && !l.drawn && widget.onPairsOff != null) ...[
+        const SizedBox(height: AppSpace.s12),
+        RowGroup(children: [
+          SwitchRow(
+            semanticsId: 'room_pairs',
+            icon: Icons.group_add_outlined,
+            title: tr('שחקנים יכולים לבחור חבר', 'Players can pick a friend'),
+            subtitle: pairsLine(_b),
+            value: picksOn(_b),
+            onChanged: _savingPairs || _savingTeams ? null : (on) => _setPairsOff(!on),
+          ),
+        ]),
+      ],
       if (canEdit) ...[
         const SizedBox(height: AppSpace.s12),
         Row(children: [
           Expanded(child: SecondaryButton(
-            label: l.drawn ? tr('הגרלה מחדש', 'Draw again') : tr('הגרל קבוצות', 'Draw teams'),
-            icon: Icons.shuffle_rounded,
+            label: _drawing ? tr('מגרילים...', 'Drawing...')
+                : l.drawn ? tr('הגרלה מחדש', 'Draw again') : tr('הגרל קבוצות', 'Draw teams'),
+            icon: _drawing ? null : Icons.shuffle_rounded,
+            leading: _drawing ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: context.colors.textDisabled)) : null,
             semanticsId: 'room_draw',
-            onPressed: l.coming.length < 2 || _savingTeams ? null
-                // Racket games: everyone plays, two sides.
-                : () => _saveTeams(drawTeams(l.coming, _racket ? (l.coming.length + 1) ~/ 2 : size), size, drawn: true),
+            onPressed: l.coming.length < 2 || _savingTeams ? null : () => _draw(l, size),
           )),
           if (l.drawn) ...[
             const SizedBox(width: AppSpace.s8),
@@ -632,6 +763,10 @@ class _MatchRoomViewState extends State<MatchRoomView> {
               if (amIn && !over) ...[
                 const SizedBox(height: AppSpace.s16),
                 _rsvp(bookingAttendance(_b)[_uid]),
+              ],
+              if (amIn && widget.onPick != null && canPick(_b, l, _uid, over: over)) ...[
+                const SizedBox(height: AppSpace.s12),
+                _pickRow(l),
               ],
               if (open || showMvp) ...[
                 const SizedBox(height: AppSpace.s16),

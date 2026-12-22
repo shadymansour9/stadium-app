@@ -1,0 +1,17 @@
+[
+  {"players": 0, "size": 5, "a": 0, "b": 0, "bench": 0},
+  {"players": 2, "size": 5, "a": 1, "b": 1, "bench": 0},
+  {"players": 3, "size": 2, "a": 2, "b": 1, "bench": 0},
+  {"players": 4, "size": 2, "a": 2, "b": 2, "bench": 0},
+  {"players": 7, "size": 5, "a": 4, "b": 3, "bench": 0},
+  {"players": 8, "size": 5, "a": 4, "b": 4, "bench": 0},
+  {"players": 9, "size": 5, "a": 5, "b": 4, "bench": 0},
+  {"players": 10, "size": 5, "a": 5, "b": 5, "bench": 0},
+  {"players": 11, "size": 5, "a": 5, "b": 5, "bench": 1},
+  {"players": 14, "size": 5, "a": 5, "b": 5, "bench": 4},
+  {"players": 15, "size": 5, "a": 5, "b": 5, "bench": 5},
+  {"players": 13, "size": 6, "a": 6, "b": 6, "bench": 1},
+  {"players": 18, "size": 6, "a": 6, "b": 6, "bench": 6},
+  {"players": 13, "size": 7, "a": 7, "b": 6, "bench": 0},
+  {"players": 21, "size": 7, "a": 7, "b": 7, "bench": 7}
+]

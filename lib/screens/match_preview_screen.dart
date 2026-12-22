@@ -23,6 +23,10 @@ import '../services/lang.dart';
 //   #/design-preview/match-joined          just joined from a link: spot 12 of 15
 //   #/design-preview/match-joined-maybe    just joined as "maybe"
 //   #/design-preview/match-joined-waiting  just joined past three full teams
+//   #/design-preview/match-pick       a player coming, before the draw: "רוצה לשחק עם..."
+//   #/design-preview/match-pick-set   the same player, with a friend picked
+//   #/design-preview/match-pairs      the organizer: two pairs asked to play together
+//   #/design-preview/match-pairs-off  the organizer turned picking off
 //   #/design-preview/invite                the invite a link opens (join_invite_screen.dart)
 
 class MatchPreviewScreen extends StatefulWidget {
@@ -37,9 +41,11 @@ class MatchPreviewScreen extends StatefulWidget {
 Map<String, dynamic> sampleMatch(String variant, DateTime now) {
   const names = ['יוסי כהן', 'מוחמד עלי', 'דניאל לוי', 'רמי חדד', 'עומר נסר', 'איתי בר', 'אלון גל', 'תומר שמש', 'כרים סעיד',
     'ליאור דהן', 'סאמר ח׳ורי', 'נועם פז', 'גיא רון', 'רועי אדר', 'באסל עיסא', 'עידו מור', 'טל שגב', 'ניר אלון', 'אמיר זועבי', 'שי כץ'];
-  final coming = switch (variant) { 'match-waiting' => 17, 'match-fives' => 14, 'match-maybe' => 10, 'match-few' => 8, 'match-empty' => 6, 'match-limit' => 15, _ => 18 };
-  final others = switch (variant) { 'match-waiting' => 3, 'match-maybe' => 4, 'match-few' || 'match-empty' => 6, _ => 0 };
-  final size = switch (variant) { 'match-waiting' || 'match-fives' || 'match-full' || 'match-maybe' || 'match-few' => 5, 'match-limit' => 7, _ => 6 };
+  // Play with a friend: 12 coming in fives, not drawn yet.
+  final picking = kPickVariants.contains(variant);
+  final coming = picking ? 12 : switch (variant) { 'match-waiting' => 17, 'match-fives' => 14, 'match-maybe' => 10, 'match-few' => 8, 'match-empty' => 6, 'match-limit' => 15, _ => 18 };
+  final others = picking ? 3 : switch (variant) { 'match-waiting' => 3, 'match-maybe' => 4, 'match-few' || 'match-empty' => 6, _ => 0 };
+  final size = picking ? 5 : switch (variant) { 'match-waiting' || 'match-fives' || 'match-full' || 'match-maybe' || 'match-few' => 5, 'match-limit' => 7, _ => 6 };
   final ids = [for (var i = 0; i < coming + others; i++) 'p$i'];
   final over = variant == 'match-vote' || variant == 'match-over';
   final day = over ? now.subtract(const Duration(days: 1)) : now.add(const Duration(days: 2));
@@ -53,7 +59,9 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
     'durationMinutes': 90,
     'bookingCode': '4821',
     'priceAmount': 350,
-    'maxPlayers': switch (variant) { 'match-limit' || 'match-fives' || 'match-maybe' || 'match-few' || 'match-empty' => 15, _ => 21 },
+    'maxPlayers': picking ? 15 : switch (variant) { 'match-limit' || 'match-fives' || 'match-maybe' || 'match-few' || 'match-empty' => 15, _ => 21 },
+    if (variant == 'match-pairs') 'pairCount': 2,
+    if (variant == 'match-pairs-off') 'pairsOff': true,
     'playerIds': ids,
     'players': [for (var i = 0; i < ids.length; i++) names[i]],
     'roster': {for (var i = 0; i < ids.length; i++) ids[i]: names[i]},
@@ -64,12 +72,17 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
       else for (var i = 0; i < others; i++)
         if (i % 3 != 2) ids[coming + i]: i.isEven ? 'maybe' : 'no',
     },
-    if (variant != 'match-empty') ...{
+    if (variant != 'match-empty' && !picking) ...{
       'teamSize': size,
       'teams': {for (var i = 0; i < coming; i++) ids[i]: i < t.a ? kTeamA : i < t.a + t.b ? kTeamB : kTeamC},
     },
   };
 }
+
+/// Play with a friend, before the draw: a player picking (match-pick) or with
+/// a pick (match-pick-set), the organizer with two pairs (match-pairs) or with
+/// picking turned off (match-pairs-off).
+const kPickVariants = {'match-pick', 'match-pick-set', 'match-pairs', 'match-pairs-off'};
 
 /// The player who joins in the joined previews.
 const kJoinedId = 'me';
@@ -108,7 +121,8 @@ const samplePlayerStats = PlayerStats(games: 24, mvp: 5, promised: 25, came: 23,
 
 class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
   bool get _joined => widget.variant.startsWith('match-joined');
-  String get _uid => _joined ? kJoinedId : widget.variant == 'match-player' ? 'p3' : 'p0';
+  String get _uid => _joined ? kJoinedId : widget.variant == 'match-player' || widget.variant.startsWith('match-pick') ? 'p3' : 'p0';
+  late String? _pick = widget.variant == 'match-pick-set' ? 'p1' : null;
   late Map<String, dynamic> _b = _joined ? sampleJoined(widget.variant, DateTime.now()) : sampleMatch(widget.variant, DateTime.now());
   late final Map<String, String> _votes = {
     if (widget.variant == 'match-over') ...{'p0': 'p1', 'p2': 'p1', 'p3': 'p1', 'p4': 'p8'},
@@ -132,5 +146,17 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
     onClearTeams: () => _set({'teams': <String, String>{}}),
     stats: (id) async => samplePlayerStats,
     onVote: (id) async => setState(() => _votes['p0'] = id),
+    myPick: _pick,
+    onPick: (friend) async {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      setState(() => _pick = friend);
+    },
+    onPairsOff: (off) => _set({'pairsOff': off}),
+    // The server's draw, in memory: the same sizes, without the picks.
+    onDraw: (size, racket) async {
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      final coming = lineupOf(_b).coming;
+      await _set({'teams': drawTeams(coming, racket ? (coming.length + 1) ~/ 2 : size), 'teamSize': size});
+    },
   );
 }

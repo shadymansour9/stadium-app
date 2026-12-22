@@ -169,8 +169,9 @@ const newDraw = (before, after) => {
 /**
  * The update trigger sends the lineup right away: a new draw, outside
  * 23:00 - 08:00 both by the write's own time [at] (the app can't set it) and
- * by drawnAt, which the 08:00 run goes by. The app saves drawnAt as the
- * server's time, so the two agree and exactly one of them sends it.
+ * by drawnAt, which the 08:00 run goes by. Both the app's draw and the
+ * server's (teams.js, with friend picks) save drawnAt as the server's time,
+ * so the two agree and exactly one of them sends it.
  */
 const lineupNow = (before, after, at) =>
   newDraw(before, after) && !isQuiet(at) && !isQuiet(new Date(drawTime(after)));

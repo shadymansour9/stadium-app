@@ -552,6 +552,114 @@ describe("match room (a booking's players)", () => {
   });
 });
 
+describe("match room: play with a friend", () => {
+  const {FieldValue} = require("firebase/compat/app").default.firestore;
+  const now = () => FieldValue.serverTimestamp();
+  // parent0 organizes; parent0-2 coming, parent4 maybe, parent5 no answer; parent3 isn't in the game.
+  const game = {userId: "parent0", userName: "Dana", stadiumId: "s1", stadiumName: "Court 1", date: "5/12", time: "18:00 - 20:00", maxPlayers: 15,
+    playerIds: ["parent0", "parent1", "parent2", "parent4", "parent5"], players: ["Dana", "Avi", "Moshe", "Rami", "Tal"],
+    roster: {parent0: "Dana", parent1: "Avi", parent2: "Moshe", parent4: "Rami", parent5: "Tal"},
+    attending: {parent0: "yes", parent1: "yes", parent2: "yes", parent4: "maybe"}};
+  const pickOf = (n, owner = n) => parent(n).doc(`bookings/f1/picks/parent${owner}`);
+  const request = (more = {}) => ({drawRequest: {id: "r1", teamSize: 5, racket: false, at: now(), ...more}});
+  beforeEach(async () => seed({"bookings/f1": game}));
+
+  it("a player coming picks a friend coming; they change it and clear it", async () => {
+    await assertSucceeds(pickOf(1).set({with: "parent2", at: now()}));
+    await assertSucceeds(pickOf(1).set({with: "parent0", at: now()}));
+    await assertSucceeds(pickOf(0).set({with: "parent1", at: now()}));
+    await assertSucceeds(pickOf(1).delete());
+  });
+
+  it("only your own pick, only in a game you're in, only a friend in the game who is coming", async () => {
+    await assertFails(pickOf(1, 2).set({with: "parent1", at: now()})); // someone else's
+    await assertFails(pickOf(3).set({with: "parent1", at: now()})); // not in the game
+    await assertFails(pickOf(4).set({with: "parent1", at: now()})); // said maybe
+    await assertFails(pickOf(5).set({with: "parent1", at: now()})); // no answer yet
+    await assertFails(pickOf(1).set({with: "parent1", at: now()})); // themselves
+    await assertFails(pickOf(1).set({with: "parent3", at: now()})); // not in the game
+    await assertFails(pickOf(1).set({with: "parent4", at: now()})); // a maybe
+    await assertFails(pickOf(1).set({with: 2, at: now()}));
+    await assertFails(pickOf(1).set({with: "parent2"})); // no time
+    await assertFails(pickOf(1).set({with: "parent2", at: "yesterday"})); // not the server's time
+    await assertFails(pickOf(1).set({with: "parent2", at: now(), note: "x"}));
+    const guest = env.authenticatedContext("parent1", {firebase: {sign_in_provider: "anonymous"}}).firestore();
+    await assertFails(guest.doc("bookings/f1/picks/parent1").set({with: "parent2", at: now()}));
+  });
+
+  it("nobody else sees who picked whom: not the organizer, not the friend, no list", async () => {
+    await seed({"bookings/f1/picks/parent1": {with: "parent2", at: "x"}});
+    await assertSucceeds(pickOf(1).get());
+    await assertFails(parent(0).doc("bookings/f1/picks/parent1").get());
+    await assertFails(parent(2).doc("bookings/f1/picks/parent1").get());
+    await assertFails(parent(3).doc("bookings/f1/picks/parent1").get());
+    await assertFails(parent(0).collection("bookings/f1/picks").get());
+    await assertFails(parent(1).collection("bookings/f1/picks").get());
+    await assertFails(admin("admin1@test.com").doc("bookings/f1/picks/parent1").get());
+    // Nor change or delete it.
+    await assertFails(parent(0).doc("bookings/f1/picks/parent1").delete());
+    await assertFails(parent(2).doc("bookings/f1/picks/parent1").set({with: "parent0", at: now()}));
+  });
+
+  it("until the draw, and not once the organizer turned picking off", async () => {
+    await seed({"bookings/f1": {...game, teams: {parent0: "A", parent1: "B", parent2: "A"}, teamSize: 5}});
+    await assertFails(pickOf(1).set({with: "parent2", at: now()}));
+    await seed({"bookings/f1": {...game, pairsOff: true}});
+    await assertFails(pickOf(1).set({with: "parent2", at: now()}));
+    // Clearing your pick always works.
+    await seed({"bookings/f1/picks/parent1": {with: "parent2", at: "x"}});
+    await assertSucceeds(pickOf(1).delete());
+  });
+
+  it("the draw request: the organizer asks and takes it back; a player or the court admin can't ask", async () => {
+    const f1 = (n) => parent(n).doc("bookings/f1");
+    await assertSucceeds(f1(0).update(request()));
+    await assertSucceeds(f1(0).update(request({id: "r2", teamSize: 7, racket: true})));
+    await assertSucceeds(f1(0).update({drawRequest: FieldValue.delete()}));
+    await assertFails(f1(1).update(request()));
+    await assertFails(f1(3).update(request()));
+    await assertFails(admin("admin1@test.com").doc("bookings/f1").update(request()));
+    for (const bad of [{teamSize: 9}, {teamSize: "5"}, {racket: "no"}, {id: ""}, {id: "x".repeat(41)}, {at: "now"}, {extra: 1}]) {
+      await assertFails(f1(0).update(request(bad)));
+    }
+    await assertFails(f1(0).update({drawRequest: {id: "r3", teamSize: 5, at: now()}})); // no racket
+    await assertFails(f1(0).update({drawRequest: "now"}));
+  });
+
+  it("picking on or off: the organizer's switch", async () => {
+    const f1 = (n) => parent(n).doc("bookings/f1");
+    await assertSucceeds(f1(0).update({pairsOff: true}));
+    await assertSucceeds(f1(0).update({pairsOff: false}));
+    await assertFails(f1(0).update({pairsOff: "yes"}));
+    await assertFails(f1(1).update({pairsOff: true}));
+    await assertSucceeds(admin("admin1@test.com").doc("bookings/f1").update({pairsOff: true}));
+  });
+
+  it("the pair count is the server's: nobody writes it", async () => {
+    await assertFails(parent(0).doc("bookings/f1").update({pairCount: 3}));
+    await assertFails(parent(1).doc("bookings/f1").update({pairCount: 3}));
+    await assertFails(admin("admin1@test.com").doc("bookings/f1").update({pairCount: 3}));
+    await assertFails(admin(OWNER).doc("bookings/f1").update({pairCount: 3}));
+  });
+
+  it("older apps keep working in a game with picks: the phone's draw, answers, joining, leaving", async () => {
+    await seed({
+      "bookings/f1": {...game, pairCount: 1, pairsOff: false},
+      "bookings/f1/picks/parent1": {with: "parent2", at: "x"},
+      "bookings/f1/picks/parent2": {with: "parent1", at: "x"},
+    });
+    // The phone's draw as the app in the stores saves it: teams and team size, no drawnAt or request.
+    await assertSucceeds(parent(0).doc("bookings/f1").update({teams: {parent0: "A", parent1: "B", parent2: "A"}, teamSize: 5}));
+    await assertSucceeds(parent(0).doc("bookings/f1").update({teams: FieldValue.delete()}));
+    await assertSucceeds(parent(0).doc("bookings/f1").update({teams: {parent0: "A", parent1: "B"}, teamSize: 5, drawnAt: now()}));
+    await assertSucceeds(parent(2).doc("bookings/f1").update({"attending.parent2": "no"}));
+    await assertSucceeds(parent(6).doc("bookings/f1").update({players: FieldValue.arrayUnion("Noa"), playerIds: FieldValue.arrayUnion("parent6"), "roster.parent6": "Noa"}));
+    await assertSucceeds(parent(1).doc("bookings/f1").update({players: FieldValue.arrayRemove("Avi"), playerIds: FieldValue.arrayRemove("parent1"),
+      "roster.parent1": FieldValue.delete(), "attending.parent1": FieldValue.delete()}));
+    await assertSucceeds(admin("admin1@test.com").doc("bookings/f1").update({paymentStatus: "paid"}));
+  });
+});
+
 describe("bookings privacy", () => {
   beforeEach(async () => {
     await seed({

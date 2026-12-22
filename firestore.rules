@@ -85,6 +85,24 @@ service cloud.firestore {
             && (!('teams' in d) || (d.teams is map && d.teams.size() <= 30
                 && d.teams.values().hasOnly(['A', 'B', 'C']))));
     }
+    // Play with a friend: the booker asks the server to draw with the picks
+    // (drawRequest: {id, teamSize, racket, at}, taken off by the server) and
+    // turns picking off for the game (pairsOff). pairCount is the server's.
+    function drawFieldsOk() {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['pairCount'])
+        && (!changed.hasAny(['pairsOff']) || !('pairsOff' in d) || d.pairsOff is bool)
+        && (!changed.hasAny(['drawRequest']) || !('drawRequest' in d)
+            || (resource.data.userId == request.auth.uid && drawRequestOk(d.drawRequest)));
+    }
+    function drawRequestOk(r) {
+      return r is map && r.keys().hasAll(['id', 'teamSize', 'racket', 'at']) && r.keys().hasOnly(['id', 'teamSize', 'racket', 'at'])
+        && r.id is string && r.id.size() > 0 && r.id.size() <= 40
+        && r.teamSize is int && r.teamSize in [5, 6, 7]
+        && r.racket is bool
+        && r.at == request.time;
+    }
     function maxPlayersUnchanged() {
       return !('maxPlayers' in resource.data)
         || request.resource.data.get('maxPlayers', null) == resource.data.maxPlayers;
@@ -109,7 +127,7 @@ service cloud.firestore {
                 && !('paidAmount' in request.resource.data)
                 && !('noShow' in request.resource.data)
                 && notBlockedForNoShows()));
-      allow update: if isMember() && teamsOk(resource.data) && (
+      allow update: if isMember() && teamsOk(resource.data) && drawFieldsOk() && (
         // The booker runs the game, but answers "coming?" only for themselves.
         (resource.data.userId == request.auth.uid && ownEntryOnly('attending') && attendingOk())
         || isAdmin()
@@ -137,6 +155,25 @@ service cloud.firestore {
           && request.resource.data['for'] is string && request.resource.data['for'] != voterId
           && inGame(request.resource.data['for']);
         allow update, delete: if false;
+      }
+
+      // Play with a friend: a player who said "coming" picks one friend who
+      // is coming too, until the teams are drawn, and while the organizer
+      // hasn't turned picking off. Only the player reads their pick; the
+      // server reads them all to draw (functions/teams.js).
+      match /picks/{uid} {
+        function game() { return get(/databases/$(database)/documents/bookings/$(bookingId)).data; }
+        function comingIn(g, id) { return id in g.get('playerIds', []) && g.get('attending', {}).get(id, '') == 'yes'; }
+        allow get: if isSignedIn() && request.auth.uid == uid;
+        allow list: if false;
+        allow create, update: if isMember() && request.auth.uid == uid
+          && request.resource.data.keys().hasAll(['with', 'at']) && request.resource.data.keys().hasOnly(['with', 'at'])
+          && request.resource.data['with'] is string && request.resource.data['with'] != uid
+          && request.resource.data.at == request.time
+          && comingIn(game(), uid) && comingIn(game(), request.resource.data['with'])
+          && game().get('pairsOff', false) != true
+          && game().get('teams', {}).size() == 0;
+        allow delete: if isSignedIn() && request.auth.uid == uid;
       }
     }
 

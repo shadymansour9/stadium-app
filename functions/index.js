@@ -11,7 +11,8 @@
 //                                   coming (the only one that also goes at night).
 //   on a draw   onBookingUpdated  - the organizer drew the teams: everyone coming
 //                                   hears their team (notify.js). Drawn 23:00-08:00:
-//   08:00       nightLineups        sent at 08:00 instead.
+//   08:00       nightLineups        sent at 08:00 instead. With friend picks the
+//               onBookingTeams      draw itself runs on the server (teams.js).
 //   Sun 08:00   schoolWeeklyReport - the week at each venue's kids school, to its admins
 //               (the 07:00 report also has a school section).
 //   kids school onSchoolRegistrationCreated / Updated - the parent hears about each
@@ -52,6 +53,7 @@ const store = require("./store");
 const games = require("./games");
 const booking = require("./booking");
 const notify = require("./notify");
+const teams = require("./teams");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -383,6 +385,9 @@ async function courtAdminEmails(stadiumId) {
 exports.onBookingCancelled = onDocumentDeleted(
   {document: "bookings/{bookingId}", secrets: [GMAIL_APP_PASSWORD]},
   async (event) => {
+    // Its friend picks go with it.
+    await teams.cleanPicks(admin.firestore(), event.params.bookingId)
+      .catch((e) => logger.error("cancel: picks not deleted", {booking: event.params.bookingId, error: String(e)}));
     const b = event.data && event.data.data();
     if (!b || b.isDemo === true || !isUpcoming(b.date, b.time)) {
       logger.info("cancel: nothing to send", {date: b && b.date, time: b && b.time, demo: b && b.isDemo});
@@ -508,6 +513,23 @@ exports.onBookingUpdated = onDocumentUpdated(
     await sendMail(mailer(), {to: u.email, subject, html})
       .catch((e) => logger.error("no-show mail failed", {uid, error: String(e)}));
   });
+
+// Play with a friend (teams.js): the organizer asked for a draw (drawRequest)
+// and the picks of players who left or stopped coming. The draw saves
+// drawnAt, so onBookingUpdated sends the lineup once, for the write that has
+// the teams; that write comes back here without a request and does nothing.
+exports.onBookingTeams = onDocumentUpdated("bookings/{bookingId}", async (event) => {
+  const before = event.data.before.data() || {};
+  const after = event.data.after.data() || {};
+  const drew = await teams.onBookingChange(admin.firestore(), event.params.bookingId, before, after, admin.firestore.FieldValue);
+  if (drew) logger.info("teams drawn with picks", {booking: event.params.bookingId});
+});
+
+// A friend pick was saved, changed or cleared: one that doesn't make sense
+// is deleted, and the booking's pairCount follows.
+exports.onPickWritten = onDocumentWritten("bookings/{bookingId}/picks/{uid}", async (event) => {
+  await teams.onPickChange(admin.firestore(), event.params.bookingId);
+});
 
 // Moves court photos that are still base64 in Firestore (from before Storage)
 // into Storage, and lists them as URLs: court_photos/{id} {urls, thumbUrls},
