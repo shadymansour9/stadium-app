@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -9,6 +9,7 @@ import 'booking_logic.dart';
 import 'lang.dart';
 import 'navigation.dart';
 import 'push_service.dart';
+import 'apple_sign_in.dart';
 import 'roles.dart';
 import '../screens/edit_profile_screen.dart';
 import '../screens/login_screen.dart';
@@ -22,18 +23,22 @@ class _DeleteCancelled implements Exception {}
 
 /// Firebase deletes an account only right after a sign-in, so the person
 /// signs in once more (Apple, Google, or their password) before anything is
-/// erased. For Apple this returns the code that [_revokeApple] needs.
+/// erased. For Apple this returns the token that [_revokeApple] needs: the
+/// authorization code on the iPhone, Apple's access token on the web and
+/// Android.
 Future<String?> _reauthenticateForDelete(BuildContext context, User user) async {
   final providers = user.providerData.map((p) => p.providerId).toSet();
   if (offersAppleSignIn && providers.contains('apple.com')) {
     final UserCredential cred;
     try {
-      cred = await user.reauthenticateWithProvider(AppleAuthProvider());
+      cred = kIsWeb
+          ? await user.reauthenticateWithPopup(AppleAuthProvider())
+          : await user.reauthenticateWithProvider(AppleAuthProvider());
     } on FirebaseAuthException catch (e) {
       if (e.code == 'canceled') throw _DeleteCancelled();
       rethrow;
     }
-    return cred.additionalUserInfo?.authorizationCode;
+    return _appleRevokesWithCode ? cred.additionalUserInfo?.authorizationCode : cred.credential?.accessToken;
   }
   if (providers.contains('google.com')) {
     if (kIsWeb) {
@@ -75,10 +80,16 @@ Future<String?> _reauthenticateForDelete(BuildContext context, User user) async 
 
 /// Apple requires that deleting the account also disconnects it from the
 /// person's Apple ID. If that fails the account is still deleted: they can
-/// disconnect it themselves in the iPhone's settings.
-Future<void> _revokeApple(String authorizationCode) async {
+/// disconnect it themselves (iPhone settings, or account.apple.com).
+Future<void> _revokeApple(User user, String token) async {
   try {
-    await FirebaseAuth.instance.revokeTokenWithAuthorizationCode(authorizationCode);
+    if (_appleRevokesWithCode) {
+      await FirebaseAuth.instance.revokeTokenWithAuthorizationCode(token);
+    } else {
+      final idToken = await user.getIdToken();
+      if (idToken == null) throw StateError('no ID token');
+      await revokeAppleAccessToken(accessToken: token, idToken: idToken, apiKey: FirebaseAuth.instance.app.options.apiKey);
+    }
   } catch (e) {
     debugPrint('Apple token revoke failed: $e');
   }
@@ -163,9 +174,9 @@ Future<void> deleteMyAccount(BuildContext context) async {
   disposeAfterDialog(confirmCtrl);
   if (ok != true || !context.mounted) return;
 
-  final String? appleCode;
+  final String? appleToken;
   try {
-    appleCode = await _reauthenticateForDelete(context, user);
+    appleToken = await _reauthenticateForDelete(context, user);
   } on _DeleteCancelled {
     return;
   } catch (e) {
@@ -191,7 +202,7 @@ Future<void> deleteMyAccount(BuildContext context) async {
   ));
   try {
     await _eraseMyData(user);
-    if (appleCode != null) await _revokeApple(appleCode); // needs the account, so before delete()
+    if (appleToken != null) await _revokeApple(user, appleToken); // needs the account, so before delete()
     await user.delete();
   } catch (e) {
     nav.pop();
@@ -329,15 +340,20 @@ Future<UserCredential?> _googleCredential() async {
   return FirebaseAuth.instance.signInWithCredential(GoogleAuthProvider.credential(idToken: idToken));
 }
 
-/// Sign in with Apple is only in the iPhone and iPad app: the App Store
-/// requires it next to Google (guideline 4.8).
-bool get offersAppleSignIn => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+/// "המשך עם Apple": see [appleSignInOffered].
+bool get offersAppleSignIn => appleSignInOffered(web: kIsWeb, platform: defaultTargetPlatform);
 
-/// Apple's own sheet. Apple gives the name only the first time, and the email
-/// may be a private relay address.
+bool get _appleRevokesWithCode => appleRevokesWithCode(web: kIsWeb, platform: defaultTargetPlatform);
+
+/// Apple's own sheet on the iPhone; on Android Apple's page in a browser tab,
+/// on the web in a popup (like Google). Apple gives the name only the first
+/// time, and the email may be a private relay address.
 Future<UserCredential?> _appleCredential() async {
+  final provider = AppleAuthProvider()..addScope('email')..addScope('name');
   try {
-    return await FirebaseAuth.instance.signInWithProvider(AppleAuthProvider()..addScope('email')..addScope('name'));
+    return kIsWeb
+        ? await FirebaseAuth.instance.signInWithPopup(provider)
+        : await FirebaseAuth.instance.signInWithProvider(provider);
   } on FirebaseAuthException catch (e) {
     if (e.code == 'canceled') return null;
     rethrow;
