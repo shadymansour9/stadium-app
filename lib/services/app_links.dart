@@ -4,11 +4,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:flutter/widgets.dart';
 import '../games/games_logic.dart' show kPlayerGamesOn;
+import '../games/open_games.dart' show joinTokenLooksRight;
 import 'navigation.dart';
 
 // ==================== STADIUM LINKS ====================
 // Every link the app shares is the website's front page with one question:
 // ?join=<booking id>, ?court=<court id>, ?school=<venue id>, ?game=<code>.
+// A join link to someone new carries the game's secret too (&k=<token>):
+// the server lets nobody in with the booking id alone. &focus=open or
+// &focus=requests (the organizer's pushes) scrolls the match room there.
 // With the app installed, iPhone (Universal Links) and Android (App Links)
 // open it here instead of the website (see web/.well-known). The website
 // reads the same address when it loads (main.dart).
@@ -22,15 +26,23 @@ enum LinkKind { join, school, court, game, home }
 class AppLink {
   final LinkKind kind;
   final String id;
-  const AppLink(this.kind, [this.id = '']);
+  /// A join link's secret (empty: none, or not one the server would know).
+  final String token;
+  /// Where the match room opens: 'open' (the organizer's switch), 'requests', or ''.
+  final String focus;
+  const AppLink(this.kind, [this.id = '', this.token = '', this.focus = '']);
   static const home = AppLink(LinkKind.home);
   @override
-  bool operator ==(Object other) => other is AppLink && other.kind == kind && other.id == id;
+  bool operator ==(Object other) =>
+      other is AppLink && other.kind == kind && other.id == id && other.token == token && other.focus == focus;
   @override
-  int get hashCode => Object.hash(kind, id);
+  int get hashCode => Object.hash(kind, id, token, focus);
   @override
-  String toString() => 'AppLink(${kind.name}, $id)';
+  String toString() => 'AppLink(${kind.name}, $id${token.isEmpty ? '' : ', k'}${focus.isEmpty ? '' : ', $focus'})';
 }
+
+/// The match room's places a link can open at.
+const kLinkFocuses = {'open', 'requests'};
 
 /// A document id or a code from a link: no slashes (it would point
 /// somewhere else in Firestore), not too long.
@@ -47,7 +59,11 @@ AppLink parseAppLink(Uri uri, {bool anyHost = false}) {
     final id = (q[key] ?? '').trim();
     if (id.isEmpty) continue;
     if (kind == LinkKind.game && !kPlayerGamesOn) return AppLink.home;
-    return _goodId(id) ? AppLink(kind, id) : AppLink.home;
+    if (!_goodId(id)) return AppLink.home;
+    if (kind != LinkKind.join) return AppLink(kind, id);
+    final token = (q['k'] ?? '').trim();
+    final focus = (q['focus'] ?? '').trim();
+    return AppLink(kind, id, joinTokenLooksRight(token) ? token : '', kLinkFocuses.contains(focus) ? focus : '');
   }
   return AppLink.home;
 }
@@ -56,6 +72,8 @@ AppLink parseAppLink(Uri uri, {bool anyHost = false}) {
 /// A new link replaces any older one.
 void rememberLink(AppLink link) {
   pendingJoinBookingId = link.kind == LinkKind.join ? link.id : null;
+  pendingJoinToken = link.kind == LinkKind.join ? link.token : '';
+  pendingJoinFocus = link.kind == LinkKind.join ? link.focus : '';
   pendingSchoolVenueId = link.kind == LinkKind.school ? link.id : null;
   pendingCourtId = link.kind == LinkKind.court ? link.id : null;
   pendingGameCode = link.kind == LinkKind.game ? link.id : null;

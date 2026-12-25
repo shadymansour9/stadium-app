@@ -19,6 +19,7 @@ import '../games/game_page.dart';
 import '../home/match_room.dart';
 import '../home/price_split.dart';
 import '../widgets/design/design.dart';
+import '../services/server_calls.dart' show newJoinLink;
 
 // ==================== MY BOOKINGS ====================
 class MyBookingsScreen extends StatefulWidget {
@@ -234,7 +235,8 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
         if (isOrg && !isPast) ...[
           Expanded(child: CompactButton(label: tr('שתף', 'Share'), icon: Icons.share_outlined, semanticsId: 'booking_share',
             onPressed: () => showAppSheet<void>(context, title: tr('הזמן חברים', 'Invite friends'), builder: (_) => SingleChildScrollView(
-              child: BookingSharePanel(bookingId: id, code: code,
+              child: BookingSharePanel(bookingId: id, code: code, token: '${b['joinToken'] ?? ''}',
+                onNewLink: () => newJoinLink(id),
                 summary: '${b['stadiumName'] ?? ''} • ${b['day'] ?? ''} ${b['date'] ?? ''} • \u2066${b['time'] ?? ''}\u2069'))))),
           const SizedBox(width: AppSpace.s8),
         ],

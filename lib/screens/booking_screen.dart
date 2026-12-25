@@ -18,6 +18,8 @@ import '../widgets/design/design.dart';
 import '../widgets/no_show_button.dart';
 import '../widgets/push_prompt_banner.dart';
 import '../home/price_split.dart';
+import '../games/open_games.dart' show newJoinToken;
+import '../services/server_calls.dart' show newJoinLink;
 import '../modules/store_shop.dart';
 
 // ==================== BOOKING SCREEN ====================
@@ -598,6 +600,7 @@ class _BookingScreenState extends State<BookingScreen> {
     } catch (_) {}
 
     final code = (1000 + DateTime.now().millisecondsSinceEpoch % 9000).toString();
+    final token = newJoinToken();
     final bookedSlot = _visibleSlots[_selSlot!];
     final durationMins = slotLengthMinutes(bookedSlot['start']!, bookedSlot['end']!);
     final stadiumPricePerHour = (widget.stadium['pricePerHour'] as int?)
@@ -630,6 +633,8 @@ class _BookingScreenState extends State<BookingScreen> {
       'priceAmount': typePrice,
       'durationMinutes': durationMins,
       'bookingCode': code,
+      // The link's secret: without it a link lets nobody in.
+      'joinToken': token,
       if (_payMethod != null) ...{'payMethod': _payMethod, 'paymentStatus': 'unpaid'},
       'players': [myName],
       'playerIds': [if (user != null) user.uid],
@@ -695,9 +700,15 @@ class _BookingScreenState extends State<BookingScreen> {
       _booking = false;
       _selSlot = null;
     });
-    showDialog(context: context, builder: (dialogContext) {
+    final live = bookingRef.snapshots();
+    showDialog(context: context, builder: (dialogContext) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: live,
+      builder: (dialogContext, snap) {
       final c = dialogContext.colors;
       final t = dialogContext.text;
+      final saved = snap.data?.data();
+      final code = '${saved?['bookingCode'] ?? ''}'.isEmpty ? bookingData['bookingCode'] as String : '${saved!['bookingCode']}';
+      final token = '${saved?['joinToken'] ?? ''}'.isEmpty ? bookingData['joinToken'] as String : '${saved!['joinToken']}';
       return AlertDialog(
         scrollable: true,
         title: Text(tr('ההזמנה אושרה', 'Booking confirmed')),
@@ -734,7 +745,8 @@ class _BookingScreenState extends State<BookingScreen> {
             Text(tr('התשלום: ₪$typePrice במזומן במגרש', 'Payment: ₪$typePrice cash at the court'), style: t.bodyStrong),
           ],
           const SizedBox(height: AppSpace.s20),
-          BookingSharePanel(bookingId: bookingRef.id, code: code, summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label'
+          BookingSharePanel(bookingId: bookingRef.id, code: code, token: token,
+              onNewLink: () => newJoinLink(bookingRef.id), summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label'
               '${courtHasLocation(widget.stadium) ? '\n📍 ${courtAddress(widget.stadium).isNotEmpty ? '${courtAddress(widget.stadium)} ' : ''}${wazeUri(widget.stadium)}' : ''}'),
           // Now that a game is booked, offer the reminders (not on the home).
           if (!isGuestUser) const PushPromptBanner(),
@@ -744,7 +756,7 @@ class _BookingScreenState extends State<BookingScreen> {
             onPressed: () => Navigator.pop(dialogContext)),
         ],
       );
-    });
+    }));
   }
 
   Widget _fixedRequestCard() => StadiumCard(

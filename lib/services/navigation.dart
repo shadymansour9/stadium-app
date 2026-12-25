@@ -11,8 +11,11 @@ import '../school/school_parent.dart';
 bool seenWelcome = false;
 
 /// Booking opened through a shared link (?join=<booking id>), waiting until
-/// someone is signed in.
+/// someone is signed in, with the link's secret (&k=, needed to join) and
+/// where the match room opens (&focus=).
 String? pendingJoinBookingId;
+String pendingJoinToken = '';
+String pendingJoinFocus = '';
 
 /// Venue id from a parents' school link (?school=…), opened after sign-in.
 String? pendingSchoolVenueId;
@@ -44,8 +47,11 @@ Future<void> _openCourtFromLink(NavigatorState nav, String courtId) async {
 void openPendingJoin(NavigatorState nav) {
   final id = pendingJoinBookingId;
   if (id != null && id.isNotEmpty) {
+    final token = pendingJoinToken, focus = pendingJoinFocus;
     pendingJoinBookingId = null;
-    nav.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: id)));
+    pendingJoinToken = '';
+    pendingJoinFocus = '';
+    nav.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: id, token: token, focus: focus)));
     return;
   }
   final school = pendingSchoolVenueId;

@@ -5,12 +5,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../games/games_logic.dart';
 import '../services/auth_service.dart';
-import '../services/booking_logic.dart';
+import '../services/errors.dart';
 import '../services/join_game.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
+import '../services/server_calls.dart' as server;
 import '../widgets/app_bars.dart';
 import '../games/game_page.dart';
+import '../games/discover_screen.dart';
+import '../games/open_games.dart' show openProblemText;
 import '../home/match_room.dart';
 import '../widgets/design/design.dart';
 
@@ -18,7 +21,9 @@ import '../widgets/design/design.dart';
 // The Join tab: type a booking's 4-digit code. A shared link opens
 // JoinInviteScreen instead (no code to type).
 class JoinByCodeScreen extends StatefulWidget {
-  const JoinByCodeScreen({super.key});
+  /// For the design preview; the app uses Firestore.
+  final DiscoverBackend? discover;
+  const JoinByCodeScreen({super.key, this.discover});
   @override State<JoinByCodeScreen> createState() => _JoinByCodeScreenState();
 }
 class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
@@ -33,11 +38,8 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     super.dispose();
   }
 
-  void _show(String id, Map<String, dynamic> data) {
-    final booking = {'id': id, ...data};
-    _ctrl.text = (data['bookingCode'] ?? '').toString();
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    setState(() { _booking=booking; _joined=uid != null && ((data['playerIds'] as List?)??[]).contains(uid); _loading=false; });
+  void _show(Map<String, dynamic> data) {
+    setState(() { _booking=data; _joined=data['inGame'] == true; _loading=false; });
   }
 
   Future<void> _find() async {
@@ -46,23 +48,28 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
       navigateTo(context, GameScreen(code: typed));
       return;
     }
+    if (typed.length != 4) { setState(() => _error = openProblemText('bad_code')); return; }
+    // The server finds the game (codes come back around, so only upcoming
+    // ones) and counts the tries; guests sign in first.
+    if (!await requireAccount(context) || !mounted) return;
     setState(() { _loading=true; _error=''; _booking=null; _success=''; });
-    final s = await FirebaseFirestore.instance.collection('booking_slots').where('bookingCode', isEqualTo: _ctrl.text.trim()).get();
-    // Four-digit codes come back around, so a code may also match old bookings.
-    final now = DateTime.now();
-    final upcoming = s.docs.where((d) => bookingDateIsUpcoming(d.data()['date'] as String?, now)).toList();
-    if (upcoming.isEmpty) { setState(() { _error=tr('קוד לא תקין','Invalid code.'); _loading=false; }); return; }
-    _show(upcoming.first.id, upcoming.first.data());
+    try {
+      final data = await server.previewByCode(typed);
+      if (mounted) _show(data);
+    } catch (e) {
+      if (mounted) setState(() { _error=errorMessageFor(e); _loading=false; });
+    }
   }
 
   Future<void> _join() async {
     if (!await requireAccount(context) || !mounted) return;
     setState(() { _loading=true; _error=''; });
-    final err = await joinBooking(_booking!);
+    final err = await joinBooking(code: _ctrl.text.trim());
     if (!mounted) return;
     if (err != null) { setState(() { _error=err; _loading=false; }); return; }
     final p = List<String>.from((_booking!['players'] as List?) ?? const []);
-    if (!p.contains(_myName)) p.add(_myName);
+    final first = _myName.trim().split(' ').first;
+    if (!p.contains(first)) p.add(first);
     setState(() { _booking = {..._booking!, 'players': p}; _success=tr('הצטרפת!',"You're in!"); _loading=false; _joined=true; });
   }
 
@@ -145,6 +152,11 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
             DangerButton(label: tr('עזוב משחק', 'Leave the game'), onPressed: _loading ? null : _leave),
           ],
         ],
+        // No code? Groups that are missing players take requests.
+        const SizedBox(height: AppSpace.s32),
+        Text(tr('אין לך קוד?', 'No code?'), style: t.label, textAlign: TextAlign.center),
+        const SizedBox(height: AppSpace.s8),
+        OpenGamesEntry(backend: widget.discover),
       ]),
     );
   }

@@ -135,17 +135,35 @@ function isQuiet(date) {
 /** "20:00" from "20:00 - 21:30". */
 const startOf = (b) => String(b.time || "").split("-")[0].trim();
 
+/** The day a booking was made: {y, m, d}, or null. */
+function madeOn(b) {
+  const c = b.createdAt;
+  const iso = typeof c === "string" ? /^(\d{4})-(\d{2})-(\d{2})/.exec(c) : null;
+  if (iso) return {y: Number(iso[1]), m: Number(iso[2]), d: Number(iso[3])};
+  const t = c && typeof c.toMillis === "function" ? c.toMillis() : c instanceof Date ? c.getTime() : null;
+  return t === null ? null : israelParts(new Date(t));
+}
+
 /**
- * When the game starts. Dates have no year: as in the app, one more than 180
- * days back means next year.
+ * When the game starts. Dates have no year. As in the app
+ * (reportBookingStart): a game is played after it was booked, so the
+ * booking's own date settles it. Without one, the year that puts it within
+ * 180 days of [now] (a January date seen in December is next year, a
+ * December one seen in January last year).
  */
 function startsAt(b, now = new Date()) {
   const [d, m] = String(b.date || "").split("/").map(Number);
   const [hh, mm] = startOf(b).split(":").map(Number);
   if (!d || !m || !Number.isFinite(hh)) return null;
+  const made = madeOn(b);
+  if (made) {
+    const before = m < made.m || (m === made.m && d < made.d);
+    return israelTime(before ? made.y + 1 : made.y, m, d, hh, mm || 0);
+  }
   const today = israelParts(now);
   let at = israelTime(today.y, m, d, hh, mm || 0);
   if (now - at > 180 * 864e5) at = israelTime(today.y + 1, m, d, hh, mm || 0);
+  else if (at - now > 180 * 864e5) at = israelTime(today.y - 1, m, d, hh, mm || 0);
   return at;
 }
 
@@ -283,6 +301,6 @@ function soonPushes(b, bookingId, courtMax) {
 
 module.exports = {
   lineupOf, placeOf, teamSizeOf, rosterOf, PLACE_LINE,
-  israelTime, isQuiet, startsAt, drawTime, newDraw, lineupNow, drawnLastNight, dueSoon,
+  israelParts, israelTime, isQuiet, startsAt, drawTime, newDraw, lineupNow, drawnLastNight, dueSoon,
   linkOf, lineupPushes, eveningPushes, eveningEmailUids, soonPushes,
 };

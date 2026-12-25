@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../games/discover_preview.dart';
+import '../games/discover_screen.dart' show OpenGamesHomeCard;
 import '../home/attendance.dart';
 import '../home/home_widgets.dart';
 import '../home/next_game.dart';
@@ -9,7 +11,7 @@ import '../widgets/design/design.dart';
 // ==================== HOME PREVIEW (debug builds only) ====================
 // The real Home widgets filled with sample data, for the states a test
 // account can't easily reach: #/design-preview/home (not answered),
-// home-yes, home-no, home-nogame, home-guest. Nothing here reads or writes
+// home-yes, home-no, home-nogame, home-guest, home-open (games looking for players). Nothing here reads or writes
 // Firestore; the RSVP buttons only change this page.
 
 class HomePreviewScreen extends StatefulWidget {
@@ -72,6 +74,7 @@ class _HomePreviewScreenState extends State<HomePreviewScreen> {
             },
             onOpenRoom: () {},
           ),
+          if (widget.variant == 'home-open') OpenGamesHomeCard(count: 3, backend: PreviewDiscover()),
         ],
         filters: Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
           for (final (id, he, en) in const [('football', 'כדורגל', 'Football'), ('padel', 'פאדל', 'Padel'), ('tennis', 'טניס', 'Tennis')])

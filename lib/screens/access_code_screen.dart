@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
 import '../services/catalog.dart';
+import '../services/errors.dart';
 import '../services/lang.dart';
+import '../services/server_calls.dart' as server;
 import '../widgets/design/design.dart';
 
 // ==================== ACCESS CODE ====================
@@ -29,46 +30,36 @@ class _AccessCodeScreenState extends State<AccessCodeScreen> {
     if (code.isEmpty) return;
     setState(() => _loading = true);
     try {
-      final query = await FirebaseFirestore.instance
-          .collection('booking_slots')
-          .where('bookingCode', isEqualTo: code)
-          .limit(1)
-          .get();
-      if (query.docs.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(tr('קוד לא נמצא', 'Code not found')),
-              backgroundColor: colorError,
+      // The server looks codes up (they're no longer in booking_slots).
+      final data = await server.previewByCode(code);
+      if (!mounted) return;
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('פרטי הזמנה', 'Booking details')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _detailRow(tr('שם', 'Name'), '${data['userName'] ?? '-'}'),
+              _detailRow(courtWord(data['sport'] as String? ?? kSportFootball, 'מגרש', 'Field'), '${data['stadiumName'] ?? '-'}'),
+              _detailRow(tr('תאריך', 'Date'), '${data['date'] ?? '-'}'),
+              _detailRow(tr('שעה', 'Time'), '${data['time'] ?? '-'}'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(tr('סגור', 'Close')),
             ),
-          );
-        }
-      } else {
-        final data = query.docs.first.data();
-        if (mounted) {
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: Text(tr('פרטי הזמנה', 'Booking details')),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _detailRow(tr('שם', 'Name'), '${data['userName'] ?? '-'}'),
-                  _detailRow(courtWord(data['sport'] as String? ?? kSportFootball, 'מגרש', 'Field'), '${data['stadiumName'] ?? '-'}'),
-                  _detailRow(tr('תאריך', 'Date'), '${data['date'] ?? '-'}'),
-                  _detailRow(tr('שעה', 'Time'), '${data['time'] ?? '-'}'),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(tr('סגור', 'Close')),
-                ),
-              ],
-            ),
-          );
-        }
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errorMessageFor(e)), backgroundColor: colorError),
+        );
       }
     } finally {
       if (mounted) setState(() => _loading = false);

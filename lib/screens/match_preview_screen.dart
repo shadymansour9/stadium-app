@@ -1,5 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../games/open_games.dart';
+import '../games/safety_preview.dart' show MemorySafety;
 import '../home/attendance.dart' show kAttendMaybe, kAttendYes;
+import '../home/match_open.dart';
 import '../home/match_room.dart';
 import '../home/player_stats.dart';
 import '../home/match_teams.dart';
@@ -27,6 +31,9 @@ import '../services/lang.dart';
 //   #/design-preview/match-pick-set   the same player, with a friend picked
 //   #/design-preview/match-pairs      the organizer: two pairs asked to play together
 //   #/design-preview/match-pairs-off  the organizer turned picking off
+//   #/design-preview/match-open-off   the organizer, 3 missing: "פתוח לשחקנים נוספים" still off
+//   #/design-preview/match-open       the game is open: how many, the note and two requests
+//   #/design-preview/match-after      the organizer after the game: one marked "לא הגיע"
 //   #/design-preview/invite                the invite a link opens (join_invite_screen.dart)
 
 class MatchPreviewScreen extends StatefulWidget {
@@ -43,11 +50,14 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
     'ליאור דהן', 'סאמר ח׳ורי', 'נועם פז', 'גיא רון', 'רועי אדר', 'באסל עיסא', 'עידו מור', 'טל שגב', 'ניר אלון', 'אמיר זועבי', 'שי כץ'];
   // Play with a friend: 12 coming in fives, not drawn yet.
   final picking = kPickVariants.contains(variant);
+  // Open game: 5 coming in fives, two more on the list (3 missing), not drawn.
+  final opening = kOpenVariants.contains(variant);
+  if (opening) return _sampleOpen(variant, now, names);
   final coming = picking ? 12 : switch (variant) { 'match-waiting' => 17, 'match-fives' => 14, 'match-maybe' => 10, 'match-few' => 8, 'match-empty' => 6, 'match-limit' => 15, _ => 18 };
   final others = picking ? 3 : switch (variant) { 'match-waiting' => 3, 'match-maybe' => 4, 'match-few' || 'match-empty' => 6, _ => 0 };
   final size = picking ? 5 : switch (variant) { 'match-waiting' || 'match-fives' || 'match-full' || 'match-maybe' || 'match-few' => 5, 'match-limit' => 7, _ => 6 };
   final ids = [for (var i = 0; i < coming + others; i++) 'p$i'];
-  final over = variant == 'match-vote' || variant == 'match-over';
+  final over = variant == 'match-vote' || variant == 'match-over' || variant == 'match-after';
   final day = over ? now.subtract(const Duration(days: 1)) : now.add(const Duration(days: 2));
   // Placed in sign-up order: the preview looks the same every time.
   final t = teamTargets(coming, size);
@@ -61,6 +71,8 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
     'priceAmount': 350,
     'maxPlayers': picking ? 15 : switch (variant) { 'match-limit' || 'match-fives' || 'match-maybe' || 'match-few' || 'match-empty' => 15, _ => 21 },
     if (variant == 'match-pairs') 'pairCount': 2,
+    // After the game: the organizer marked one who came through the open game.
+    if (variant == 'match-after') ...{'missed': {'p6': true}, 'openJoined': {'p6': true}},
     if (variant == 'match-pairs-off') 'pairsOff': true,
     'playerIds': ids,
     'players': [for (var i = 0; i < ids.length; i++) names[i]],
@@ -78,6 +90,45 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
     },
   };
 }
+
+/// The open-game previews (match_open.dart).
+const kOpenVariants = {'match-open-off', 'match-open'};
+
+Map<String, dynamic> _sampleOpen(String variant, DateTime now, List<String> names) {
+  final day = now.add(const Duration(days: 2));
+  final ids = [for (var i = 0; i < 7; i++) 'p$i'];
+  return {
+    'userId': 'p0',
+    'stadiumName': tr('ארנה צפון', 'Arena North'),
+    'date': '${day.day}/${day.month}',
+    'time': '20:00 - 21:30',
+    'durationMinutes': 90,
+    'bookingCode': '4821',
+    'joinToken': 'preview-token-0123456789',
+    'priceAmount': 350,
+    'maxPlayers': 15,
+    'teamSize': 5,
+    'playerIds': ids,
+    'players': [for (var i = 0; i < ids.length; i++) names[i]],
+    'roster': {for (var i = 0; i < ids.length; i++) ids[i]: names[i]},
+    'attending': {for (var i = 0; i < 5; i++) ids[i]: 'yes', ids[5]: 'maybe'},
+    if (variant == 'match-open')
+      'openGame': {'on': true, 'missing': 3, 'note': tr('מחפשים שוער ושני שחקני הגנה', 'Looking for a goalkeeper and two defenders')},
+  };
+}
+
+/// Two players asking to join the open game: one who shared their phone and
+/// played with two on the list, one new to the app.
+List<JoinRequest> sampleRequests(DateTime now) => [
+  JoinRequest(uid: 'r1', name: 'סאמי ח׳ורי', city: 'נצרת', phone: '0521234567',
+    message: 'אני שוער, משחק כל שבוע בחמישי. אשמח להצטרף!',
+    stats: const RequestStats(games: 23, promised: 21, came: 20, noShows: 1, playedWith: 2, playedWithNames: ['יוסי כהן', 'רמי חדד']),
+    createdAt: now.subtract(const Duration(hours: 3))),
+  JoinRequest(uid: 'r2', name: 'Daniel Rosen', city: 'חיפה',
+    message: 'Defender, I play on weekends. Happy to join!',
+    stats: const RequestStats(games: 1, promised: 1, came: 1),
+    createdAt: now.subtract(const Duration(minutes: 20))),
+];
 
 /// Play with a friend, before the draw: a player picking (match-pick) or with
 /// a pick (match-pick-set), the organizer with two pairs (match-pairs) or with
@@ -124,10 +175,53 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
   String get _uid => _joined ? kJoinedId : widget.variant == 'match-player' || widget.variant.startsWith('match-pick') ? 'p3' : 'p0';
   late String? _pick = widget.variant == 'match-pick-set' ? 'p1' : null;
   late Map<String, dynamic> _b = _joined ? sampleJoined(widget.variant, DateTime.now()) : sampleMatch(widget.variant, DateTime.now());
+  late List<JoinRequest> _requests = widget.variant == 'match-open' ? sampleRequests(DateTime.now()) : const [];
+  /// The organizer's open game, in memory.
+  late final _open = OpenGameActions(
+    setOpen: (on, {missing, note}) => _set({'openGame': {
+      ...?(_b['openGame'] as Map?), 'on': on,
+      if (missing != null) 'missing': missing, if (note != null) 'note': note, if (!on) 'closedBy': 'organizer',
+    }}),
+    answer: (uid, approve) async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      final r = _requests.firstWhere((r) => r.uid == uid);
+      setState(() {
+        _requests = [for (final x in _requests) if (x.uid != uid) x];
+        if (approve) {
+          _b = {..._b, 'playerIds': [..._b['playerIds'] as List, uid], 'players': [..._b['players'] as List, r.name],
+            'roster': {..._b['roster'] as Map, uid: r.name}, 'openJoined': {...?(_b['openJoined'] as Map?), uid: true}};
+        }
+      });
+    },
+    remove: (uid) => _set({
+      'playerIds': [for (final id in _b['playerIds'] as List) if (id != uid) id],
+      'roster': {for (final e in (_b['roster'] as Map).entries) if (e.key != uid) e.key: e.value},
+      'attending': {for (final e in (_b['attending'] as Map).entries) if (e.key != uid) e.key: e.value},
+    }),
+    markMissed: (uid, missed) => _set({'missed': {...?(_b['missed'] as Map?), uid: missed}}),
+    newLink: () async => newJoinToken(),
+  );
   late final Map<String, String> _votes = {
     if (widget.variant == 'match-over') ...{'p0': 'p1', 'p2': 'p1', 'p3': 'p1', 'p4': 'p8'},
     if (widget.variant == 'match-vote') 'p2': 'p1',
   };
+
+  /// Report and block, in memory.
+  final _safety = MemorySafety();
+  Set<String> _blocked = const {};
+  late final StreamSubscription<Map<String, String>> _blocks;
+
+  @override
+  void initState() {
+    super.initState();
+    _blocks = _safety.blocked().listen((b) { if (mounted) setState(() => _blocked = b.keys.toSet()); });
+  }
+
+  @override
+  void dispose() {
+    _blocks.cancel();
+    super.dispose();
+  }
 
   Future<void> _set(Map<String, dynamic> change) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
@@ -152,6 +246,10 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
       setState(() => _pick = friend);
     },
     onPairsOff: (off) => _set({'pairsOff': off}),
+    open: _open,
+    requests: _requests,
+    safety: _safety,
+    blocked: _blocked,
     // The server's draw, in memory: the same sizes, without the picks.
     onDraw: (size, racket) async {
       await Future<void>.delayed(const Duration(milliseconds: 800));

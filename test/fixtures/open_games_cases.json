@@ -1,0 +1,49 @@
+{
+  "_about": "Open games: the same answers from the app (lib/games/open_games.dart, lib/home/player_stats.dart; test/open_games_test.dart) and the server (functions/open_logic.js; functions/open_logic.test.js). Days are whole days since 1970 (x 86400000 ms).",
+  "missing": [
+    {"name": "14 players, fives by default, 2 on the list: 8 missing", "courtMax": 15,
+     "booking": {"maxPlayers": 14, "playerIds": ["p0", "p1"]}, "missing": 8},
+    {"name": "sixes chosen, 9 on the list, one says no: 4 missing", "courtMax": 15,
+     "booking": {"maxPlayers": 15, "teamSize": 6, "playerIds": ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8"], "attending": {"p3": "no", "p1": "yes"}}, "missing": 4},
+    {"name": "maybe and no answer stay on the list", "courtMax": 15,
+     "booking": {"maxPlayers": 15, "playerIds": ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9"], "attending": {"p1": "maybe", "p2": "no", "p3": "no"}}, "missing": 2},
+    {"name": "sevens chosen but the game takes 12: two teams are 12", "courtMax": 15,
+     "booking": {"maxPlayers": 12, "teamSize": 7, "playerIds": ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10", "p11"]}, "missing": 0},
+    {"name": "two full teams of five: nobody missing", "courtMax": 15,
+     "booking": {"maxPlayers": 15, "teamSize": 5, "playerIds": ["p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10"]}, "missing": 0},
+    {"name": "teams drawn as sixes before team sizes existed", "courtMax": 15,
+     "booking": {"maxPlayers": 15, "playerIds": ["p0", "p1", "p2", "p3", "p4", "p5", "p6"],
+       "teams": {"p0": "A", "p1": "A", "p2": "A", "p3": "A", "p4": "A", "p5": "A", "p6": "B"}}, "missing": 5},
+    {"name": "padel doubles, 3 on the list: 1 missing", "courtMax": 4,
+     "booking": {"sport": "padel", "maxPlayers": 4, "playerIds": ["p0", "p1", "p2"]}, "missing": 1},
+    {"name": "tennis singles, alone: 1 missing", "courtMax": 4,
+     "booking": {"sport": "tennis", "maxPlayers": 2, "playerIds": ["p0"]}, "missing": 1},
+    {"name": "an older football booking without a limit: the court's 15", "courtMax": 15,
+     "booking": {"playerIds": ["p0", "p1", "p2", "p3"]}, "missing": 6}
+  ],
+  "bans": [
+    {"name": "one mark: no ban", "entries": [{"gameDay": 100, "markedDay": 100.5}], "untilDay": null},
+    {"name": "two games 10 days apart: 14 days from the second mark", "entries": [{"gameDay": 100, "markedDay": 100.5}, {"gameDay": 110, "markedDay": 110.5}], "untilDay": 124.5},
+    {"name": "two games 40 days apart: no ban", "entries": [{"gameDay": 100, "markedDay": 100.5}, {"gameDay": 140, "markedDay": 140.5}], "untilDay": null},
+    {"name": "three marks, only the last two within 30 days", "entries": [{"gameDay": 100, "markedDay": 100.5}, {"gameDay": 135, "markedDay": 135.5}, {"gameDay": 150, "markedDay": 150.5}], "untilDay": 164.5},
+    {"name": "marked late and out of order: from the later mark", "entries": [{"gameDay": 120, "markedDay": 130}, {"gameDay": 110, "markedDay": 121}], "untilDay": 144},
+    {"name": "exactly 30 days apart still counts", "entries": [{"gameDay": 100, "markedDay": 100}, {"gameDay": 130, "markedDay": 130}], "untilDay": 144}
+  ],
+  "stats": [
+    {"name": "came, said no, promised and missed, played without answering, missed as the booker",
+     "uid": "me",
+     "list": {"dan": "Dan Cohen", "ali": "Ali", "rami": "Rami", "noa": "Noa"},
+     "games": [
+       {"date": "1/11", "time": "20:00 - 21:30", "userId": "dan", "playerIds": ["dan", "me"], "attending": {"me": "yes", "dan": "yes"}},
+       {"date": "3/11", "time": "20:00 - 21:30", "userId": "dan", "playerIds": ["dan", "me", "noa"], "attending": {"me": "no"}},
+       {"date": "5/11", "time": "20:00 - 21:30", "userId": "ali", "playerIds": ["ali", "me"], "attending": {"me": "yes"}, "missed": {"me": true}},
+       {"date": "7/11", "time": "20:00 - 21:30", "userId": "rami", "playerIds": ["rami", "me"]},
+       {"date": "9/11", "time": "20:00 - 21:30", "userId": "me", "playerIds": ["me"], "noShow": true},
+       {"date": "11/11", "time": "20:00 - 21:30", "userId": "me", "playerIds": ["me", "ali", "dan"], "attending": {"me": "yes", "ali": "no", "dan": "yes"}, "missed": {"dan": true}}
+     ],
+     "expect": {"games": 3, "promised": 4, "came": 2, "noShows": 2, "playedWith": 2, "playedWithNames": ["Dan", "Rami"]}},
+    {"name": "a new player: nothing yet",
+     "uid": "me", "list": {"dan": "Dan"}, "games": [],
+     "expect": {"games": 0, "promised": 0, "came": 0, "noShows": 0, "playedWith": 0, "playedWithNames": []}}
+  ]
+}

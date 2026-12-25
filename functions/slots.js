@@ -1,6 +1,8 @@
 // The public face of a booking (booking_slots/{id}): what any signed-in user
-// may see to know a time is taken or to join with a code. No phone, first
-// names only. Same fields as bookingSlotOf() in the app.
+// may see to know a time is taken and who's playing. No phone, first names
+// only, and never the 4-digit code or the link's token: with those anyone
+// could join (joins go through joins.js). Same fields as bookingSlotOf() in
+// the app.
 const first = (n) => String(n || "").trim().split(/\s+/)[0] || "";
 
 function bookingSlot(b) {
@@ -10,7 +12,6 @@ function bookingSlot(b) {
     day: b.day || "",
     date: b.date || "",
     time: b.time || "",
-    bookingCode: b.bookingCode || "",
     players: (b.players || []).map(first),
     playerIds: b.playerIds || [],
     userId: b.userId || "",

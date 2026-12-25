@@ -19,6 +19,7 @@ import '../school/school_parent.dart';
 import '../home/player_card.dart';
 import '../home/player_stats.dart';
 import '../widgets/design/design.dart';
+import '../games/safety.dart' show BlockedPlayersScreen;
 
 // ==================== PROFILE ====================
 class ProfileScreen extends StatefulWidget {
@@ -119,6 +120,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   onTap: () => navigateTo(context, const MySchoolScreen())),
                 AppRow(icon: Icons.notifications_active_outlined, title: tr('הגדרות התראות', 'Notification settings'),
                   onTap: () => openPushSettings(context)),
+                AppRow(icon: Icons.block_rounded, title: tr('שחקנים שחסמת', 'Players you blocked'), semanticsId: 'profile_blocked',
+                  onTap: () => navigateTo(context, const BlockedPlayersScreen())),
                 AppRow(icon: Icons.contact_support_outlined, title: tr('צור קשר', 'Contact us'),
                   onTap: () => navigateTo(context, const ContactScreen())),
               ]),

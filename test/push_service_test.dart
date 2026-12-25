@@ -15,8 +15,10 @@ import 'package:stadium_app/theme/app_theme.dart';
 class NotInGame extends InviteBackend {
   @override String? get uid => 'me';
   @override bool get member => true;
+  // Tomorrow, so the invite is always for a game still ahead.
+  static final _day = DateTime.now().add(const Duration(days: 1));
   @override Future<Map<String, dynamic>?> load(String id) async => {
-    'id': id, 'stadiumName': 'מגרש 2', 'date': '24/12', 'time': '20:00 - 21:30', 'userId': 'o', 'userName': 'יוסי',
+    'id': id, 'stadiumName': 'מגרש 2', 'date': '${_day.day}/${_day.month}', 'time': '20:00 - 21:30', 'userId': 'o', 'userName': 'יוסי',
     'players': ['יוסי'], 'playerIds': ['o'], 'maxPlayers': 15,
   };
 }

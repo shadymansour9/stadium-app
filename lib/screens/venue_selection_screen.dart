@@ -19,6 +19,8 @@ import 'player_shell.dart';
 import '../games/game_create.dart';
 import '../home/home_widgets.dart';
 import '../home/next_game.dart';
+import '../games/discover_screen.dart' show DiscoverBackend, OpenGamesHomeCard;
+import '../games/open_games.dart' show OpenGameCard, discoverGames;
 
 // ==================== HOME (player) ====================
 // DESIGN.md 8: the hero video band with the header and greeting, the
@@ -40,10 +42,17 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
   /// Selected city filter key (null = all). Same rule: chips only render
   /// when venues are in more than one city.
   String? _cityFilter;
+  /// Games looking for players, and organizers you blocked (for the card).
+  List<OpenGameCard> _open = const [];
+  Set<String> _blocked = const {};
+  final _subs = <StreamSubscription<Object?>>[];
 
   @override
   void initState() {
     super.initState();
+    const open = DiscoverBackend();
+    _subs.add(open.games().listen((g) { if (mounted) setState(() => _open = g); }, onError: (_) {}));
+    _subs.add(open.blocked().listen((b) { if (mounted) setState(() => _blocked = b); }, onError: (_) {}));
     // Courts the owner added or removed show up without a new release.
     loadCatalog().then((_) { if (mounted) setState(() {}); _pickStartCity(); });
     WidgetsBinding.instance.addObserver(this);
@@ -82,6 +91,9 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
 
   @override
   void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
     WidgetsBinding.instance.removeObserver(this);
     _scroll.dispose();
     super.dispose();
@@ -149,6 +161,9 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
         ? fullName.split(RegExp(r'\s+')).first
         : (user?.email?.split('@').first ?? '');
 
+    final openCity = showCityFilter ? _cityFilter : null;
+    final openCount = discoverGames(_open, now: DateTime.now(), city: openCity, uid: user?.uid ?? '', blocked: _blocked).length;
+
     void onFind() {
       // One court to choose from: go straight to booking it. On a wide
       // screen the list is already in view, so scrolling alone looked like
@@ -169,6 +184,8 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       cards: [
         if (isGuestUser) GuestCard(onSignIn: () => navigateTo(context, const LoginScreen())),
         if (gameCard != null) gameCard,
+        // Groups missing players this week (asking needs an account).
+        if (openCount > 0) OpenGamesHomeCard(count: openCount, city: openCity),
         if (kPlayerGamesOn) organizeGameCard(context),
         if (user != null && !user.isAnonymous && !user.emailVerified) _verifyCard(user),
         if (!seenWelcome) _welcomeCard(),

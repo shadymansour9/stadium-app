@@ -5,6 +5,13 @@ import '../theme/colors.dart';
 import 'lang.dart';
 
 // ==================== ERROR HANDLER ====================
+
+/// An error that already says what to show (a refusal from the server,
+/// server_calls.dart).
+abstract class ShownError {
+  String get shownText;
+}
+
 /// Maps any thrown error to a user-friendly Hebrew/English message and shows
 /// it in a SnackBar. Use this everywhere Firestore writes / FirebaseAuth /
 /// network calls might fail.
@@ -15,6 +22,7 @@ import 'lang.dart';
 ///     showAppError(context, e);
 ///   }
 String errorMessageFor(Object error) {
+  if (error is ShownError) return error.shownText;
   if (error is FirebaseException) {
     switch (error.code) {
       case 'permission-denied':
