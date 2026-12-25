@@ -208,6 +208,7 @@ describe("open games and server-only joins", () => {
       await assertSucceeds(member("rami").doc("open_games/g1/requests/rami").get());
       await assertSucceeds(member("dana").doc("open_games/g1/requests/noa").get());
       await assertSucceeds(member("dana").collection("open_games/g1/requests").get());
+      await assertSucceeds(member("dana").collection("open_games/g1/requests").where("status", "==", "pending").get());
       await assertFails(member("rami").doc("open_games/g1/requests/noa").get());
       await assertFails(member("rami").collection("open_games/g1/requests").get());
       await assertFails(member("avi").doc("open_games/g1/requests/noa").get());

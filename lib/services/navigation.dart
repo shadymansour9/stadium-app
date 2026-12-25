@@ -47,8 +47,11 @@ Future<void> _openCourtFromLink(NavigatorState nav, String courtId) async {
 void openPendingJoin(NavigatorState nav) {
   final id = pendingJoinBookingId;
   if (id != null && id.isNotEmpty) {
+    final token = pendingJoinToken, focus = pendingJoinFocus;
     pendingJoinBookingId = null;
-    nav.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: id)));
+    pendingJoinToken = '';
+    pendingJoinFocus = '';
+    nav.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: id, token: token, focus: focus)));
     return;
   }
   final school = pendingSchoolVenueId;

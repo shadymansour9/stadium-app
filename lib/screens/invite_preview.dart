@@ -32,7 +32,7 @@ class PreviewInvite extends InviteBackend {
     return null;
   }
   @override Future<bool> account(BuildContext context) async => true;
-  @override Widget room(String bookingId, {String? joinedAs}) =>
+  @override Widget room(String bookingId, {String? joinedAs, String focus = ''}) =>
       MatchPreviewScreen(variant: joinedAs == kAttendMaybe ? 'match-joined-maybe' : 'match-joined');
   @override Widget signIn() => const SizedBox.shrink();
 }

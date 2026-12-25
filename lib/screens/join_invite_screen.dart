@@ -89,8 +89,10 @@ class InviteBackend {
   Future<String?> join(Map<String, dynamic> b, String answer) => joinBooking(b, answer: answer);
   /// Guests are asked to sign in, accounts without a phone to add one.
   Future<bool> account(BuildContext context) => requireAccount(context);
-  /// [joinedAs]: the answer they just joined with (the confirmation on top).
-  Widget room(String bookingId, {String? joinedAs}) => MatchRoomScreen(bookingId: bookingId, joined: joinedAs != null);
+  /// [joinedAs]: the answer they just joined with (the confirmation on top);
+  /// [focus]: where the room scrolls to ('open', 'requests').
+  Widget room(String bookingId, {String? joinedAs, String focus = ''}) =>
+      MatchRoomScreen(bookingId: bookingId, joined: joinedAs != null, focus: focus);
   Widget signIn() => const LoginScreen();
 }
 
@@ -99,11 +101,15 @@ InviteBackend inviteBackend = const InviteBackend();
 
 class JoinInviteScreen extends StatefulWidget {
   final String bookingId;
+  /// The link's secret (&k=): the server lets a new player in with it.
+  final String token;
+  /// Where the match room opens (&focus=), for someone already in the game.
+  final String focus;
   /// Today, for the preview and the tests.
   final DateTime? now;
   /// Sample data for the design preview; else [inviteBackend].
   final InviteBackend? backend;
-  const JoinInviteScreen({super.key, required this.bookingId, this.now, this.backend});
+  const JoinInviteScreen({super.key, required this.bookingId, this.token = '', this.focus = '', this.now, this.backend});
   @override
   State<JoinInviteScreen> createState() => _JoinInviteScreenState();
 }
@@ -143,21 +149,32 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
   }
 
   void _toRoom({String? joinedAs}) => Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => _api.room(widget.bookingId, joinedAs: joinedAs)));
+      MaterialPageRoute(builder: (_) => _api.room(widget.bookingId, joinedAs: joinedAs, focus: joinedAs == null ? widget.focus : '')));
+
+  /// Back to this invite after signing in (openPendingJoin), with its secret.
+  void _comeBack() {
+    pendingJoinBookingId = widget.bookingId;
+    pendingJoinToken = widget.token;
+    pendingJoinFocus = widget.focus;
+  }
 
   void _home() => Navigator.of(context).popUntil((r) => r.isFirst);
 
   /// Sign in, then this invite again (openPendingJoin after signing in).
   void _signIn() {
-    pendingJoinBookingId = widget.bookingId;
+    _comeBack();
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => _api.signIn()));
   }
 
   Future<void> _answer(String answer) async {
     // A guest signs in first; signing in brings them back here.
-    pendingJoinBookingId = widget.bookingId;
+    _comeBack();
     final ok = await _api.account(context);
-    if (ok || _api.member) pendingJoinBookingId = null;
+    if (ok || _api.member) {
+      pendingJoinBookingId = null;
+      pendingJoinToken = '';
+      pendingJoinFocus = '';
+    }
     if (!ok || !mounted) return;
     setState(() { _saving = answer; _error = ''; });
     final err = await _api.join(_b!, answer);

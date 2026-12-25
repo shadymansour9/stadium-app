@@ -50,6 +50,7 @@ dependencies:
   image: ^4.3.0
   video_player: ^2.10.1
   app_links: ^6.4.1
+  cloud_functions: ^6.2.0
 
 dev_dependencies:
   flutter_test:

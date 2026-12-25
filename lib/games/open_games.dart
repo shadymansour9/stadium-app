@@ -104,6 +104,51 @@ String openBlockText(OpenBlock b) => switch (b) {
   OpenBlock.full => tr('הרשימה מלאה', 'The list is full'),
 };
 
+/// The organizer sees the switch while they can open the game, and once it
+/// was opened (to see it's on, or why it closed), until the game is over.
+bool showOpenSwitch(Map<String, dynamic> b, String uid, DateTime now) {
+  if (b['userId'] != uid || bookingOver(b, now)) return false;
+  return b['openGame'] is Map || openBlock(b, uid, now) == null;
+}
+
+/// The line under the organizer's switch.
+String openSwitchLine(Map<String, dynamic> b, String uid, DateTime now, {bool racket = false}) {
+  if (openOn(b)) {
+    return tr('מופיע ב"משחקים שמחפשים שחקנים". נסגר לבד כשהרשימה מלאה או שעתיים לפני המשחק.',
+        'Shown in "Games looking for players". Closes by itself when the list is full or two hours before the game.');
+  }
+  final g = b['openGame'];
+  final closedBy = g is Map ? '${g['closedBy'] ?? ''}' : '';
+  final block = openBlock(b, uid, now);
+  if (block != null) {
+    if (closedBy == 'full' || block == OpenBlock.full) return tr('נסגר: הרשימה מלאה', 'Closed: the list is full');
+    return closedBy == 'time' ? tr('נסגר שעתיים לפני המשחק', 'Closed two hours before the game') : openBlockText(block);
+  }
+  final missing = missingForTwoTeams(b);
+  const how = ('שחקנים אחרים יבקשו להצטרף, ואתה מאשר כל אחד.', 'Other players ask to join, and you approve each one.');
+  if (missing <= 0) return tr(how.$1, how.$2);
+  return racket
+      ? tr('חסרים $missing למשחק מלא. ${how.$1}', '$missing missing for a full game. ${how.$2}')
+      : tr('חסרים $missing לשתי קבוצות מלאות. ${how.$1}', '$missing missing for two full teams. ${how.$2}');
+}
+
+/// After the game the organizer marks who didn't come, from the start until
+/// a week later (markNoShow on the server).
+const Duration kMarkNoShowFor = Duration(days: 7);
+
+bool canMarkMissed(Map<String, dynamic> b, DateTime now) {
+  final start = reportBookingStart(b, now);
+  return start != null && !now.isBefore(start) && !now.isAfter(start.add(kMarkNoShowFor));
+}
+
+/// The players the organizer marked "didn't come".
+Set<String> missedIds(Map<String, dynamic> b) =>
+    {for (final e in ((b['missed'] as Map?) ?? const {}).entries) if (e.value == true) '${e.key}'};
+
+/// Came in through the open game (the organizer's yes): their no-shows also
+/// count toward the 14-day ban.
+bool cameThroughOpenGame(Map<String, dynamic> b, String uid) => (b['openJoined'] as Map?)?[uid] == true;
+
 // ---------- Discover ----------
 
 DateTime? _time(dynamic v) => v is Timestamp ? v.toDate() : v is DateTime ? v : v is String ? DateTime.tryParse(v) : null;
@@ -252,4 +297,33 @@ class RequestStats {
     if (noShows == 0) return base;
     return '$base · ${noShows == 1 ? tr('פעם אחת לא הגיע', 'one no-show') : tr('$noShows פעמים לא הגיע', '$noShows no-shows')}';
   }
+}
+
+/// A player's request to join, as the organizer reads it
+/// (open_games/{bookingId}/requests/{uid}, written by the server). The phone
+/// is there only when they chose to share it.
+class JoinRequest {
+  final String uid, name, photoUrl, city, message, phone, status;
+  final RequestStats stats;
+  final DateTime? createdAt;
+  const JoinRequest({required this.uid, this.name = '', this.photoUrl = '', this.city = '', this.message = '',
+    this.phone = '', this.status = kReqPending, this.stats = const RequestStats(), this.createdAt});
+
+  factory JoinRequest.fromMap(String uid, Map<String, dynamic> d) => JoinRequest(
+    uid: uid, name: '${d['name'] ?? ''}', photoUrl: '${d['photoUrl'] ?? ''}', city: '${d['city'] ?? ''}',
+    message: '${d['message'] ?? ''}',
+    // Only a shared phone counts, whatever else is on the doc.
+    phone: d['sharePhone'] == true ? '${d['phone'] ?? ''}' : '',
+    status: '${d['status'] ?? kReqPending}',
+    stats: RequestStats.fromMap((d['stats'] as Map?)?.cast<String, dynamic>()),
+    createdAt: _time(d['createdAt']),
+  );
+
+  bool get pending => status == kReqPending;
+}
+
+/// The requests still waiting for the organizer, oldest first.
+List<JoinRequest> pendingRequests(Iterable<JoinRequest> all) {
+  final far = DateTime(9999);
+  return [for (final r in all) if (r.pending) r]..sort((a, b) => (a.createdAt ?? far).compareTo(b.createdAt ?? far));
 }

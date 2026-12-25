@@ -39,14 +39,15 @@ class FakeInvite extends InviteBackend {
     return fails?.call();
   }
   @override Future<bool> account(BuildContext context) async => signsIn;
-  @override Widget room(String bookingId, {String? joinedAs}) =>
-      Scaffold(body: Text(joinedAs == null ? 'ROOM $bookingId' : 'ROOM $bookingId joined $joinedAs'));
+  @override Widget room(String bookingId, {String? joinedAs, String focus = ''}) =>
+      Scaffold(body: Text('${joinedAs == null ? 'ROOM $bookingId' : 'ROOM $bookingId joined $joinedAs'}${focus.isEmpty ? '' : ' at $focus'}'));
   @override Widget signIn() => const Scaffold(body: Text('SIGN IN'));
 }
 
 /// Home with the invite opened on top of it, as a link opens it ([over]:
 /// with another screen between them).
-Future<FakeInvite> openInvite(WidgetTester tester, FakeInvite api, {bool hebrew = true, bool over = false, bool light = false}) async {
+Future<FakeInvite> openInvite(WidgetTester tester, FakeInvite api, {bool hebrew = true, bool over = false, bool light = false,
+    String focus = ''}) async {
   isHebrew = hebrew;
   inviteBackend = api;
   tester.view.physicalSize = const Size(390, 844);
@@ -61,7 +62,7 @@ Future<FakeInvite> openInvite(WidgetTester tester, FakeInvite api, {bool hebrew 
     home: const Scaffold(body: Text('HOME')),
   ));
   if (over) nav.currentState!.push(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('SOMEWHERE'))));
-  nav.currentState!.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: 'b1', now: now)));
+  nav.currentState!.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: 'b1', now: now, focus: focus)));
   await tester.pumpAndSettle();
   return api;
 }
@@ -194,6 +195,28 @@ void main() {
       await openInvite(tester, FakeInvite(me: 'p1', booking: slot));
       expect(find.text('ROOM b1'), findsOneWidget);
       expect(find.textContaining('הוזמנת למשחק'), findsNothing);
+    });
+
+    testWidgets("the organizer's push: the room at the requests", (tester) async {
+      await openInvite(tester, FakeInvite(me: 'o', booking: slot), focus: 'requests');
+      expect(find.text('ROOM b1 at requests'), findsOneWidget);
+    });
+
+    testWidgets('a link waiting for sign-in keeps its secret and where it opens, once', (tester) async {
+      inviteBackend = FakeInvite(me: 'o', booking: slot);
+      addTearDown(() => inviteBackend = const InviteBackend());
+      pendingJoinBookingId = 'b1';
+      pendingJoinToken = 'secret-token-0123456789';
+      pendingJoinFocus = 'open';
+      final nav = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(MaterialApp(navigatorKey: nav, theme: AppTheme.dark(), home: const Scaffold(body: Text('HOME'))));
+      openPendingJoin(nav.currentState!);
+      await tester.pump();
+      final screen = tester.widget<JoinInviteScreen>(find.byType(JoinInviteScreen, skipOffstage: false));
+      expect((screen.bookingId, screen.token, screen.focus), ('b1', 'secret-token-0123456789', 'open'));
+      expect((pendingJoinBookingId, pendingJoinToken, pendingJoinFocus), (null, '', ''));
+      await tester.pumpAndSettle();
+      expect(find.text('ROOM b1 at open'), findsOneWidget);
     });
 
     testWidgets('full: says so instead of the question', (tester) async {

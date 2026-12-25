@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../games/games_logic.dart' show mvpTally;
+import '../games/open_games.dart';
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
@@ -13,6 +14,7 @@ import '../widgets/booking_share_panel.dart';
 import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
 import 'attendance.dart';
+import 'match_open.dart';
 import 'match_picks.dart';
 import 'match_pitch.dart';
 import 'match_share.dart';
@@ -35,7 +37,9 @@ class MatchRoomScreen extends StatefulWidget {
   final String bookingId;
   /// Just joined from a link: the confirmation on top (where they stand).
   final bool joined;
-  const MatchRoomScreen({super.key, required this.bookingId, this.joined = false});
+  /// Where to scroll: 'open' (the organizer's switch) or 'requests'.
+  final String focus;
+  const MatchRoomScreen({super.key, required this.bookingId, this.joined = false, this.focus = ''});
 
   @override
   State<MatchRoomScreen> createState() => _MatchRoomScreenState();
@@ -48,6 +52,11 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
   late final _booking = _ref.snapshots();
   /// Your own friend pick (only you can read it).
   late final _pick = _uid.isEmpty ? Stream<String?>.value(null) : pickStream(_ref, _uid);
+  /// The organizer's: players asking to join, through the server.
+  late final _open = OpenGameActions.server(widget.bookingId);
+  late final _requests = FirebaseFirestore.instance.collection('open_games').doc(widget.bookingId).collection('requests')
+      .where('status', isEqualTo: kReqPending).snapshots()
+      .map((s) => pendingRequests([for (final d in s.docs) JoinRequest.fromMap(d.id, d.data())]));
 
   @override
   Widget build(BuildContext context) {
@@ -68,10 +77,14 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
           return MatchRoomFrame(child: EmptyState(icon: Icons.event_busy_rounded, title: tr('המשחק בוטל', 'This game was cancelled')));
         }
         final uid = _uid;
-        Widget view(Map<String, String> votes) => StreamBuilder<String?>(
+        final organizer = b['userId'] == uid;
+        Widget room(Map<String, String> votes, List<JoinRequest>? requests) => StreamBuilder<String?>(
           stream: _pick,
           builder: (ctx, pick) => MatchRoomView(
             bookingId: bookingId, b: b, uid: uid, votes: votes, joined: joined,
+            focus: widget.focus,
+            open: organizer ? _open : null,
+            requests: requests,
             myPick: pick.hasError ? null : pick.data,
             onAnswer: (v) => setAttendance(bookingId, uid, v),
             // drawnAt only on a draw: the server pushes the lineup to everyone coming.
@@ -85,6 +98,11 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
             stats: (id) async => playerStats(id, await loadPlayedGames(uid), withUid: id == uid ? null : uid),
             onVote: (forUid) => ref.collection('votes').doc(uid).set({'for': forUid, 'at': DateTime.now().toIso8601String()}),
           ),
+        );
+        // Only the organizer reads the requests (the rules let only them).
+        Widget view(Map<String, String> votes) => !organizer ? room(votes, const []) : StreamBuilder<List<JoinRequest>>(
+          stream: _requests,
+          builder: (ctx, rs) => room(votes, rs.hasError ? const [] : rs.data),
         );
         // The votes matter once the game is over (and only players see them).
         if (!(bookingRoster(b).containsKey(uid) && bookingOver(b, DateTime.now()))) return view(const {});
@@ -141,9 +159,15 @@ class MatchRoomView extends StatefulWidget {
   /// The draw with picks, on the server; throws [DrawFailed]. Without it, or
   /// with picking off, the phone draws.
   final Future<void> Function(int size, bool racket)? onDraw;
+  /// The organizer's open game (match_open.dart): null for everyone else.
+  final OpenGameActions? open;
+  /// Players asking to join, oldest first; null while they load.
+  final List<JoinRequest>? requests;
+  /// Where to scroll once it's there: 'open' or 'requests' (a push's link).
+  final String focus;
   const MatchRoomView({super.key, required this.bookingId, required this.b, required this.uid, required this.votes,
     this.now, this.joined = false, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats,
-    this.myPick, this.onPick, this.onPairsOff, this.onDraw});
+    this.myPick, this.onPick, this.onPairsOff, this.onDraw, this.open, this.requests = const [], this.focus = ''});
   @override
   State<MatchRoomView> createState() => _MatchRoomViewState();
 }
@@ -160,6 +184,10 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   bool _drawing = false;
   bool _savingPick = false;
   bool _savingPairs = false;
+  final _openKey = GlobalKey();
+  final _requestsKey = GlobalKey();
+  /// Scrolled to [MatchRoomView.focus] already.
+  bool _focused = false;
 
   Map<String, dynamic> get _b => widget.b;
   String get _uid => widget.uid;
@@ -287,7 +315,10 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   Future<void> _openPlayer(Lineup l, String id) async {
     final team = l.teamOf(id);
     final name = _roster[id] ?? '';
-    final canMove = _isBooker && l.drawn && team != null && !bookingOver(_b, widget.now ?? DateTime.now());
+    final now = widget.now ?? DateTime.now();
+    final canMove = _isBooker && l.drawn && team != null && !bookingOver(_b, now);
+    // The organizer, about someone else in the game.
+    final manage = _isBooker && widget.open != null && id != _uid && _roster.containsKey(id);
     // Only the game's players: they're the ones with games in common.
     final stats = _roster.containsKey(_uid) ? widget.stats?.call(id) : null;
     final to = await showAppSheet<String>(context, builder: (ctx) => PlayerSheet(
@@ -299,8 +330,12 @@ class _MatchRoomViewState extends State<MatchRoomView> {
       team: team,
       // The booker moves players; racket games have two sides, no bench.
       moveTo: canMove ? [for (final t in [kTeamA, kTeamB, if (!_racket) kTeamC]) if (t != team) t] : const [],
+      canRemove: manage && !bookingOver(_b, now),
+      missed: manage && canMarkMissed(_b, now) ? missedIds(_b).contains(id) : null,
     ));
     if (to == null || !mounted) return;
+    if (to == kSheetRemove) return _remove(id, name);
+    if (to == kSheetMissed || to == kSheetNotMissed) return _markMissed(id, name, to == kSheetMissed);
     String? swap;
     final target = to == kTeamA ? l.a : to == kTeamB ? l.b : const <String>[];
     if (target.length >= l.size && !_racket) {
@@ -320,7 +355,36 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     await _saveTeams(l.moved(id, to, swapWith: swap), l.size);
   }
 
-  StatusBadge _statusOf(Lineup l, String id) => l.waiting.contains(id)
+  /// The organizer takes [id] out of the game (asked first).
+  Future<void> _remove(String id, String name) async {
+    final ok = await confirmAction(context, semanticsId: 'remove_confirm',
+      title: tr('להוציא את $name מהמשחק?', 'Remove $name from the game?'),
+      text: tr('הוא יקבל הודעה, ולא יוכל להצטרף שוב למשחק הזה.', "They'll be told, and can't join this game again."),
+      yes: tr('הוצא', 'Remove'));
+    if (!ok || !mounted) return;
+    await _try(() => widget.open!.remove(id));
+  }
+
+  /// After the game: [id] didn't come, or take the mark back.
+  Future<void> _markMissed(String id, String name, bool missed) async {
+    if (missed) {
+      final ok = await confirmAction(context, semanticsId: 'missed_confirm',
+        title: tr('$name לא הגיע?', "$name didn't come?"),
+        text: [
+          tr('זה יוריד את אחוז ההגעה שלו. אפשר לבטל עד שבוע אחרי המשחק.', 'It lowers their attendance. You can undo it until a week after the game.'),
+          if (cameThroughOpenGame(_b, id))
+            tr('הוא הצטרף דרך משחק פתוח: אחרי פעמיים כאלה בחודש הוא לא יוכל לבקש להצטרף למשחקים ל-14 יום.',
+               "They joined through an open game: twice in a month and they can't ask to join games for 14 days."),
+        ].join('\n\n'),
+        yes: tr('סמן שלא הגיע', 'Mark as not coming'));
+      if (!ok || !mounted) return;
+    }
+    await _try(() => widget.open!.markMissed(id, missed));
+  }
+
+  StatusBadge _statusOf(Lineup l, String id) => _isBooker && missedIds(_b).contains(id)
+      ? StatusBadge(label: tr('לא הגיע', "Didn't come"), tone: StatusTone.danger)
+      : l.waiting.contains(id)
       ? StatusBadge(label: tr('בהמתנה', 'Waiting'), tone: StatusTone.warning)
       : l.coming.contains(id) ? StatusBadge(label: tr('מגיע', 'Coming'), icon: Icons.check_rounded)
       : l.maybe.contains(id) ? StatusBadge(label: tr('אולי', 'Maybe'), tone: StatusTone.warning)
@@ -337,7 +401,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   Future<void> _toWhatsApp(BuildContext button) async {
     final court = stadiumById((_b['stadiumId'] as String?) ?? '');
     final venue = '${venueById('${court?['venueId'] ?? ''}')?['name'] ?? ''}';
-    final list = attendanceText(_b, link: bookingJoinLink(widget.bookingId), venue: venue);
+    final list = attendanceText(_b, link: bookingInviteLink(widget.bookingId, _b), venue: venue);
     final lineup = lineupText(_b, venue: venue, racket: _racket);
     if (lineup == null) return sendWhatsApp(button, list);
     // Sent from the tap itself: a browser opens WhatsApp only right after one.
@@ -359,7 +423,10 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   void _invite() => showAppSheet<void>(context,
     title: tr('הזמן חברים', 'Invite friends'),
     builder: (ctx) => SingleChildScrollView(child: BookingSharePanel(
-      bookingId: widget.bookingId, code: '${_b['bookingCode'] ?? ''}', summary: _summary)));
+      bookingId: widget.bookingId, code: '${_b['bookingCode'] ?? ''}', summary: _summary,
+      token: '${_b['joinToken'] ?? ''}',
+      // The organizer can make a new secret: links sent before stop working.
+      onNewLink: _isBooker ? widget.open?.newLink : null)));
 
   // ---------- just joined ----------
 
@@ -647,6 +714,8 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   Widget _answers(Lineup l, bool amIn, bool over) {
     final c = context.colors;
     final t = context.text;
+    final marked = missedIds(_b);
+    final missed = [for (final id in _roster.keys) if (marked.contains(id)) id];
     Widget row(String id, String label, List<String> ids) => Padding(
       padding: const EdgeInsetsDirectional.only(top: AppSpace.s16),
       child: Semantics(identifier: id, container: true, explicitChildNodes: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -678,6 +747,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
         if (l.maybe.isNotEmpty) row('answers_maybe', tr('אולי', 'Maybe'), l.maybe),
         if (l.noAnswer.isNotEmpty) row('answers_none', tr('עוד לא ענו', 'No answer yet'), l.noAnswer),
         if (l.out.isNotEmpty) row('answers_no', tr('לא מגיעים', 'Not coming'), l.out),
+        if (over && _isBooker && missed.isNotEmpty) row('answers_missed', tr('לא הגיעו', "Didn't come"), missed),
         if (amIn && !over) ...[
           const SizedBox(height: AppSpace.s16),
           Builder(builder: (button) => BrandButton(brand: Brand.whatsapp, label: tr('שלח לווטסאפ', 'Send to WhatsApp'),
@@ -723,6 +793,22 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     ]));
   }
 
+  /// A push's link opens the room at the switch or the requests: scrolled
+  /// there once, after the frame that shows it. Requests that were already
+  /// answered fall back to the switch.
+  void _scrollToFocus() {
+    final focus = widget.focus;
+    if (_focused || focus.isEmpty) return;
+    if (focus == 'requests' && widget.requests == null) return; // still loading
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_focused || !mounted) return;
+      final target = (focus == 'requests' ? _requestsKey.currentContext : null) ?? _openKey.currentContext;
+      if (target == null) return;
+      _focused = true;
+      Scrollable.ensureVisible(target, alignment: 0.1, duration: const Duration(milliseconds: 250), curve: Curves.easeOutCubic);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = widget.now ?? DateTime.now();
@@ -735,6 +821,9 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final mvp = showMvp ? mvpTally(widget.votes).winners : const <String>[];
     final court = stadiumById((_b['stadiumId'] as String?) ?? '');
     final joined = widget.joined && !_joinedClosed && !over ? joinedNote(_b, _uid, racket: _racket) : null;
+    final openGame = _isBooker ? widget.open : null;
+    final requests = widget.requests ?? const <JoinRequest>[];
+    _scrollToFocus();
 
     return MatchRoomFrame(
       actions: [
@@ -743,7 +832,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
             icon: sharesLinks ? Icons.share_outlined : Icons.link_rounded,
             tooltip: sharesLinks ? tr('שתף את המשחק', 'Share game') : tr('העתק קישור למשחק', 'Copy game link'),
             semanticsId: 'room_share',
-            onPressed: () => shareOrCopyLink(button, link: bookingJoinLink(widget.bookingId),
+            onPressed: () => shareOrCopyLink(button, link: bookingInviteLink(widget.bookingId, _b),
               title: '${_b['stadiumName'] ?? ''} ${_b['date'] ?? ''}'.trim(),
               copied: tr('הקישור למשחק הועתק', 'Game link copied')))),
       ],
@@ -767,6 +856,15 @@ class _MatchRoomViewState extends State<MatchRoomView> {
               if (amIn && widget.onPick != null && canPick(_b, l, _uid, over: over)) ...[
                 const SizedBox(height: AppSpace.s12),
                 _pickRow(l),
+              ],
+              if (openGame != null && showOpenSwitch(_b, _uid, now)) ...[
+                const SizedBox(height: AppSpace.s16),
+                KeyedSubtree(key: _openKey, child: OpenGameSwitch(b: _b, uid: _uid, now: now, racket: _racket,
+                  pending: requests.length, actions: openGame)),
+              ],
+              if (openGame != null && requests.isNotEmpty && !over) ...[
+                const SizedBox(height: AppSpace.s24),
+                KeyedSubtree(key: _requestsKey, child: OpenRequests(requests: requests, b: _b, actions: openGame)),
               ],
               if (open || showMvp) ...[
                 const SizedBox(height: AppSpace.s16),
