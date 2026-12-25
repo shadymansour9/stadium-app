@@ -466,14 +466,15 @@ describe("match room (a booking's players)", () => {
     });
   });
 
-  it("joining writes your own name; you can't rename others", async () => {
+  it("nobody joins by writing to the booking (the server adds players); nobody renames others", async () => {
     const p2 = parent(2);
-    await assertSucceeds(p2.doc("bookings/m1").update({
+    await assertFails(p2.doc("bookings/m1").update({
       players: require("firebase/compat/app").default.firestore.FieldValue.arrayUnion("Moshe"),
       playerIds: require("firebase/compat/app").default.firestore.FieldValue.arrayUnion("parent2"),
       "roster.parent2": "Moshe",
     }));
     await assertFails(p2.doc("bookings/m1").update({"roster.parent1": "Someone"}));
+    await assertFails(parent(1).doc("bookings/m1").update({"roster.parent0": "Someone"}));
   });
 
   it("coming or not: only for yourself, only once you're in, yes, maybe or no", async () => {
@@ -523,12 +524,13 @@ describe("match room (a booking's players)", () => {
     await assertSucceeds(m1.update({teams: require("firebase/compat/app").default.firestore.FieldValue.delete()}));
   });
 
-  it("an older booking with odd team data can still be joined, left and paid", async () => {
+  it("an older booking with odd team data can still be answered, left and paid", async () => {
     const {FieldValue} = require("firebase/compat/app").default.firestore;
     await seed({"bookings/m2": {userId: "parent0", playerIds: ["parent0", "parent1"], players: ["Dana", "Avi"],
       roster: {parent0: "Dana", parent1: "Avi"}, teams: {parent0: "A", gone: "X"}, stadiumId: "s1", date: "5/12", time: "18:00 - 20:00", maxPlayers: 15}});
-    await assertSucceeds(parent(2).doc("bookings/m2").update({players: FieldValue.arrayUnion("Moshe"), playerIds: FieldValue.arrayUnion("parent2"), "roster.parent2": "Moshe"}));
     await assertSucceeds(parent(1).doc("bookings/m2").update({"attending.parent1": "yes"}));
+    await assertSucceeds(parent(1).doc("bookings/m2").update({players: FieldValue.arrayRemove("Avi"), playerIds: FieldValue.arrayRemove("parent1"),
+      "roster.parent1": FieldValue.delete(), "attending.parent1": FieldValue.delete()}));
     await assertSucceeds(admin("admin1@test.com").doc("bookings/m2").update({paymentStatus: "paid"}));
   });
 
@@ -642,7 +644,7 @@ describe("match room: play with a friend", () => {
     await assertFails(admin(OWNER).doc("bookings/f1").update({pairCount: 3}));
   });
 
-  it("older apps keep working in a game with picks: the phone's draw, answers, joining, leaving", async () => {
+  it("older apps keep working in a game with picks: the phone's draw, answers, leaving (joining goes through the server)", async () => {
     await seed({
       "bookings/f1": {...game, pairCount: 1, pairsOff: false},
       "bookings/f1/picks/parent1": {with: "parent2", at: "x"},
@@ -653,7 +655,7 @@ describe("match room: play with a friend", () => {
     await assertSucceeds(parent(0).doc("bookings/f1").update({teams: FieldValue.delete()}));
     await assertSucceeds(parent(0).doc("bookings/f1").update({teams: {parent0: "A", parent1: "B"}, teamSize: 5, drawnAt: now()}));
     await assertSucceeds(parent(2).doc("bookings/f1").update({"attending.parent2": "no"}));
-    await assertSucceeds(parent(6).doc("bookings/f1").update({players: FieldValue.arrayUnion("Noa"), playerIds: FieldValue.arrayUnion("parent6"), "roster.parent6": "Noa"}));
+    await assertFails(parent(6).doc("bookings/f1").update({players: FieldValue.arrayUnion("Noa"), playerIds: FieldValue.arrayUnion("parent6"), "roster.parent6": "Noa"}));
     await assertSucceeds(parent(1).doc("bookings/f1").update({players: FieldValue.arrayRemove("Avi"), playerIds: FieldValue.arrayRemove("parent1"),
       "roster.parent1": FieldValue.delete(), "attending.parent1": FieldValue.delete()}));
     await assertSucceeds(admin("admin1@test.com").doc("bookings/f1").update({paymentStatus: "paid"}));
@@ -696,23 +698,25 @@ describe("bookings privacy", () => {
     await assertSucceeds(admin(OWNER).collection("bookings").where("stadiumName", "==", "Court 1").get());
   });
 
-  it("anyone signed in sees the public slot (no phone); only the owner writes it", async () => {
+  it("anyone signed in sees the public slot (no phone); only the owner writes it, never with the code or token", async () => {
     const guest = env.authenticatedContext("guest1", {firebase: {sign_in_provider: "anonymous"}}).firestore();
     await assertSucceeds(guest.collection("booking_slots").where("stadiumId", "==", "s1").where("date", "==", "5/12").get());
-    await assertSucceeds(parent(1).collection("booking_slots").where("bookingCode", "==", "1234").get());
     await assertFails(parent(1).doc("booking_slots/b1").set({stadiumId: "s1"}));
     await assertFails(admin("admin1@test.com").doc("booking_slots/b9").set({stadiumId: "s1"}));
+    await assertSucceeds(admin(OWNER).doc("booking_slots/b9").set({stadiumId: "s1", date: "5/12", time: "18:00 - 19:00"}));
+    // The owner's older app still copies the code: refused, the server keeps the slots.
+    await assertFails(admin(OWNER).doc("booking_slots/b9").set({stadiumId: "s1", bookingCode: "1234"}));
+    await assertFails(admin(OWNER).doc("booking_slots/b9").set({stadiumId: "s1", joinToken: "x".repeat(22)}));
   });
 
-  it("joining without reading the booking first; the cap still holds", async () => {
+  it("knowing a booking's id (public in booking_slots) is not enough to join", async () => {
     const {FieldValue} = require("firebase/compat/app").default.firestore;
     const join = (n) => parent(n).doc("bookings/b1").update({
       players: FieldValue.arrayUnion(`Player ${n}`),
       playerIds: FieldValue.arrayUnion(`parent${n}`),
     });
-    await assertSucceeds(join(1));
-    await assertSucceeds(parent(1).doc("bookings/b1").get());
-    await assertFails(join(2));
+    await assertFails(join(1));
+    await assertFails(parent(1).doc("bookings/b1").get());
   });
 });
 

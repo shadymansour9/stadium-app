@@ -43,13 +43,18 @@ service cloud.firestore {
     }
 
     // 1) USERS - each user reads/writes only their own profile.
+    // Counted by the server: noShows (court admins mark "didn't show up"),
+    // openNoShows and openBanUntil/openBanReason (open games: an organizer's
+    // "didn't come" marks, or the owner's suspension).
+    function userServerFields() {
+      return ['noShows', 'openNoShows', 'openBanUntil', 'openBanReason'];
+    }
     match /users/{uid} {
       allow read:   if isSignedIn() && request.auth.uid == uid;
-      // noShows is counted by the server (court admins mark "didn't show up").
       allow create: if isMember() && request.auth.uid == uid
-        && !('noShows' in request.resource.data);
+        && !request.resource.data.keys().hasAny(userServerFields());
       allow update: if isMember() && request.auth.uid == uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['noShows']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(userServerFields());
       allow delete: if isMember() && request.auth.uid == uid;
     }
 
@@ -107,8 +112,38 @@ service cloud.firestore {
       return !('maxPlayers' in resource.data)
         || request.resource.data.get('maxPlayers', null) == resource.data.maxPlayers;
     }
+    // Who is in a game changes only through the server (functions/joins.js):
+    // a join needs the link's secret token, the 4-digit code (tries are
+    // counted) or the organizer's yes to a request. A booking id, public in
+    // booking_slots, is never enough. In the app a player only leaves, and
+    // nobody, the organizer and the court included, adds anyone.
+    function noOneAdded() {
+      return request.resource.data.get('playerIds', []).toSet()
+          .difference(resource.data.get('playerIds', []).toSet()).size() == 0
+        && request.resource.data.get('players', []).toSet()
+          .difference(resource.data.get('players', []).toSet()).size() == 0;
+    }
+    // A player takes out only themselves (the organizer removes a player
+    // through the server, which also keeps them from coming back).
+    function removedOnlySelf() {
+      return resource.data.get('playerIds', []).toSet()
+        .difference(request.resource.data.get('playerIds', []).toSet()).hasOnly([request.auth.uid]);
+    }
+    // Written only by the server: the link's token after the booking is
+    // made, the open game (opened and closed through the server, which
+    // checks the time and the numbers), who came in through it, who the
+    // organizer took out, the "didn't come" marks and the day-before nudge.
+    function bookingServerFields() {
+      return ['joinToken', 'openGame', 'openJoined', 'removedIds', 'missed', 'openNudgeSent'];
+    }
+    // A new booking may carry its link's token (the app makes it, so the
+    // link can be shared at once); the server adds one when it's missing.
+    function joinTokenOk(d) {
+      return !('joinToken' in d) || (d.joinToken is string && d.joinToken.size() >= 20 && d.joinToken.size() <= 64);
+    }
 
-    // 2) BOOKINGS - signed-in users see availability and join with codes.
+    // 2) BOOKINGS - signed-in users see availability; players join through
+    // the server (see noOneAdded above).
     // Full bookings (names, phones, payment): only the booker, the players in
     // the game, the court's admin and the owner. Everyone else sees the
     // public booking_slots below. (resource == null: checking that a time is
@@ -121,19 +156,27 @@ service cloud.firestore {
         || isAdmin()
         || managesStadium(resource.data.get('stadiumId', ''))
       );
+      // Nobody else starts in it: only the booker (a court's walk-in
+      // booking has no player ids at all).
       allow create: if isMember() && withinMaxPlayers() && teamsOk({})
+        && request.resource.data.get('playerIds', []).hasOnly([request.auth.uid])
+        && !request.resource.data.keys().hasAny(bookingServerFields().removeAll(['joinToken']))
+        && joinTokenOk(request.resource.data)
         && (isAdmin() || managesStadium(request.resource.data.get('stadiumId', ''))
-            || (request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
+            || (request.resource.data.get('userId', '') == request.auth.uid
+                && request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
                 && !('paidAmount' in request.resource.data)
                 && !('noShow' in request.resource.data)
                 && notBlockedForNoShows()));
-      allow update: if isMember() && teamsOk(resource.data) && drawFieldsOk() && (
+      allow update: if isMember() && teamsOk(resource.data) && drawFieldsOk() && noOneAdded()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(bookingServerFields()) && (
         // The booker runs the game, but answers "coming?" only for themselves.
-        (resource.data.userId == request.auth.uid && ownEntryOnly('attending') && attendingOk())
+        (resource.data.userId == request.auth.uid && ownEntryOnly('attending') && attendingOk() && removedOnlySelf())
         || isAdmin()
         || managesStadium(resource.data.get('stadiumId', ''))
+        // A player in the game: their own answer, or leaving.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'playerIds', 'roster', 'attending'])
-            && ownEntryOnly('roster') && ownEntryOnly('attending') && attendingOk())
+            && ownEntryOnly('roster') && ownEntryOnly('attending') && attendingOk() && removedOnlySelf())
       ) && (isAdmin() || (withinMaxPlayers() && maxPlayersUnchanged()))
         // Paid / not paid is the court admin's call, not the player's.
         && (isAdmin() || managesStadium(resource.data.get('stadiumId', ''))
@@ -179,12 +222,14 @@ service cloud.firestore {
 
     // Clubs and courts added from the owner's screen. A doc with the id of a
     // code-defined club or court overrides it (active:false hides it).
-    // What anyone may know about a booking: court, day, time, the code to
-    // join and first names, without phones. Written by the server from
-    // bookings (and by the owner's app to fill it the first time).
+    // What anyone may know about a booking: court, day, time and first
+    // names, without phones. Never the 4-digit code or the link's token:
+    // with those, anyone could join. Written by the server from bookings
+    // (and by the owner's app to fill it the first time).
     match /booking_slots/{bookingId} {
       allow read:  if isSignedIn();
-      allow write: if isOwner();
+      allow create, update: if isOwner() && !request.resource.data.keys().hasAny(['bookingCode', 'joinToken']);
+      allow delete: if isOwner();
     }
 
     match /venues/{venueId} {
@@ -882,6 +927,72 @@ service cloud.firestore {
         && !('sentTo' in request.resource.data)
         && groupDoc(request.resource.data.groupId).data.venueId == request.resource.data.venueId
         && (schoolAdmin(request.resource.data.venueId) || coachesGroup(request.resource.data.groupId));
+    }
+
+    // ================= OPEN GAMES =================
+    // A group that booked a court and is missing players opens the game to
+    // others (functions/open_games.js). Everything here is written by the
+    // server, which checks who may ask, the limits and the organizer's yes.
+
+    // The public card of an open game: court, city, sport, time, how many
+    // are missing, the organizer's first name and note. No phones.
+    match /open_games/{bookingId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+
+      // A request to join: the player who sent it and the game's organizer
+      // (the booker) see it. Phone only when the player chose to share it.
+      match /requests/{uid} {
+        allow read: if isMember() && (request.auth.uid == uid
+          || get(/databases/$(database)/documents/bookings/$(bookingId)).data.get('userId', '') == request.auth.uid);
+        allow write: if false;
+      }
+    }
+
+    // A player's own requests (the server keeps the list).
+    match /users/{uid}/join_requests/{bookingId} {
+      allow read: if isMember() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
+    // Players you blocked: they can't ask to join your games and you don't
+    // see them. Only you see or change your list.
+    match /users/{uid}/blocks/{otherUid} {
+      allow read, delete: if isMember() && request.auth.uid == uid;
+      allow create, update: if isMember() && request.auth.uid == uid && otherUid != uid
+        && request.resource.data.keys().hasAll(['name', 'at']) && request.resource.data.keys().hasOnly(['name', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.at == request.time;
+    }
+
+    // Reports on a player, for the app's owner (the "דיווחים" tab). The
+    // owner marks them handled; a suspension goes through the server.
+    match /reports/{reportId} {
+      allow read, delete: if isOwner();
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(['reporterId', 'targetUid', 'reason', 'text', 'where', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['reporterId', 'reporterName', 'targetUid', 'targetName', 'reason', 'text',
+             'where', 'bookingId', 'status', 'createdAt'])
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.targetUid is string && request.resource.data.targetUid.size() > 0
+        && request.resource.data.targetUid.size() <= 128 && request.resource.data.targetUid != request.auth.uid
+        && request.resource.data.reason in ['abuse', 'no_show', 'fake', 'spam', 'other']
+        && request.resource.data.text is string && request.resource.data.text.size() <= 500
+        && (request.resource.data.reason != 'other' || request.resource.data.text.size() >= 3)
+        && request.resource.data.where in ['player', 'request']
+        && request.resource.data.get('reporterName', '') is string && request.resource.data.get('reporterName', '').size() <= 40
+        && request.resource.data.get('targetName', '') is string && request.resource.data.get('targetName', '').size() <= 40
+        && request.resource.data.get('bookingId', '') is string && request.resource.data.get('bookingId', '').size() <= 128
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt'])
+        && request.resource.data.status in ['open', 'handled'];
+    }
+
+    // How many wrong codes each account tried (the server's; see joins.js).
+    match /rate_limits/{uid} {
+      allow read, write: if false;
     }
 
     // Default-deny: anything not matched above is rejected.

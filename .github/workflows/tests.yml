@@ -13,6 +13,9 @@
 #   - Play with a friend: the draw with picks (pairs, one-sided, chains,
 #     more pairs than fit), one draw per request on the emulator, and picks
 #     that no longer make sense deleted
+#   - Open games and joins: a booking id is never enough to join (only the
+#     server adds players), older apps still answer and leave, requests,
+#     blocks and reports are seen only by who they belong to
 name: Tests
 
 on:
