@@ -296,12 +296,13 @@ describe("open games and server-only joins", () => {
     });
 
     it("a player can't clear their no-shows or ban, or start with them", async () => {
-      await seed({"users/rami": {name: "Rami", openNoShows: [new Date()], openBanUntil: new Date(), openBanReason: "no_shows", noShows: 1}});
-      for (const k of ["openNoShows", "openBanUntil", "openBanReason", "noShows"]) {
+      await seed({"users/rami": {name: "Rami", openNoShows: [new Date()], openSuspendedUntil: new Date(), openBanUntil: new Date(),
+        openBanReason: "no_shows", noShows: 1}});
+      for (const k of ["openNoShows", "openSuspendedUntil", "openBanUntil", "openBanReason", "noShows"]) {
         await assertFails(member("rami").doc("users/rami").update({[k]: FieldValue.delete()}));
       }
       await assertSucceeds(member("rami").doc("users/rami").update({city: "Haifa"}));
-      for (const [k, v] of [["openNoShows", []], ["openBanUntil", null], ["openBanReason", ""], ["noShows", 0]]) {
+      for (const [k, v] of [["openNoShows", []], ["openSuspendedUntil", null], ["openBanUntil", null], ["openBanReason", ""], ["noShows", 0]]) {
         await assertFails(member("tal").doc("users/tal").set({name: "Tal", [k]: v}));
       }
       await assertSucceeds(member("tal").doc("users/tal").set({name: "Tal", city: "Acre"}));

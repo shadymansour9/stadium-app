@@ -16,15 +16,15 @@ String _firstName(dynamic n) {
 }
 
 /// The public face of a booking (booking_slots/{id}): enough to show the
-/// time is taken and to join with the code. No phone, first names only.
-/// Same fields as functions/slots.js (the server keeps it in step).
+/// time is taken and who's playing. No phone, first names only, and never
+/// the 4-digit code or the link's token (with those anyone could join; the
+/// rules refuse them here). Same fields as functions/slots.js.
 Map<String, dynamic> bookingSlotOf(Map<String, dynamic> b) => {
   'stadiumId': b['stadiumId'] ?? '',
   'stadiumName': b['stadiumName'] ?? '',
   'day': b['day'] ?? '',
   'date': b['date'] ?? '',
   'time': b['time'] ?? '',
-  'bookingCode': b['bookingCode'] ?? '',
   'players': [for (final p in (b['players'] as List?) ?? const []) _firstName(p)],
   'playerIds': (b['playerIds'] as List?) ?? const [],
   'userId': b['userId'] ?? '',
@@ -74,10 +74,21 @@ Future<void> fillBookingSlots() async {
 
 /// Links the booking's document, not its 4-digit code: codes can repeat.
 /// Always the website, so it opens on any phone without the app installed.
-String bookingJoinLink(String bookingId) {
+/// [token]: the game's secret (the booking's joinToken), without which the
+/// server lets nobody new in; a link without it only opens the match room
+/// for players already in. [focus]: 'open' or 'requests' in the room.
+String bookingJoinLink(String bookingId, {String? token, String? focus}) {
   final origin = kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app';
-  return '$origin/?${Uri(queryParameters: {'join': bookingId}).query}';
+  return '$origin/?${Uri(queryParameters: {
+    'join': bookingId,
+    if (token != null && token.isNotEmpty) 'k': token,
+    if (focus != null && focus.isNotEmpty) 'focus': focus,
+  }).query}';
 }
+
+/// The link friends join with: the booking's own secret in it.
+String bookingInviteLink(String bookingId, Map<String, dynamic> b) =>
+    bookingJoinLink(bookingId, token: '${b['joinToken'] ?? ''}');
 
 int weekdayFromDateString(String date) {
   final parts = date.split('/');

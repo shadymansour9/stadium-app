@@ -44,10 +44,11 @@ service cloud.firestore {
 
     // 1) USERS - each user reads/writes only their own profile.
     // Counted by the server: noShows (court admins mark "didn't show up"),
-    // openNoShows and openBanUntil/openBanReason (open games: an organizer's
-    // "didn't come" marks, or the owner's suspension).
+    // openNoShows (open games: an organizer's "didn't come" marks),
+    // openSuspendedUntil (the owner's suspension after a report) and the ban
+    // in force from them, openBanUntil/openBanReason.
     function userServerFields() {
-      return ['noShows', 'openNoShows', 'openBanUntil', 'openBanReason'];
+      return ['noShows', 'openNoShows', 'openSuspendedUntil', 'openBanUntil', 'openBanReason'];
     }
     match /users/{uid} {
       allow read:   if isSignedIn() && request.auth.uid == uid;

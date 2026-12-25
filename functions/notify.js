@@ -283,6 +283,6 @@ function soonPushes(b, bookingId, courtMax) {
 
 module.exports = {
   lineupOf, placeOf, teamSizeOf, rosterOf, PLACE_LINE,
-  israelTime, isQuiet, startsAt, drawTime, newDraw, lineupNow, drawnLastNight, dueSoon,
+  israelParts, israelTime, isQuiet, startsAt, drawTime, newDraw, lineupNow, drawnLastNight, dueSoon,
   linkOf, lineupPushes, eveningPushes, eveningEmailUids, soonPushes,
 };

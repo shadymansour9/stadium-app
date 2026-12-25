@@ -21,8 +21,11 @@ AppLink parse(String s, {bool anyHost = false}) => parseAppLink(Uri.parse(s), an
 class OpenGame extends InviteBackend {
   @override String? get uid => 'me';
   @override bool get member => true;
+  // Tomorrow, so the invite is always for a game still ahead (a fixed date
+  // turns into "the game is over" once it has passed).
+  static final _day = DateTime.now().add(const Duration(days: 1));
   @override Future<Map<String, dynamic>?> load(String id) async => {
-    'id': id, 'stadiumName': 'מגרש 2', 'date': '24/12', 'time': '20:00 - 21:30', 'userId': 'o', 'userName': 'יוסי',
+    'id': id, 'stadiumName': 'מגרש 2', 'date': '${_day.day}/${_day.month}', 'time': '20:00 - 21:30', 'userId': 'o', 'userName': 'יוסי',
     'players': ['יוסי'], 'playerIds': ['o'], 'maxPlayers': 15,
   };
 }
@@ -72,6 +75,8 @@ void main() {
 
   test('every link the app shares opens the right screen', () {
     expect(parse(bookingJoinLink('AbC123xyz')), const AppLink(LinkKind.join, 'AbC123xyz'));
+    expect(parse(bookingJoinLink('AbC123xyz', token: 'Abcdefghijklmnopqrstuv', focus: 'requests')),
+      const AppLink(LinkKind.join, 'AbC123xyz', 'Abcdefghijklmnopqrstuv', 'requests'));
     expect(parse(courtBookingLink('court-7')), const AppLink(LinkKind.court, 'court-7'));
     expect(parse(schoolSignupLink('venue 1')), const AppLink(LinkKind.school, 'venue 1'));
     expect(parse(gameLink('123456')), kPlayerGamesOn ? const AppLink(LinkKind.game, '123456') : AppLink.home);

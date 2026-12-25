@@ -40,8 +40,11 @@ class PlayerStats {
   int? get attendance => promised < minPromised ? null : (came * 100 / promised).round();
 }
 
-/// The court marks a no-show on the booking, for the player who booked.
-bool _missed(Map<String, dynamic> b, String uid) => b['noShow'] == true && b['userId'] == uid;
+/// A no-show: the court marked the player who booked (noShow), or the
+/// organizer marked a player "didn't come" after the game (missed, written
+/// by the server). Same as missedBy() in functions/open_logic.js.
+bool _missed(Map<String, dynamic> b, String uid) =>
+    (b['noShow'] == true && b['userId'] == uid) || (b['missed'] is Map && (b['missed'] as Map)[uid] == true);
 
 /// In the game, and neither said no nor was marked as a no-show.
 bool _wasThere(Map<String, dynamic> b, String uid) =>

@@ -55,4 +55,4 @@ jobs:
       - name: Run tests on the Firestore emulator
         run: >
           firebase emulators:exec --only firestore --project demo-stadium
-          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js && node functions/booking.test.js && node functions/notify.test.js && node functions/teams.test.js && node functions/picks.test.js"
+          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js && node functions/booking.test.js && node functions/notify.test.js && node functions/teams.test.js && node functions/picks.test.js && node functions/open_logic.test.js"
