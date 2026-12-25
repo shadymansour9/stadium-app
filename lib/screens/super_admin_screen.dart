@@ -6,6 +6,7 @@ import '../widgets/app_bars.dart';
 import 'courts_admin_tab.dart';
 import '../games/community_courts.dart';
 import '../modules/owner_licenses.dart';
+import '../games/owner_reports.dart';
 import '../widgets/design/design.dart';
 
 // ==================== SUPER ADMIN ====================
@@ -15,9 +16,11 @@ class SuperAdminScreen extends StatefulWidget {
 }
 
 /// The owner's screen: open clubs and courts, pick their admins, turn the
-/// kids school on. Bookings and reports belong to each court's admin.
+/// kids school on, and players' reports on players. Bookings and booking
+/// reports belong to each court's admin.
 class _SuperAdminScreenState extends State<SuperAdminScreen> {
-  /// 'courts' (courts and admins) or 'plans' (paid modules per venue).
+  /// 'courts' (courts and admins), 'plans' (paid modules per venue) or
+  /// 'reports' (players' reports on players).
   String _tab = 'courts';
 
   @override
@@ -50,6 +53,8 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
             _tabChip('courts', Icons.stadium_outlined, tr('מגרשים ומנהלים', 'Courts and admins')),
             const SizedBox(width: AppSpace.s8),
             _tabChip('plans', Icons.workspace_premium_outlined, tr('חבילות ומודולים', 'Plans and modules')),
+            const SizedBox(width: AppSpace.s8),
+            _tabChip('reports', Icons.flag_outlined, tr('דיווחים', 'Reports')),
             if (kPlayerGamesOn) ...[
               const SizedBox(width: AppSpace.s8),
               _tabChip('community', Icons.groups_2_outlined, tr('מגרשים של שחקנים', "Players' courts")),
@@ -59,6 +64,7 @@ class _SuperAdminScreenState extends State<SuperAdminScreen> {
       ),
       Expanded(child: switch (_tab) {
         'plans' => const OwnerLicensesView(),
+        'reports' => const OwnerReportsView(),
         'community' => const OwnerCommunityCourtsView(),
         _ => const CourtsAdminTab(),
       }),

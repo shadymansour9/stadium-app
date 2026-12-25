@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../games/games_logic.dart' show mvpTally;
 import '../games/open_games.dart';
+import '../games/safety.dart';
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
@@ -54,6 +55,9 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
   late final _pick = _uid.isEmpty ? Stream<String?>.value(null) : pickStream(_ref, _uid);
   /// The organizer's: players asking to join, through the server.
   late final _open = OpenGameActions.server(widget.bookingId);
+  /// Report and block; the players you blocked (their requests don't show).
+  final _safety = const SafetyBackend();
+  late final _blocked = _safety.blocked();
   late final _requests = FirebaseFirestore.instance.collection('open_games').doc(widget.bookingId).collection('requests')
       .where('status', isEqualTo: kReqPending).snapshots()
       .map((s) => pendingRequests([for (final d in s.docs) JoinRequest.fromMap(d.id, d.data())]));
@@ -78,11 +82,15 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
         }
         final uid = _uid;
         final organizer = b['userId'] == uid;
-        Widget room(Map<String, String> votes, List<JoinRequest>? requests) => StreamBuilder<String?>(
+        Widget room(Map<String, String> votes, List<JoinRequest>? requests) => StreamBuilder<Map<String, String>>(
+          stream: _blocked,
+          builder: (ctx, blocked) => StreamBuilder<String?>(
           stream: _pick,
           builder: (ctx, pick) => MatchRoomView(
             bookingId: bookingId, b: b, uid: uid, votes: votes, joined: joined,
             focus: widget.focus,
+            safety: _safety.member ? _safety : null,
+            blocked: blocked.data?.keys.toSet() ?? const {},
             open: organizer ? _open : null,
             requests: requests,
             myPick: pick.hasError ? null : pick.data,
@@ -98,7 +106,7 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
             stats: (id) async => playerStats(id, await loadPlayedGames(uid), withUid: id == uid ? null : uid),
             onVote: (forUid) => ref.collection('votes').doc(uid).set({'for': forUid, 'at': DateTime.now().toIso8601String()}),
           ),
-        );
+        ));
         // Only the organizer reads the requests (the rules let only them).
         Widget view(Map<String, String> votes) => !organizer ? room(votes, const []) : StreamBuilder<List<JoinRequest>>(
           stream: _requests,
@@ -165,9 +173,14 @@ class MatchRoomView extends StatefulWidget {
   final List<JoinRequest>? requests;
   /// Where to scroll once it's there: 'open' or 'requests' (a push's link).
   final String focus;
+  /// Report and block a player; null (a guest) hides them.
+  final SafetyBackend? safety;
+  /// The players you blocked: their requests don't show.
+  final Set<String> blocked;
   const MatchRoomView({super.key, required this.bookingId, required this.b, required this.uid, required this.votes,
     this.now, this.joined = false, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats,
-    this.myPick, this.onPick, this.onPairsOff, this.onDraw, this.open, this.requests = const [], this.focus = ''});
+    this.myPick, this.onPick, this.onPairsOff, this.onDraw, this.open, this.requests = const [], this.focus = '',
+    this.safety, this.blocked = const {}});
   @override
   State<MatchRoomView> createState() => _MatchRoomViewState();
 }
@@ -332,9 +345,24 @@ class _MatchRoomViewState extends State<MatchRoomView> {
       moveTo: canMove ? [for (final t in [kTeamA, kTeamB, if (!_racket) kTeamC]) if (t != team) t] : const [],
       canRemove: manage && !bookingOver(_b, now),
       missed: manage && canMarkMissed(_b, now) ? missedIds(_b).contains(id) : null,
+      blocked: widget.safety != null && id != _uid ? widget.blocked.contains(id) : null,
     ));
     if (to == null || !mounted) return;
     if (to == kSheetRemove) return _remove(id, name);
+    final safety = widget.safety;
+    if (safety != null) {
+      if (to == kSheetReport) {
+        await reportPlayer(context, safety, uid: id, name: name, where: 'player', bookingId: widget.bookingId);
+        return;
+      }
+      if (to == kSheetBlock) {
+        await blockPlayer(context, safety, uid: id, name: name,
+          also: _isBooker ? tr('הוא נשאר במשחק הזה. כדי להוציא אותו, לחץ עליו ובחר "הוצא מהמשחק".',
+              'They stay in this game. To take them out, tap them and pick "Remove from the game".') : null);
+        return;
+      }
+      if (to == kSheetUnblock) return unblockPlayer(context, safety, uid: id, name: name);
+    }
     if (to == kSheetMissed || to == kSheetNotMissed) return _markMissed(id, name, to == kSheetMissed);
     String? swap;
     final target = to == kTeamA ? l.a : to == kTeamB ? l.b : const <String>[];
@@ -353,6 +381,16 @@ class _MatchRoomViewState extends State<MatchRoomView> {
       if (swap == null || !mounted) return;
     }
     await _saveTeams(l.moved(id, to, swapWith: swap), l.size);
+  }
+
+  /// Block a player who asked to join: their request is declined too.
+  Future<void> _blockRequest(JoinRequest r) async {
+    final done = await blockPlayer(context, widget.safety!, uid: r.uid, name: r.name,
+      also: tr('הבקשה שלו למשחק הזה תידחה.', 'Their request for this game is declined.'));
+    if (!done || !mounted) return;
+    try {
+      await widget.open!.answer(r.uid, false);
+    } catch (_) {/* blocked anyway: the request no longer shows */}
   }
 
   /// The organizer takes [id] out of the game (asked first).
@@ -723,7 +761,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
         const SizedBox(height: AppSpace.s8),
         Wrap(spacing: AppSpace.s12, runSpacing: AppSpace.s8, children: [
           for (final p in ids)
-            InkWell(
+            Semantics(identifier: 'player_$p', container: true, child: InkWell(
               onTap: () => _openPlayer(l, p),
               borderRadius: BorderRadius.circular(AppRadius.full),
               child: p == _uid ? _youTag(avatar: AppAvatar(name: _roster[p] ?? '', size: 24)) : Row(mainAxisSize: MainAxisSize.min, children: [
@@ -732,7 +770,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
                 ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: Text(
                   '${_roster[p]}', maxLines: 1, overflow: TextOverflow.ellipsis, style: t.label.copyWith(color: c.textPrimary))),
               ]),
-            ),
+            )),
         ]),
       ])),
     );
@@ -822,7 +860,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final court = stadiumById((_b['stadiumId'] as String?) ?? '');
     final joined = widget.joined && !_joinedClosed && !over ? joinedNote(_b, _uid, racket: _racket) : null;
     final openGame = _isBooker ? widget.open : null;
-    final requests = widget.requests ?? const <JoinRequest>[];
+    final requests = [for (final r in widget.requests ?? const <JoinRequest>[]) if (!widget.blocked.contains(r.uid)) r];
     _scrollToFocus();
 
     return MatchRoomFrame(
@@ -871,7 +909,10 @@ class _MatchRoomViewState extends State<MatchRoomView> {
               ],
               if (openGame != null && requests.isNotEmpty && !over) ...[
                 const SizedBox(height: AppSpace.s24),
-                KeyedSubtree(key: _requestsKey, child: OpenRequests(requests: requests, b: _b, actions: openGame)),
+                KeyedSubtree(key: _requestsKey, child: OpenRequests(requests: requests, b: _b, actions: openGame,
+                  onReport: widget.safety == null ? null : (r) => reportPlayer(context, widget.safety!, uid: r.uid, name: r.name,
+                    where: 'request', bookingId: widget.bookingId),
+                  onBlock: widget.safety == null ? null : _blockRequest)),
               ],
               if (open || showMvp) ...[
                 const SizedBox(height: AppSpace.s16),

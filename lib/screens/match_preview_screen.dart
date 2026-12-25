@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../games/open_games.dart';
+import '../games/safety_preview.dart' show MemorySafety;
 import '../home/attendance.dart' show kAttendMaybe, kAttendYes;
 import '../home/match_open.dart';
 import '../home/match_room.dart';
@@ -204,6 +206,23 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
     if (widget.variant == 'match-vote') 'p2': 'p1',
   };
 
+  /// Report and block, in memory.
+  final _safety = MemorySafety();
+  Set<String> _blocked = const {};
+  late final StreamSubscription<Map<String, String>> _blocks;
+
+  @override
+  void initState() {
+    super.initState();
+    _blocks = _safety.blocked().listen((b) { if (mounted) setState(() => _blocked = b.keys.toSet()); });
+  }
+
+  @override
+  void dispose() {
+    _blocks.cancel();
+    super.dispose();
+  }
+
   Future<void> _set(Map<String, dynamic> change) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     setState(() => _b = {..._b, ...change});
@@ -229,6 +248,8 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
     onPairsOff: (off) => _set({'pairsOff': off}),
     open: _open,
     requests: _requests,
+    safety: _safety,
+    blocked: _blocked,
     // The server's draw, in memory: the same sizes, without the picks.
     onDraw: (size, racket) async {
       await Future<void>.delayed(const Duration(milliseconds: 800));

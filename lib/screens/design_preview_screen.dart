@@ -4,6 +4,7 @@ import '../theme/colors.dart' show toggleAppTheme;
 import '../widgets/design/design.dart';
 import 'booking_preview_screen.dart';
 import '../games/discover_preview.dart';
+import '../games/safety_preview.dart' show safetyPreviewFor;
 import 'join_by_code_screen.dart';
 import '../dev/app_screens.dart';
 import 'home_preview_screen.dart';
@@ -19,7 +20,7 @@ import 'match_preview_screen.dart';
 /// The preview page for a route name: /design-preview, or a screen
 /// fixture (/design-preview/home, home-yes, home-no, home-nogame,
 /// home-guest, home-open, booking, match and its variants, invite, invite-old,
-/// discover, discover-empty, join; add /en for English).
+/// discover, discover-empty, join, reports, blocked; add /en for English).
 Widget designPreviewFor(String name) {
   final page = Uri.parse(name).pathSegments;
   if (page.length > 2 && page[1] == 'app') return AppScreenPreview(name: page[2]);
@@ -33,6 +34,7 @@ Widget designPreviewFor(String name) {
   if (page.length > 1 && page[1] == 'invite-old') return const JoinInviteScreen(bookingId: 'preview', backend: PreviewInvite());
   if (page.length > 1 && page[1].startsWith('discover')) return discoverPreviewFor(page[1]);
   if (page.length > 1 && page[1] == 'join') return JoinByCodeScreen(discover: PreviewDiscover());
+  if (page.length > 1 && (page[1] == 'reports' || page[1] == 'blocked')) return safetyPreviewFor(page[1]);
   return const DesignPreviewScreen();
 }
 

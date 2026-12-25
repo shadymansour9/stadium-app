@@ -93,3 +93,11 @@ Future<void> requestToJoin(String bookingId, {required String message, required 
     callServer('requestToJoin', {'bookingId': bookingId, 'message': message, 'sharePhone': sharePhone});
 
 Future<void> cancelRequest(String bookingId) => callServer('cancelRequest', {'bookingId': bookingId});
+
+// ---------- the app's owner ----------
+
+/// A report on a player: handled, and with [suspend] the player can't ask to
+/// join open games for 30 days (their waiting requests are cancelled).
+/// Returns whether they were suspended.
+Future<bool> handleReport(String reportId, {required bool suspend}) async =>
+    (await callServer('handleReport', {'reportId': reportId, 'suspend': suspend}))['suspended'] == true;

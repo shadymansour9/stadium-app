@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../games/open_games.dart';
+import '../games/safety.dart' show SafetyMenu;
 import '../services/contact_share.dart' show sendWhatsApp;
 import '../services/errors.dart';
 import '../services/lang.dart';
@@ -191,7 +192,10 @@ class OpenRequests extends StatelessWidget {
   final List<JoinRequest> requests;
   final Map<String, dynamic> b;
   final OpenGameActions actions;
-  const OpenRequests({super.key, required this.requests, required this.b, required this.actions});
+  /// Report and block from a card's menu; null hides the menu.
+  final void Function(JoinRequest r)? onReport;
+  final void Function(JoinRequest r)? onBlock;
+  const OpenRequests({super.key, required this.requests, required this.b, required this.actions, this.onReport, this.onBlock});
 
   @override
   Widget build(BuildContext context) {
@@ -202,7 +206,8 @@ class OpenRequests extends StatelessWidget {
             : tr('$n בקשות מחכות לתשובה שלך', '$n requests are waiting for your answer')),
       for (final r in requests) ...[
         const SizedBox(height: AppSpace.s12),
-        RequestCard(key: ValueKey(r.uid), r: r, b: b, actions: actions),
+        RequestCard(key: ValueKey(r.uid), r: r, b: b, actions: actions,
+          onReport: onReport == null ? null : () => onReport!(r), onBlock: onBlock == null ? null : () => onBlock!(r)),
       ],
     ]);
   }
@@ -210,12 +215,15 @@ class OpenRequests extends StatelessWidget {
 
 /// One player asking to join: name, photo and city, their numbers (games,
 /// attendance, no-shows), who on the list they played with, their message,
-/// and the answers. WhatsApp only when they shared their phone.
+/// and the answers. WhatsApp only when they shared their phone. Report and
+/// block in the card's menu.
 class RequestCard extends StatefulWidget {
   final JoinRequest r;
   final Map<String, dynamic> b;
   final OpenGameActions actions;
-  const RequestCard({super.key, required this.r, required this.b, required this.actions});
+  final VoidCallback? onReport;
+  final VoidCallback? onBlock;
+  const RequestCard({super.key, required this.r, required this.b, required this.actions, this.onReport, this.onBlock});
 
   @override
   State<RequestCard> createState() => _RequestCardState();
@@ -293,6 +301,8 @@ class _RequestCardState extends State<RequestCard> {
             Text(_r.city.isEmpty ? tr('רוצה להצטרף', 'Wants to join') : '${_r.city} · ${tr('רוצה להצטרף', 'wants to join')}',
               style: t.label, maxLines: 1, overflow: TextOverflow.ellipsis),
           ])),
+          if (widget.onReport != null && widget.onBlock != null)
+            SafetyMenu(semanticsId: 'request_menu', onReport: widget.onReport!, onBlock: widget.onBlock!),
         ]),
         const SizedBox(height: AppSpace.s16),
         _numbers(),
