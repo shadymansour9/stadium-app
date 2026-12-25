@@ -1335,6 +1335,7 @@ exports.answerRequest = callable(openGames.answerRequest);
 exports.removePlayer = callable(openGames.removePlayer);
 exports.markNoShow = callable(openGames.markNoShow);
 exports.handleReport = callable(openGames.handleReport);
+exports.forgetOpenGames = callable(openGames.forgetOpenGames);
 
 // Every booking write: a token and a code of its own, and the open game's
 // public card (closing it when full; requests still waiting expire).
@@ -1357,5 +1358,5 @@ exports.onReportCreated = onDocumentCreated("reports/{reportId}", async (event) 
 exports.openGamesTick = onSchedule({schedule: "*/15 * * * *", timeZone: "Asia/Jerusalem"}, async (event) => {
   const now = new Date(event.scheduleTime || Date.now());
   const done = await openGames.openGamesTick(admin.firestore(), now, {push, bookingsOn, tomorrow: israelDay(1, now).key});
-  if (done.closed || done.nudged) logger.info("open games", done);
+  if (done.closed || done.nudged || done.dropped) logger.info("open games", done);
 });

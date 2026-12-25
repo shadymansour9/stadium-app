@@ -28,6 +28,20 @@ const bookingRef = (db, id) => {
 };
 const requestRef = (db, id, uid) => db.doc(`open_games/${id}/requests/${uid}`);
 const mineRef = (db, uid, id) => db.doc(`users/${uid}/join_requests/${id}`);
+/** A game's card and its requests stay this long after the game. */
+const KEEP_AFTER = 14 * 864e5;
+
+/**
+ * A game's card with every request on it (messages, shared phones). With
+ * [mine] the players' own copies go too; without, they keep "המשחק נסגר".
+ */
+async function dropCard(db, id, {mine = false} = {}) {
+  if (mine) {
+    const asked = await db.collection(`open_games/${id}/requests`).get();
+    await Promise.all(asked.docs.map((d) => mineRef(db, d.id, id).delete()));
+  }
+  await db.recursiveDelete(db.doc(`open_games/${id}`));
+}
 
 /** The court's city (as the app keys it: venueCityKey), venue name and sport. */
 async function courtInfo(db, stadiumId) {
@@ -83,7 +97,7 @@ async function onBookingOpen(db, id, before, after, now, push) {
   if (!after) {
     if (before && before.openGame) {
       await expirePending(db, id, before, now, push);
-      await cardRef.delete().catch(() => {});
+      await dropCard(db, id);
     }
     return;
   }
@@ -393,7 +407,7 @@ async function openGamesTick(db, now, {push, bookingsOn, tomorrow}) {
     const ref = db.collection("bookings").doc(d.id);
     const snap = await ref.get();
     if (!snap.exists) {
-      await d.ref.delete();
+      await dropCard(db, d.id);
       continue;
     }
     const b = snap.data();
@@ -404,6 +418,10 @@ async function openGamesTick(db, now, {push, bookingsOn, tomorrow}) {
     await ref.update({openGame: {...b.openGame, on: false, closedBy: "time", closedAt: stamp(now)}});
     closed++;
   }
+  // Two weeks after a game, nothing of its open game is kept.
+  const old = await db.collection("open_games").where("status", "==", "closed")
+    .where("startAt", "<=", new Date(o.ms(now) - KEEP_AFTER)).get();
+  for (const d of old.docs) await dropCard(db, d.id, {mine: true});
   let nudged = 0;
   for (const b of await bookingsOn([tomorrow])) {
     if (!o.nudgeDue(b, now)) continue;
@@ -411,10 +429,34 @@ async function openGamesTick(db, now, {push, bookingsOn, tomorrow}) {
     await push([b.userId], o.nudgePush(b, b.id));
     nudged++;
   }
-  return {closed, nudged};
+  return {closed, nudged, dropped: old.size};
+}
+
+/**
+ * Before an account is deleted (the app calls it first): the requests it
+ * sent (messages, shared phones) and its own list, the players it blocked,
+ * its wrong-code count, and its name on reports. The reports themselves
+ * stay with the app's owner.
+ */
+async function forgetOpenGames(db, auth) {
+  const {uid} = caller(auth);
+  const asked = await db.collection(`users/${uid}/join_requests`).get();
+  await Promise.all(asked.docs.map((d) => requestRef(db, d.id, uid).delete()));
+  await db.recursiveDelete(db.collection(`users/${uid}/join_requests`));
+  await db.recursiveDelete(db.collection(`users/${uid}/blocks`));
+  await db.doc(`rate_limits/${uid}`).delete();
+  const [sent, about] = await Promise.all([
+    db.collection("reports").where("reporterId", "==", uid).get(),
+    db.collection("reports").where("targetUid", "==", uid).get(),
+  ]);
+  await Promise.all([
+    ...sent.docs.map((d) => d.ref.update({reporterName: ""})),
+    ...about.docs.map((d) => d.ref.update({targetName: ""})),
+  ]);
+  return {requests: asked.size};
 }
 
 module.exports = {
   OWNER_EMAIL, MARK_FOR, courtInfo, setOpenGame, onBookingOpen, expirePending, requestToJoin, cancelRequest,
-  answerRequest, removePlayer, markNoShow, onReport, handleReport, openGamesTick, banFields,
+  answerRequest, removePlayer, markNoShow, onReport, handleReport, openGamesTick, banFields, forgetOpenGames, KEEP_AFTER,
 };

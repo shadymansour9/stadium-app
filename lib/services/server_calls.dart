@@ -101,3 +101,10 @@ Future<void> cancelRequest(String bookingId) => callServer('cancelRequest', {'bo
 /// Returns whether they were suspended.
 Future<bool> handleReport(String reportId, {required bool suspend}) async =>
     (await callServer('handleReport', {'reportId': reportId, 'suspend': suspend}))['suspended'] == true;
+
+// ---------- deleting the account ----------
+
+/// Before the account is deleted: the requests it sent (messages, shared
+/// phones), its own list, the players it blocked and its name on reports.
+/// Only the server can erase them.
+Future<void> forgetOpenGames() => callServer('forgetOpenGames', const {});

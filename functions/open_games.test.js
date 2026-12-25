@@ -410,12 +410,61 @@ test("the day-before nudge: once, from noon, not when open", async () => {
   assert.strictEqual((await booking("t1")).openNudgeSent, true);
 });
 
-test("a cancelled booking: the card goes, requests expire", async () => {
+test("a cancelled booking: the card and the requests go; the player's list says it closed", async () => {
   await openGame();
-  await ask("rami");
+  await ask("rami", {sharePhone: true});
+  await db.doc("users/rami").set({name: "Rami", phone: "0529999999"}, {merge: true});
   await write("g1", null);
   assert.strictEqual(await card(), undefined);
-  assert.strictEqual((await req("rami")).status, "expired");
+  assert.strictEqual(await req("rami"), undefined, "the message and the phone go with the game");
+  assert.strictEqual((await mine("rami")).status, "expired");
+  assert.deepStrictEqual(pushedTo("rami").length > 0, true);
+});
+
+test("two weeks after the game: the card, its requests and the players' copies go", async () => {
+  await openGame();
+  await ask("rami");
+  await ask("avi2");
+  const after = israelTime(2026, 12, 26, 16, 0);
+  const before = await booking();
+  await og.openGamesTick(db, after, {push, bookingsOn: async () => [], tomorrow: "27/12"});
+  await settle("g1", before, after);
+  // Thirteen days after: still there.
+  const tick = (now) => og.openGamesTick(db, now, {push, bookingsOn: async () => [], tomorrow: "x"});
+  assert.strictEqual((await tick(israelTime(2027, 1, 8, 12, 0))).dropped, 0);
+  assert.strictEqual((await card()).status, "closed");
+  assert.strictEqual((await tick(israelTime(2027, 1, 9, 19, 0))).dropped, 1);
+  assert.strictEqual(await card(), undefined);
+  assert.strictEqual(await req("rami"), undefined);
+  assert.strictEqual(await mine("rami"), undefined);
+  assert.strictEqual(await mine("avi2"), undefined);
+  assert.ok(await booking(), "the booking itself stays");
+});
+
+test("an account being deleted: its requests, list, blocks and tries go; its name comes off reports", async () => {
+  await openGame();
+  await ask("rami", {sharePhone: true});
+  await db.doc("users/rami").set({name: "Rami"}, {merge: true});
+  await db.doc("users/rami/blocks/dana").set({name: "Dana", at: new Date()});
+  await db.doc("rate_limits/rami").set({tries: 2});
+  const at = new Date();
+  await db.collection("reports").add({reporterId: "rami", reporterName: "Rami", targetUid: "avi", targetName: "Avi",
+    reason: "abuse", text: "", where: "player", status: "open", createdAt: at});
+  await db.collection("reports").add({reporterId: "avi", reporterName: "Avi", targetUid: "rami", targetName: "Rami",
+    reason: "spam", text: "", where: "request", status: "open", createdAt: at});
+  await db.doc("users/avi/blocks/rami").set({name: "Rami", at});
+  assert.strictEqual(await reason(og.forgetOpenGames(db, null)), "guest");
+  const r = await og.forgetOpenGames(db, auth("rami"));
+  assert.strictEqual(r.requests, 1);
+  assert.strictEqual(await req("rami"), undefined);
+  assert.strictEqual(await mine("rami"), undefined);
+  assert.strictEqual((await db.collection("users/rami/blocks").get()).size, 0);
+  assert.strictEqual((await db.doc("rate_limits/rami").get()).exists, false);
+  const reports = (await db.collection("reports").get()).docs.map((d) => d.data());
+  assert.deepStrictEqual(reports.map((x) => x.reporterId === "rami" ? x.reporterName : x.targetName), ["", ""]);
+  assert.strictEqual(reports.length, 2, "the reports stay with the owner");
+  assert.ok((await db.doc("users/avi/blocks/rami").get()).exists, "other people's lists are theirs");
+  assert.strictEqual((await card()).status, "open", "the organizer's game is untouched");
 });
 
 (async () => {

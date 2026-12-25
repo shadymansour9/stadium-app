@@ -16,6 +16,7 @@ import '../screens/player_shell.dart';
 import '../screens/register_screen.dart';
 import '../school/school_parent.dart';
 import '../widgets/design/design.dart';
+import 'server_calls.dart' as server;
 
 class _DeleteCancelled implements Exception {}
 
@@ -84,12 +85,20 @@ Future<void> _revokeApple(String authorizationCode) async {
 }
 
 /// Erases what belongs to the person, then the account itself:
-/// future bookings they made, their place in games they joined, fixed-time
-/// requests, school sign-ups (and the spots they held), notifications and the
-/// profile. Past bookings stay for the court's records, without name or phone.
+/// what they asked to join, the players they blocked and their name on
+/// reports (the server), future bookings they made, their place in games
+/// they joined, fixed-time requests, school sign-ups (and the spots they
+/// held), notifications and the profile. Past bookings stay for the court's
+/// records, without name or phone.
 Future<void> _eraseMyData(User user) async {
   final db = FirebaseFirestore.instance;
   final uid = user.uid;
+  try {
+    await server.forgetOpenGames();
+  } catch (e) {
+    // The account still goes; requests are erased with their game anyway.
+    debugPrint('forgetOpenGames failed: $e');
+  }
   final myName = user.displayName ?? user.email ?? '';
   final now = DateTime.now();
   final bookings = db.collection('bookings');
