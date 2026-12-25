@@ -200,6 +200,15 @@ String openProblemText(String code, {int? wait, DateTime? until}) => switch (cod
   'bad_link' => tr('הקישור הזה לא תקין או ישן. בקשו מהמארגן קישור חדש', 'This link is wrong or old. Ask the organizer for a new one'),
   'bad_code' => tr('קוד לא תקין', 'Invalid code'),
   'tries' => tr('יותר מדי ניסיונות. נסה שוב בעוד ${wait ?? 15} דקות', 'Too many tries. Try again in ${wait ?? 15} minutes'),
+  'ambiguous' => tr('הקוד מתאים ליותר ממשחק אחד. בקשו מהמארגן את הקישור', 'This code matches more than one game. Ask the organizer for the link'),
+  'not_organizer' => tr('רק מי שהזמין את המגרש יכול לעשות את זה', 'Only the organizer can do this'),
+  'too_late' || 'time' => tr('אפשר לפתוח עד שעתיים לפני המשחק', 'You can open it until two hours before the game'),
+  'settings' => tr('בחר כמה שחקנים חסרים (1 עד $kOpenMissingMax) והערה קצרה', 'Pick how many players are missing (1 to $kOpenMissingMax) and a short note'),
+  'answered' => tr('כבר ענו על הבקשה הזו', 'This request was already answered'),
+  'not_in' => tr('השחקן כבר לא ברשימה', 'This player is no longer on the list'),
+  'not_started' => tr('אפשר לסמן "לא הגיע" רק אחרי תחילת המשחק', 'You can mark "didn\'t come" only after the game starts'),
+  'mark_late' => tr('עבר יותר משבוע מהמשחק, כבר אי אפשר לסמן', 'More than a week has passed since the game, it can no longer be marked'),
+  'not_owner' => tr('רק מנהל האפליקציה יכול לעשות את זה', 'Only the app owner can do this'),
   _ => tr('משהו השתבש, נסה שוב', 'Something went wrong, please try again'),
 };
 

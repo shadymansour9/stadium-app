@@ -360,6 +360,16 @@ const removedPush = (b, bookingId) => ({
   tag: `open-removed-${bookingId}`, link: APP_URL,
 });
 
+const noShowPush = (b, bookingId) => ({
+  title: "המארגן סימן שלא הגעת למשחק", body: `${where(b)}. אם זו טעות, כדאי לדבר איתו.`,
+  tag: `open-missed-${bookingId}`, link: roomLink(bookingId),
+});
+
+const suspendedPush = (until) => {
+  const p = israelParts(new Date(ms(until)));
+  return {title: "בקשות למשחקים פתוחים מושהות", body: `אפשר לשלוח בקשות שוב מ-${p.d}/${p.m}.`, tag: "open-ban", link: APP_URL};
+};
+
 const REASONS = {abuse: "התנהגות פוגענית", no_show: "לא הגיע", fake: "פרופיל מזויף", spam: "ספאם", other: "אחר"};
 const reportPush = (r) => ({
   title: `דיווח חדש על ${first(r.targetName) || "שחקן"}`, body: `${REASONS[r.reason] || r.reason}${r.text ? ` · ${String(r.text).slice(0, 80)}` : ""}`,
@@ -367,7 +377,8 @@ const reportPush = (r) => ({
 });
 
 module.exports = {
-  roomLink, nudgePush, requestPush, approvedPush, declinedPush, expiredPush, removedPush, reportPush, REASONS,
+  roomLink, nudgePush, requestPush, approvedPush, declinedPush, expiredPush, removedPush, noShowPush, suspendedPush,
+  reportPush, REASONS,
   OPEN_MISSING_MAX, OPEN_NOTE_MAX, MESSAGE_MIN, MESSAGE_MAX, OPEN_REQUESTS_MAX, CLOSES_BEFORE, DISCOVER_DAYS,
   NO_SHOW_WINDOW, NO_SHOW_COUNT, NO_SHOW_BAN, SUSPEND, CODE_TRIES, NUDGE_FROM_HOUR, DEFAULT_MAX,
   ms, idsOf, onList, endsAt, missingForTwoTeams, roomLeft, maxOf,

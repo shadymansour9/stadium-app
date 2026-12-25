@@ -54,6 +54,9 @@ const games = require("./games");
 const booking = require("./booking");
 const notify = require("./notify");
 const teams = require("./teams");
+const joins = require("./joins");
+const openGames = require("./open_games");
+const {onCall, HttpsError} = require("firebase-functions/v2/https");
 
 admin.initializeApp();
 setGlobalOptions({region: "europe-west1", maxInstances: 1});
@@ -474,7 +477,9 @@ exports.onBookingUpdated = onDocumentUpdated(
     }
 
     const was = new Set(before.playerIds || []);
-    const joinedIds = (after.playerIds || []).filter((u) => !was.has(u) && u !== after.userId);
+    // Players the organizer just approved (open games) aren't news to them.
+    const approved = (u) => (after.openJoined || {})[u] === true && (before.openJoined || {})[u] !== true;
+    const joinedIds = (after.playerIds || []).filter((u) => !was.has(u) && u !== after.userId && !approved(u));
     if (joinedIds.length && after.userId && after.userId !== "manual" && isUpcoming(after.date, after.time)) {
       const oldNames = new Set(before.players || []);
       const names = (after.players || []).filter((n) => !oldNames.has(n));
@@ -1292,4 +1297,65 @@ exports.onCourtRequestUpdated = onDocumentUpdated("court_requests/{reqId}", asyn
   } else if (after.status === "declined") {
     await push([after.requestedBy], {title: "הבקשה להוסיף מגרש לא אושרה", body: after.name || "", tag: `court-request-${event.params.reqId}`});
   }
+});
+
+// ==================== JOINS AND OPEN GAMES ====================
+// Only the server puts a player in a game (the rules let no app do it):
+// a link with the game's secret, the 4-digit code (wrong tries limited),
+// or the organizer's yes to a request (open_games.js). The app calls these.
+
+/** Where a call comes from, for the limit on wrong codes per network. */
+const ipOf = (req) => String((req.rawRequest && req.rawRequest.headers && req.rawRequest.headers["x-forwarded-for"]) || "")
+  .split(",")[0].trim() || (req.rawRequest && req.rawRequest.ip) || "";
+
+const openDeps = {
+  push,
+  FieldValue: admin.firestore.FieldValue,
+  photoOf: async (uid) => (await admin.auth().getUser(uid)).photoURL || "",
+};
+
+/** A callable: a refusal reaches the app as failed-precondition with {reason, ...}. */
+const callable = (fn) => onCall({cors: true}, async (req) => {
+  try {
+    return await fn(admin.firestore(), req.auth, req.data || {}, new Date(), {...openDeps, ip: ipOf(req)});
+  } catch (e) {
+    if (e instanceof joins.Refused) throw new HttpsError("failed-precondition", e.reason, {reason: e.reason, ...e.extra});
+    logger.error("call failed", {error: String(e), stack: e && e.stack});
+    throw new HttpsError("internal", "error");
+  }
+});
+
+exports.joinGame = callable(joins.joinGame);
+exports.previewByCode = callable(joins.previewByCode);
+exports.newJoinLink = callable(joins.newJoinLink);
+exports.setOpenGame = callable(openGames.setOpenGame);
+exports.requestToJoin = callable(openGames.requestToJoin);
+exports.cancelRequest = callable(openGames.cancelRequest);
+exports.answerRequest = callable(openGames.answerRequest);
+exports.removePlayer = callable(openGames.removePlayer);
+exports.markNoShow = callable(openGames.markNoShow);
+exports.handleReport = callable(openGames.handleReport);
+
+// Every booking write: a token and a code of its own, and the open game's
+// public card (closing it when full; requests still waiting expire).
+exports.onBookingWrittenOpen = onDocumentWritten("bookings/{bookingId}", async (event) => {
+  const before = event.data.before.exists ? event.data.before.data() : null;
+  const after = event.data.after.exists ? event.data.after.data() : null;
+  const db = admin.firestore();
+  const now = new Date(event.time || Date.now());
+  if (await joins.keepJoinSecrets(db, event.params.bookingId, before, after, now)) return; // comes back with them
+  await openGames.onBookingOpen(db, event.params.bookingId, before, after, now, push);
+});
+
+exports.onReportCreated = onDocumentCreated("reports/{reportId}", async (event) => {
+  const r = event.data && event.data.data();
+  if (r) await openGames.onReport(r, push, (email) => uidsByEmails([email]));
+});
+
+// Open games close two hours before; organizers missing players tomorrow
+// hear it once, from noon (never at night).
+exports.openGamesTick = onSchedule({schedule: "*/15 * * * *", timeZone: "Asia/Jerusalem"}, async (event) => {
+  const now = new Date(event.scheduleTime || Date.now());
+  const done = await openGames.openGamesTick(admin.firestore(), now, {push, bookingsOn, tomorrow: israelDay(1, now).key});
+  if (done.closed || done.nudged) logger.info("open games", done);
 });

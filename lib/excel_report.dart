@@ -44,9 +44,12 @@ DateTime? reportBookingStart(Map<String, dynamic> b, DateTime now) {
       start = DateTime(made.year, start.month, start.day, start.hour, start.minute);
       return start.isBefore(from) ? DateTime(made.year + 1, start.month, start.day, start.hour, start.minute) : start;
     }
-    // Without it: "2/1" seen in late December means next year.
+    // Without it: "2/1" seen in late December means next year, "28/12"
+    // seen in early January last year (the server does the same).
     if (start.isBefore(now.subtract(const Duration(days: 180)))) {
       start = DateTime(now.year + 1, start.month, start.day, start.hour, start.minute);
+    } else if (start.isAfter(now.add(const Duration(days: 180)))) {
+      start = DateTime(now.year - 1, start.month, start.day, start.hour, start.minute);
     }
     return start;
   } catch (_) {

@@ -46,6 +46,27 @@ test("a request card's numbers (open_games_cases.json)", () => {
   for (const c of cases.stats) assert.deepStrictEqual(o.requestStats(c.uid, c.games, c.list), c.expect, c.name);
 });
 
+// ---------- dates without a year ----------
+
+test("a game's year: from when it was booked, else within 180 days of now (both ways)", () => {
+  const {startsAt} = require("./notify");
+  const jan3 = israelTime(2027, 1, 3, 12, 0);
+  // A December game seen in January: last month, not next December.
+  assert.strictEqual(startsAt({date: "28/12", time: "18:00 - 20:00"}, jan3).getTime(), israelTime(2026, 12, 28, 18, 0).getTime());
+  // A January game seen in December: next month.
+  assert.strictEqual(startsAt({date: "2/1", time: "18:00 - 20:00"}, NOW).getTime(), israelTime(2027, 1, 2, 18, 0).getTime());
+  // Booked on 20/12/2026: "28/12" is that December, "2/1" the January after, whenever we look.
+  for (const [createdAt, date, want] of [
+    ["2026-12-20T10:00:00.000", "28/12", israelTime(2026, 12, 28, 18, 0)],
+    ["2026-12-20T10:00:00.000", "2/1", israelTime(2027, 1, 2, 18, 0)],
+    [new Date(Date.UTC(2026, 11, 20, 10)), "2/1", israelTime(2027, 1, 2, 18, 0)],
+  ]) {
+    assert.strictEqual(startsAt({date, time: "18:00 - 20:00", createdAt}, israelTime(2027, 6, 1, 12, 0)).getTime(), want.getTime(), date);
+  }
+  // So a December game can still be marked "didn't come" in January.
+  assert.strictEqual(o.joinProblem(game({date: "28/12"}), "rami", {now: jan3}), "past");
+});
+
 // ---------- the link's token and the code ----------
 
 test("a token is 22 random characters and only the same one matches", () => {
@@ -258,6 +279,18 @@ test("the other pushes: who wants in, approved, declined (politely), closed, rep
   assert.ok(!/נדחית|דחה/.test(o.declinedPush(b, "g1").title + o.declinedPush(b, "g1").body));
   assert.ok(o.expiredPush(b, "g1").title.includes("נסגר"));
   assert.strictEqual(o.reportPush({targetName: "Rami Cohen", reason: "abuse", text: "x", targetUid: "rami"}).title, "דיווח חדש על Rami");
+});
+
+test("every reason the server refuses with has its own text in the app", () => {
+  const read = (...p) => fs.readFileSync(path.join(__dirname, ...p), "utf8");
+  const server = ["joins.js", "open_games.js", "open_logic.js"].map((f) => read(f)).join("\n");
+  const sent = new Set([...server.matchAll(/Refused\("([a-z_]+)"/g)].map((m) => m[1]));
+  // openProblem / requestProblem / joinProblem / closeReason answers reach the app the same way.
+  for (const m of read("open_logic.js").matchAll(/return "([a-z_]+)";/g)) sent.add(m[1]);
+  const app = read("..", "lib", "games", "open_games.dart");
+  const texts = app.slice(app.indexOf("String openProblemText"), app.indexOf("// ---------- the request card"));
+  assert.ok(sent.size > 20, `found ${sent.size} reasons`);
+  for (const r of sent) assert.ok(texts.includes(`'${r}'`), `no text in openProblemText for "${r}"`);
 });
 
 (async () => {

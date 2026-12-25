@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stadium_app/excel_report.dart' show reportBookingStart;
 import 'package:stadium_app/games/open_games.dart';
 import 'package:stadium_app/home/player_stats.dart';
 import 'package:stadium_app/services/app_links.dart';
@@ -58,6 +59,14 @@ void main() {
     final s = playerStats('me', [g(1), g(2), g(3, missed: true)]);
     expect(s.attendance, 67);
     expect(s.games, 2);
+  });
+
+  test("a game's year: a December game seen in January is last month, as on the server", () {
+    final jan3 = DateTime(2027, 1, 3, 12);
+    expect(reportBookingStart({'date': '28/12', 'time': '18:00 - 20:00'}, jan3), DateTime(2026, 12, 28, 18));
+    expect(reportBookingStart({'date': '2/1', 'time': '18:00 - 20:00'}, DateTime(2026, 12, 24)), DateTime(2027, 1, 2, 18));
+    expect(reportBookingStart({'date': '2/1', 'time': '18:00 - 20:00', 'createdAt': '2026-12-20T10:00:00.000'}, DateTime(2027, 6, 1)),
+      DateTime(2027, 1, 2, 18));
   });
 
   group("the link's secret", () {
@@ -195,12 +204,16 @@ void main() {
     });
 
     test("every refusal from the server reads as something, in both languages", () {
+      // Every reason functions/joins.js and functions/open_games.js can send.
       const codes = ['guest', 'banned', 'closed', 'in', 'refused', 'declined', 'pending', 'too_many', 'overlap', 'message',
-        'full', 'past', 'gone', 'bad_link', 'bad_code', 'tries', 'whatever'];
+        'full', 'past', 'gone', 'bad_link', 'bad_code', 'tries', 'ambiguous', 'not_organizer', 'too_late', 'time',
+        'settings', 'answered', 'not_in', 'not_started', 'mark_late', 'not_owner'];
       for (final he in [true, false]) {
         isHebrew = he;
+        final fallback = openProblemText('whatever');
+        expect(fallback, isNotEmpty);
         for (final c in codes) {
-          expect(openProblemText(c), isNotEmpty, reason: c);
+          expect(openProblemText(c), isNot(fallback), reason: c);
         }
       }
       isHebrew = true;
