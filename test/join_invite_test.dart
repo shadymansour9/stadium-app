@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stadium_app/games/open_games.dart' show openProblemText;
 import 'package:stadium_app/screens/join_invite_screen.dart';
 import 'package:stadium_app/services/lang.dart';
 import 'package:stadium_app/services/navigation.dart';
@@ -11,6 +12,8 @@ import 'package:stadium_app/theme/app_theme.dart';
 // room when already in; full, cancelled, over, signed out.
 
 final now = DateTime(2026, 12, 22, 12); // a Tuesday
+/// The secret a link carries since links have one.
+const kToken = 'secret-token-0123456789';
 const kNames = ['יוסי', 'דני', 'רמי', 'עומר', 'טל', 'אבי', 'נועם', 'שי', 'גיל'];
 
 /// The booking's public copy (booking_slots): Thursday 24.12, 3 of 15 in.
@@ -34,9 +37,15 @@ class FakeInvite extends InviteBackend {
   @override String? get uid => me;
   @override bool get member => isMember;
   @override Future<Map<String, dynamic>?> load(String id) async => booking();
-  @override Future<String?> join(Map<String, dynamic> b, String answer) async {
+  /// How each join was sent: the link's secret or a code.
+  final sent = <String>[];
+  @override Future<String?> join(Map<String, dynamic> b, String answer, {String token = '', String code = '',
+      void Function(String bookingId)? joined}) async {
     answers.add(answer);
-    return fails?.call();
+    sent.add(code.isNotEmpty ? 'code $code' : 'token $token');
+    final err = fails?.call();
+    if (err == null && code == '7777') joined?.call('other');
+    return err;
   }
   @override Future<bool> account(BuildContext context) async => signsIn;
   @override Widget room(String bookingId, {String? joinedAs, String focus = ''}) =>
@@ -47,7 +56,7 @@ class FakeInvite extends InviteBackend {
 /// Home with the invite opened on top of it, as a link opens it ([over]:
 /// with another screen between them).
 Future<FakeInvite> openInvite(WidgetTester tester, FakeInvite api, {bool hebrew = true, bool over = false, bool light = false,
-    String focus = ''}) async {
+    String focus = '', String token = kToken}) async {
   isHebrew = hebrew;
   inviteBackend = api;
   tester.view.physicalSize = const Size(390, 844);
@@ -62,7 +71,7 @@ Future<FakeInvite> openInvite(WidgetTester tester, FakeInvite api, {bool hebrew 
     home: const Scaffold(body: Text('HOME')),
   ));
   if (over) nav.currentState!.push(MaterialPageRoute(builder: (_) => const Scaffold(body: Text('SOMEWHERE'))));
-  nav.currentState!.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: 'b1', now: now, focus: focus)));
+  nav.currentState!.push(MaterialPageRoute(builder: (_) => JoinInviteScreen(bookingId: 'b1', now: now, focus: focus, token: token)));
   await tester.pumpAndSettle();
   return api;
 }
@@ -275,6 +284,81 @@ void main() {
       expect(api.answers, ['yes']);
       expect(find.textContaining('ROOM'), findsNothing);
       expect(find.text('המשחק מלא (15/15). אין מקום פנוי כרגע.'), findsOneWidget);
+    });
+
+    group("the link's secret", () {
+      testWidgets('a link with its secret joins by it: no code to type', (tester) async {
+        final api = await openInvite(tester, FakeInvite(booking: slot));
+        expect(find.bySemanticsIdentifier('invite_code'), findsNothing);
+        expect(find.bySemanticsIdentifier('invite_old_link'), findsNothing);
+        await tester.tap(find.text('כן, אני מגיע'));
+        await tester.pumpAndSettle();
+        expect(api.sent, ['token $kToken']);
+      });
+
+      testWidgets('a link from before (no secret): the code, and the answers wait for 4 digits', (tester) async {
+        final api = await openInvite(tester, FakeInvite(booking: slot), token: '');
+        expect(find.text('הקישור הזה כבר לא מכניס למשחק. הקלד את קוד ההצטרפות (4 ספרות) שקיבלת מהמארגן.'), findsOneWidget);
+        Future<void> yes() async {
+          await tester.tap(find.text('כן, אני מגיע'));
+          await tester.pumpAndSettle();
+        }
+        await yes();
+        expect(api.sent, isEmpty, reason: 'no code yet');
+        await tester.enterText(find.byType(TextField), '48');
+        await tester.pump();
+        await yes();
+        expect(api.sent, isEmpty, reason: 'two digits');
+        await tester.enterText(find.byType(TextField), '4821');
+        await tester.pump();
+        await yes();
+        expect(api.sent, ['code 4821']);
+        expect(find.text('ROOM b1 joined yes'), findsOneWidget);
+      });
+
+      testWidgets('the organizer made a new link: the code instead, without a second error', (tester) async {
+        var refusals = 0;
+        final api = await openInvite(tester, FakeInvite(booking: slot, fails: () => refusals++ == 0 ? openProblemText('bad_link') : null));
+        await tester.tap(find.text('כן, אני מגיע'));
+        await tester.pumpAndSettle();
+        expect(api.sent, ['token $kToken']);
+        expect(find.bySemanticsIdentifier('invite_old_link'), findsOneWidget);
+        expect(find.text(openProblemText('bad_link')), findsNothing, reason: 'the notice says it');
+        await tester.enterText(find.byType(TextField), '4821');
+        await tester.pump();
+        await tester.tap(find.text('אולי'));
+        await tester.pumpAndSettle();
+        expect(api.sent, ['token $kToken', 'code 4821']);
+        expect(find.text('ROOM b1 joined maybe'), findsOneWidget);
+      });
+
+      testWidgets("a code for another game: that game's room", (tester) async {
+        await openInvite(tester, FakeInvite(booking: slot), token: '');
+        await tester.enterText(find.byType(TextField), '7777');
+        await tester.pump();
+        await tester.tap(find.text('כן, אני מגיע'));
+        await tester.pumpAndSettle();
+        expect(find.text('ROOM other joined yes'), findsOneWidget);
+      });
+
+      testWidgets('a wrong code: says so and stays', (tester) async {
+        final api = await openInvite(tester, FakeInvite(booking: slot, fails: () => openProblemText('bad_code')), token: '');
+        await tester.enterText(find.byType(TextField), '1111');
+        await tester.pump();
+        await tester.tap(find.text('כן, אני מגיע'));
+        await tester.pumpAndSettle();
+        expect(api.sent, ['code 1111']);
+        expect(find.text('קוד לא תקין'), findsOneWidget);
+        expect(find.textContaining('ROOM'), findsNothing);
+      });
+
+      testWidgets('the code field fits a small phone', (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        await openInvite(tester, FakeInvite(booking: slot), token: '');
+        tester.view.physicalSize = const Size(320, 640);
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      });
     });
 
     testWidgets('in English', (tester) async {

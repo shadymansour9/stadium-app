@@ -850,6 +850,13 @@ class _MatchRoomViewState extends State<MatchRoomView> {
               ],
               _header(now),
               if (amIn && !over) ...[
+                // Approved through the open game: the organizer counts on an answer.
+                if (cameThroughOpenGame(_b, _uid) && bookingAttendance(_b)[_uid] == null) ...[
+                  const SizedBox(height: AppSpace.s16),
+                  AppNotice(semanticsId: 'room_approved_note', tone: StatusTone.accent, icon: Icons.check_circle_outline_rounded,
+                    text: tr('אושרת למשחק. ענה "מגיע" כדי שהמארגן יספור עליך.',
+                        "You're approved for the game. Answer \"I'm in\" so the organizer counts you.")),
+                ],
                 const SizedBox(height: AppSpace.s16),
                 _rsvp(bookingAttendance(_b)[_uid]),
               ],

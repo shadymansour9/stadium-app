@@ -70,3 +70,26 @@ Future<void> markNoShow(String bookingId, String uid, {required bool missed}) =>
 /// A new secret for the game's link: links sent before stop letting anyone in.
 Future<String> newJoinLink(String bookingId) async =>
     '${(await callServer('newJoinLink', {'bookingId': bookingId}))['token'] ?? ''}';
+
+// ---------- joining ----------
+
+/// Puts the signed-in player in a game: by a link ([bookingId] + [token]) or
+/// a 4-digit [code], with their [answer] to "coming?" when there is one.
+/// Returns the booking's id.
+Future<String> joinGameCall({String? bookingId, String? token, String? code, String? answer}) async {
+  final r = await callServer('joinGame', {
+    if (code != null && code.isNotEmpty) 'code': code else ...{'bookingId': bookingId, 'token': token ?? ''},
+    if (answer != null) 'answer': answer,
+  });
+  return '${r['bookingId'] ?? bookingId ?? ''}';
+}
+
+/// The game a code is for (its public copy, with 'id' and 'inGame').
+Future<Map<String, dynamic>> previewByCode(String code) => callServer('previewByCode', {'code': code});
+
+// ---------- asking to join an open game ----------
+
+Future<void> requestToJoin(String bookingId, {required String message, required bool sharePhone}) =>
+    callServer('requestToJoin', {'bookingId': bookingId, 'message': message, 'sharePhone': sharePhone});
+
+Future<void> cancelRequest(String bookingId) => callServer('cancelRequest', {'bookingId': bookingId});

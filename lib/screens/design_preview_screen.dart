@@ -3,6 +3,8 @@ import '../services/lang.dart';
 import '../theme/colors.dart' show toggleAppTheme;
 import '../widgets/design/design.dart';
 import 'booking_preview_screen.dart';
+import '../games/discover_preview.dart';
+import 'join_by_code_screen.dart';
 import '../dev/app_screens.dart';
 import 'home_preview_screen.dart';
 import 'invite_preview.dart';
@@ -16,14 +18,21 @@ import 'match_preview_screen.dart';
 
 /// The preview page for a route name: /design-preview, or a screen
 /// fixture (/design-preview/home, home-yes, home-no, home-nogame,
-/// home-guest, booking, match and its variants, invite; add /en for English).
+/// home-guest, home-open, booking, match and its variants, invite, invite-old,
+/// discover, discover-empty, join; add /en for English).
 Widget designPreviewFor(String name) {
   final page = Uri.parse(name).pathSegments;
   if (page.length > 2 && page[1] == 'app') return AppScreenPreview(name: page[2]);
   if (page.length > 1 && page[1].startsWith('home')) return HomePreviewScreen(variant: page[1]);
   if (page.length > 1 && page[1] == 'booking') return const BookingPreviewScreen();
   if (page.length > 1 && page[1].startsWith('match')) return MatchPreviewScreen(variant: page[1]);
-  if (page.length > 1 && page[1] == 'invite') return const JoinInviteScreen(bookingId: 'preview', backend: PreviewInvite());
+  if (page.length > 1 && page[1] == 'invite') {
+    return const JoinInviteScreen(bookingId: 'preview', token: 'preview-token-0123456789', backend: PreviewInvite());
+  }
+  // A link from before links had a secret: the code field instead.
+  if (page.length > 1 && page[1] == 'invite-old') return const JoinInviteScreen(bookingId: 'preview', backend: PreviewInvite());
+  if (page.length > 1 && page[1].startsWith('discover')) return discoverPreviewFor(page[1]);
+  if (page.length > 1 && page[1] == 'join') return JoinByCodeScreen(discover: PreviewDiscover());
   return const DesignPreviewScreen();
 }
 

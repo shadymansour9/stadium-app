@@ -303,6 +303,29 @@ void main() {
     });
   });
 
+  group('a player the organizer approved', () {
+    Map<String, dynamic> approved({String? answer}) {
+      final b = sampleMatch('match-open', now);
+      return {...b, 'openJoined': {'p6': true},
+        'attending': {...b['attending'] as Map, if (answer != null) 'p6': answer}};
+    }
+
+    testWidgets('until they answer: asked to say "מגיע"', (tester) async {
+      await pumpOpen(tester, approved(), uid: 'p6');
+      expect(find.text('אושרת למשחק. ענה "מגיע" כדי שהמארגן יספור עליך.'), findsOneWidget);
+    });
+
+    testWidgets('once they answered, or anyone else: no notice', (tester) async {
+      await pumpOpen(tester, approved(answer: 'yes'), uid: 'p6');
+      expect(find.bySemanticsIdentifier('room_approved_note'), findsNothing);
+    });
+
+    testWidgets('a player who came by the link: no notice', (tester) async {
+      await pumpOpen(tester, approved(), uid: 'p5');
+      expect(find.bySemanticsIdentifier('room_approved_note'), findsNothing);
+    });
+  });
+
   group('links', () {
     testWidgets("the invite carries the game's secret; the organizer makes a new one", (tester) async {
       await pumpOpen(tester, sampleMatch('match-open', now));

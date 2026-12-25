@@ -31,6 +31,13 @@ class _BookingSharePanelState extends State<BookingSharePanel> {
   late String _token = widget.token;
   bool _renewing = false;
 
+  @override
+  void didUpdateWidget(BookingSharePanel old) {
+    super.didUpdateWidget(old);
+    // The booking came back from the server with its secret.
+    if (widget.token != old.token && widget.token.isNotEmpty) _token = widget.token;
+  }
+
   String get code => widget.code;
   String get summary => widget.summary;
 

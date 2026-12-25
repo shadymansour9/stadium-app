@@ -27,7 +27,8 @@ class PreviewInvite extends InviteBackend {
   @override String? get uid => kJoinedId;
   @override bool get member => true;
   @override Future<Map<String, dynamic>?> load(String id) async => sampleInvite(DateTime.now());
-  @override Future<String?> join(Map<String, dynamic> b, String answer) async {
+  @override Future<String?> join(Map<String, dynamic> b, String answer, {String token = '', String code = '',
+      void Function(String bookingId)? joined}) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     return null;
   }

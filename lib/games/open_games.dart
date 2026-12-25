@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import '../excel_report.dart' show reportBookingStart;
 import '../home/attendance.dart';
 import '../home/match_teams.dart' show teamSizeOf;
-import '../services/catalog.dart' show isRacketSport;
+import '../services/catalog.dart' show isRacketSport, kSportFootball, kSportPadel, kSportTennis;
 import '../services/lang.dart';
 
 // ==================== OPEN GAMES ====================
@@ -153,6 +153,14 @@ bool cameThroughOpenGame(Map<String, dynamic> b, String uid) => (b['openJoined']
 
 DateTime? _time(dynamic v) => v is Timestamp ? v.toDate() : v is DateTime ? v : v is String ? DateTime.tryParse(v) : null;
 
+/// A card's sport as the app names it: the server writes the booking's or
+/// the court's ('Padel', 'Tennis', or 'football' when neither says).
+String openSportKey(String s) => switch (s.toLowerCase()) {
+  'padel' => kSportPadel,
+  'tennis' => kSportTennis,
+  _ => kSportFootball,
+};
+
 /// An open game as Discover shows it (open_games/{bookingId}): no phones,
 /// the organizer's first name.
 class OpenGameCard {
@@ -167,7 +175,7 @@ class OpenGameCard {
   factory OpenGameCard.fromMap(String id, Map<String, dynamic> d) => OpenGameCard(
     id: id,
     stadiumName: '${d['stadiumName'] ?? ''}', venueName: '${d['venueName'] ?? ''}', city: '${d['city'] ?? ''}',
-    sport: '${d['sport'] ?? 'football'}', date: '${d['date'] ?? ''}', time: '${d['time'] ?? ''}', note: '${d['note'] ?? ''}',
+    sport: openSportKey('${d['sport'] ?? ''}'), date: '${d['date'] ?? ''}', time: '${d['time'] ?? ''}', note: '${d['note'] ?? ''}',
     organizerId: '${d['organizerId'] ?? ''}', organizerName: '${d['organizerName'] ?? ''}', status: '${d['status'] ?? ''}',
     startAt: _time(d['startAt']),
     missing: (d['missing'] as num?)?.toInt() ?? 0, players: (d['players'] as num?)?.toInt() ?? 0,
@@ -193,7 +201,7 @@ List<OpenGameCard> discoverGames(Iterable<OpenGameCard> all, {required DateTime 
       if (g.takesRequests(now) && g.startAt!.isBefore(last)
           && (city == null || g.city == city)
           && (day == null || sameDay(g.startAt!, day))
-          && (sport == null || g.sport == sport)
+          && (sport == null || openSportKey(g.sport) == openSportKey(sport))
           && g.organizerId != uid && !blocked.contains(g.organizerId))
         g,
   ]..sort((a, b) => a.startAt!.compareTo(b.startAt!));
@@ -327,3 +335,47 @@ List<JoinRequest> pendingRequests(Iterable<JoinRequest> all) {
   final far = DateTime(9999);
   return [for (final r in all) if (r.pending) r]..sort((a, b) => (a.createdAt ?? far).compareTo(b.createdAt ?? far));
 }
+
+// ---------- your own requests ----------
+
+/// A request as the player who sent it sees it (users/{uid}/join_requests,
+/// written by the server): which game, and where it stands.
+class MyJoinRequest {
+  final String bookingId, status, stadiumName, date, time, organizerName;
+  final DateTime? startAt, createdAt;
+  const MyJoinRequest({required this.bookingId, this.status = kReqPending, this.stadiumName = '', this.date = '',
+    this.time = '', this.organizerName = '', this.startAt, this.createdAt});
+
+  factory MyJoinRequest.fromMap(String bookingId, Map<String, dynamic> d) => MyJoinRequest(
+    bookingId: bookingId, status: '${d['status'] ?? kReqPending}', stadiumName: '${d['stadiumName'] ?? ''}',
+    date: '${d['date'] ?? ''}', time: '${d['time'] ?? ''}', organizerName: '${d['organizerName'] ?? ''}',
+    startAt: _time(d['startAt']), createdAt: _time(d['createdAt']),
+  );
+}
+
+/// "הבקשות שלי": requests for games that haven't started, not the ones you
+/// took back. Waiting ones first, then by the game's time.
+List<MyJoinRequest> myRequestsShown(Iterable<MyJoinRequest> all, DateTime now) {
+  final out = [
+    for (final r in all)
+      if (r.status != kReqCancelled && r.startAt != null && r.startAt!.isAfter(now)) r,
+  ];
+  out.sort((a, b) {
+    final wait = (a.status == kReqPending ? 0 : 1) - (b.status == kReqPending ? 0 : 1);
+    return wait != 0 ? wait : a.startAt!.compareTo(b.startAt!);
+  });
+  return out;
+}
+
+/// Requests still waiting for an answer (the server allows 3).
+int pendingCount(Iterable<MyJoinRequest> all, DateTime now) =>
+    myRequestsShown(all, now).where((r) => r.status == kReqPending).length;
+
+/// A request's state in a word or two.
+String requestStatusLabel(String status) => switch (status) {
+  kReqPending => tr('ממתין לאישור', 'Waiting for approval'),
+  kReqApproved => tr('אושרת', 'Approved'),
+  kReqDeclined => tr('לא אושר', 'Not approved'),
+  kReqExpired => tr('המשחק נסגר', 'The game closed'),
+  _ => tr('בוטל', 'Cancelled'),
+};

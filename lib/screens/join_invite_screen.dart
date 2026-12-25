@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../games/open_games.dart' show openProblemText;
 import '../excel_report.dart' show reportBookingStart;
 import '../home/attendance.dart' show kAttendMaybe, kAttendYes;
 import '../home/match_room.dart';
@@ -17,10 +19,11 @@ import 'login_screen.dart';
 // ==================== JOIN FROM A LINK ====================
 // What ?join=<booking id> opens, in the app and on the website: whose game,
 // when and who's on the list (from its public copy, booking_slots), then
-// one question, "put you on the list?". Yes or maybe puts them in and opens
-// the match room with where they stand on top; "not this time" goes Home.
-// No code to type; that's the Join tab. Already in the game: straight to
-// the match room.
+// one question, "put you on the list?". Yes or maybe puts them in (through
+// the server, with the link's secret) and opens the match room with where
+// they stand on top; "not this time" goes Home. Already in the game:
+// straight to the match room. A link without a secret (sent before links
+// had one, or replaced by the organizer) asks for the 4-digit code.
 
 enum InviteState { open, inGame, full, cancelled, past, signedOut }
 
@@ -86,7 +89,10 @@ class InviteBackend {
     final d = await FirebaseFirestore.instance.collection('booking_slots').doc(id).get();
     return d.exists ? {'id': d.id, ...d.data()!} : null;
   }
-  Future<String?> join(Map<String, dynamic> b, String answer) => joinBooking(b, answer: answer);
+  /// Null when it worked, else what to show; [joined] gets the game's id.
+  Future<String?> join(Map<String, dynamic> b, String answer, {String token = '', String code = '',
+      void Function(String bookingId)? joined}) =>
+      joinBooking(bookingId: '${b['id'] ?? ''}', token: token, code: code, answer: answer, joined: joined);
   /// Guests are asked to sign in, accounts without a phone to add one.
   Future<bool> account(BuildContext context) => requireAccount(context);
   /// [joinedAs]: the answer they just joined with (the confirmation on top);
@@ -121,6 +127,17 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
   bool _failed = false;
   String? _saving;
   String _error = '';
+  /// No secret in the link (or the server didn't know it): the code instead.
+  late bool _needCode = widget.token.isEmpty;
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  bool get _codeOk => RegExp(r'^\d{4}$').hasMatch(_code.text.trim());
 
   DateTime get _now => widget.now ?? DateTime.now();
 
@@ -148,8 +165,8 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     }
   }
 
-  void _toRoom({String? joinedAs}) => Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => _api.room(widget.bookingId, joinedAs: joinedAs, focus: joinedAs == null ? widget.focus : '')));
+  void _toRoom({String? joinedAs, String? id}) => Navigator.of(context).pushReplacement(
+      MaterialPageRoute(builder: (_) => _api.room(id ?? widget.bookingId, joinedAs: joinedAs, focus: joinedAs == null ? widget.focus : '')));
 
   /// Back to this invite after signing in (openPendingJoin), with its secret.
   void _comeBack() {
@@ -177,13 +194,18 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     }
     if (!ok || !mounted) return;
     setState(() { _saving = answer; _error = ''; });
-    final err = await _api.join(_b!, answer);
+    var id = widget.bookingId;
+    final err = await _api.join(_b!, answer, token: _needCode ? '' : widget.token, code: _needCode ? _code.text.trim() : '',
+      joined: (joinedId) => id = joinedId);
     if (!mounted) return;
     if (err == null) {
-      _toRoom(joinedAs: answer);
+      _toRoom(joinedAs: answer, id: id);
       return;
     }
-    setState(() { _saving = null; _error = err; });
+    // The organizer made a new link since: the code still works (the
+    // notice above the field says so).
+    final badLink = err == openProblemText('bad_link');
+    setState(() { _saving = null; _error = badLink ? '' : err; if (badLink) _needCode = true; });
     // Someone may have taken the last spot: show the game as it is now.
     try {
       final b = await _api.load(widget.bookingId);
@@ -291,15 +313,25 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
         const SizedBox(height: AppSpace.s16),
         ButtonWidth(child: SecondaryButton(label: tr('לדף הבית', 'Go to Home'), semanticsId: 'invite_home', onPressed: _home)),
       ] else ...[
+        if (_needCode) ...[
+          AppNotice(semanticsId: 'invite_old_link', icon: Icons.link_off_rounded,
+            text: tr('הקישור הזה כבר לא מכניס למשחק. הקלד את קוד ההצטרפות (4 ספרות) שקיבלת מהמארגן.',
+                "This link no longer lets you in. Type the 4-digit join code the organizer sent you.")),
+          const SizedBox(height: AppSpace.s16),
+          AppTextField(controller: _code, label: tr('קוד הצטרפות', 'Join code'), hint: '0000', semanticsId: 'invite_code',
+            keyboardType: TextInputType.number, forceLtr: true, maxLength: 4,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly], onChanged: (_) => setState(() {})),
+          const SizedBox(height: AppSpace.s16),
+        ],
         Semantics(header: true, child: Text(tr('להכניס אותך לרשימה?', 'Put you on the list?'), style: t.h2)),
         const SizedBox(height: AppSpace.s4),
         Text(tr('אפשר לשנות את התשובה אחר כך בחדר המשחק.', 'You can change your answer later in the match room.'), style: t.label),
         const SizedBox(height: AppSpace.s16),
         ButtonWidth(child: PrimaryButton(label: tr('כן, אני מגיע', "Yes, I'm in"), semanticsId: 'invite_yes',
-          loading: _saving == kAttendYes, onPressed: busy ? null : () => _answer(kAttendYes))),
+          loading: _saving == kAttendYes, onPressed: busy || (_needCode && !_codeOk) ? null : () => _answer(kAttendYes))),
         const SizedBox(height: AppSpace.s12),
         ButtonWidth(child: SecondaryButton(label: tr('אולי', 'Maybe'), semanticsId: 'invite_maybe',
-          onPressed: busy ? null : () => _answer(kAttendMaybe))),
+          onPressed: busy || (_needCode && !_codeOk) ? null : () => _answer(kAttendMaybe))),
         const SizedBox(height: AppSpace.s8),
         Center(child: GhostButton(label: tr('לא הפעם', 'Not this time'), semanticsId: 'invite_not_now',
           onPressed: busy ? null : _home)),
