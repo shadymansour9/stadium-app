@@ -62,15 +62,20 @@ class HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(children: [
-    const AppLogo(size: 40, radius: AppRadius.sm),
-    const SizedBox(width: AppSpace.s12),
-    // 'home_screen': always on screen once Home is reached (E2E).
     // Expanded (not Flexible + Spacer, which split the free space): the
     // actions sit at the very end on wide screens too.
-    Expanded(child: Align(alignment: AlignmentDirectional.centerStart, child: Semantics(
-      identifier: 'home_screen', container: true, child: Text('STADIUM',
-        maxLines: 1, overflow: TextOverflow.fade, softWrap: false, textDirection: TextDirection.ltr,
-        style: context.text.h2.copyWith(color: kHeroColors.textPrimary, fontWeight: FontWeight.w700, letterSpacing: 2.4))))),
+    Expanded(child: Align(alignment: AlignmentDirectional.centerStart,
+      // A soft shade behind the logo and the name: floodlights pass
+      // behind them in the video.
+      child: HeroScrim(spread: const EdgeInsets.symmetric(horizontal: 48, vertical: 24), child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const AppLogo(size: 40, radius: AppRadius.sm),
+        const SizedBox(width: AppSpace.s12),
+        // 'home_screen': always on screen once Home is reached (E2E).
+        Flexible(child: Semantics(
+          identifier: 'home_screen', container: true, child: Text('STADIUM',
+            maxLines: 1, overflow: TextOverflow.fade, softWrap: false, textDirection: TextDirection.ltr,
+            style: context.text.h2.copyWith(color: kHeroColors.textPrimary, fontWeight: FontWeight.w700, letterSpacing: 2.4)))),
+      ])))),
     const SizedBox(width: AppSpace.s8),
     for (var i = 0; i < actions.length; i++) ...[
       if (i > 0) const SizedBox(width: AppSpace.s4),
@@ -357,18 +362,22 @@ class HomeLayout extends StatelessWidget {
       return ListView(controller: scroll, padding: EdgeInsets.zero, children: [
         // The hero's text sits in the same centred column as the content
         // below it, in white on the (always dark) video.
-        HeroVideoBand(scroll: scroll, height: heroHeightFor(box.maxWidth), child: SafeArea(bottom: false, child: _limit(Padding(
+        HeroVideoBand(scroll: scroll, height: heroHeightFor(box.maxWidth, MediaQuery.sizeOf(context).height),
+          child: SafeArea(bottom: false, child: _limit(Padding(
           padding: const EdgeInsetsDirectional.only(top: AppSpace.s12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             header,
             const SizedBox(height: AppSpace.s32),
-            Text(greeting, style: t.h1.copyWith(color: kHeroColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
-            const SizedBox(height: AppSpace.s4),
-            // One short line, clear of the ball in the middle of the video.
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: width * 0.55 < 180 ? 180 : width * 0.55),
-              child: Text(line, style: t.body.copyWith(color: kHeroColors.textSecondary), maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
+            // The only shade on the video: a soft oval behind these two lines.
+            HeroScrim(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(greeting, style: t.h1.copyWith(color: kHeroColors.textPrimary), maxLines: 1, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: AppSpace.s4),
+              // One short line, clear of the ball in the middle of the video.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width * 0.55 < 180 ? 180 : width * 0.55),
+                child: Text(line, style: t.body.copyWith(color: kHeroSubtitle), maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ])),
           ]),
         )))),
         // Light mode: the dark band ends above the first card.
