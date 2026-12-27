@@ -72,8 +72,9 @@ class _PriceSplitRowState extends State<PriceSplitRow> {
 
 /// Who's in a booking at a glance: a bar, "8/14 · 6 missing", and each
 /// player's share once everyone comes (when the price is known).
-/// Once the game is [over] nobody is "missing" any more.
-Widget playersFill({required int have, required int max, int amount = 0, bool over = false}) {
+/// Once the game is [over] nobody is "missing" any more. With players
+/// [waiting] for a spot, every spot is held: "3 waiting" instead.
+Widget playersFill({required int have, required int max, int amount = 0, bool over = false, int waiting = 0}) {
   final missing = math.max(0, max - have);
   final share = splitPrice(amount, max);
   return Builder(builder: (context) {
@@ -86,7 +87,9 @@ Widget playersFill({required int have, required int max, int amount = 0, bool ov
       Row(children: [
         Expanded(child: Text.rich(TextSpan(children: [
           TextSpan(text: '$have/$max ${tr('שחקנים', 'players')}', style: t.label.tabular.copyWith(color: c.textPrimary)),
-          if (!over) TextSpan(text: missing == 0 ? tr(' · מלא', ' · full') : tr(' · חסרים $missing', ' · $missing missing'),
+          if (!over && waiting > 0)
+            TextSpan(text: tr(' · $waiting בהמתנה', ' · $waiting waiting'), style: t.label.copyWith(color: c.warning))
+          else if (!over) TextSpan(text: missing == 0 ? tr(' · מלא', ' · full') : tr(' · חסרים $missing', ' · $missing missing'),
             style: t.label.copyWith(color: missing == 0 ? c.accentText : c.warning)),
         ]))),
         if (share > 0) Text(tr('₪$share לשחקן', '₪$share a player'), style: t.label.tabular),

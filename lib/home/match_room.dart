@@ -11,6 +11,7 @@ import '../services/catalog.dart';
 import '../services/contact_share.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
+import '../services/server_calls.dart' as server;
 import '../widgets/booking_share_panel.dart';
 import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
@@ -30,7 +31,9 @@ import 'price_split.dart';
 // the teams on the pitch and on the bench (the booker draws them) and, after
 // the game, the MVP vote. Lives on the booking doc (roster, attending,
 // teamSize, teams, pairsOff, pairCount), bookings/{id}/votes and
-// bookings/{id}/picks (play with a friend, match_picks.dart).
+// bookings/{id}/picks (play with a friend, match_picks.dart). A full game's
+// waiting list (waitIds, written by the server) shows in order; a player on
+// it sees their place ("בהמתנה, מקום X") and can leave it.
 
 export 'attendance.dart' show bookingRoster, bookingOver, mvpOpen;
 
@@ -95,6 +98,8 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
             requests: requests,
             myPick: pick.hasError ? null : pick.data,
             onAnswer: (v) => setAttendance(bookingId, uid, v),
+            onJoinWaitlist: () => server.joinWaitlist(bookingId),
+            onLeaveWaitlist: () => server.leaveWaitlist(bookingId),
             // drawnAt only on a draw: the server pushes the lineup to everyone coming.
             onTeams: (teams, size, drawn) => ref.update({'teams': teams, 'teamSize': size,
               if (drawn) 'drawnAt': FieldValue.serverTimestamp()}),
@@ -177,10 +182,16 @@ class MatchRoomView extends StatefulWidget {
   final SafetyBackend? safety;
   /// The players you blocked: their requests don't show.
   final Set<String> blocked;
+  /// A player who said "not coming" waits to come back while the game is
+  /// full: status 'waiting' (and the place), or 'room' (a spot is free, the
+  /// answer is saved instead). Null: not offered.
+  final Future<({String status, int place})> Function()? onJoinWaitlist;
+  /// Stops waiting for a spot.
+  final Future<void> Function()? onLeaveWaitlist;
   const MatchRoomView({super.key, required this.bookingId, required this.b, required this.uid, required this.votes,
     this.now, this.joined = false, required this.onAnswer, required this.onTeams, required this.onClearTeams, required this.onVote, this.stats,
     this.myPick, this.onPick, this.onPairsOff, this.onDraw, this.open, this.requests = const [], this.focus = '',
-    this.safety, this.blocked = const {}});
+    this.safety, this.blocked = const {}, this.onJoinWaitlist, this.onLeaveWaitlist});
   @override
   State<MatchRoomView> createState() => _MatchRoomViewState();
 }
@@ -197,6 +208,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   bool _drawing = false;
   bool _savingPick = false;
   bool _savingPairs = false;
+  bool _leavingWait = false;
   final _openKey = GlobalKey();
   final _requestsKey = GlobalKey();
   /// Scrolled to [MatchRoomView.focus] already.
@@ -220,11 +232,60 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     }
   }
 
+  /// No spot for anyone new: the server's flag (the rules go by it), or the list as it is now.
+  bool get _full => _b['full'] == true || bookingNoRoom(_b);
+
+  void _snack(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
+
   Future<void> _answer(String value) async {
     if (_answering != null) return;
+    final mine = bookingAttendance(_b)[_uid];
+    // "Not coming" gave the spot away: while the game is full, the way back is the waiting list.
+    if (mine == kAttendNo && value != kAttendNo && _full && widget.onJoinWaitlist != null) return _toWaitlist(value);
     setState(() => _answering = value);
     await _try(() => widget.onAnswer(value));
     if (mounted) setState(() => _answering = null);
+  }
+
+  Future<void> _toWaitlist(String value) async {
+    final place = waitPlace(_b, _uid, racket: _racket);
+    if (place > 0) return _snack(tr('אתה בהמתנה, מקום $place', "You're waiting, number $place"));
+    final ok = await confirmAction(context, semanticsId: 'room_waitlist_confirm', danger: false,
+      title: tr('המשחק מלא · להיכנס לרשימת ההמתנה?', 'The game is full · join the waiting list?'),
+      text: tr('כשמתפנה מקום, הראשון בהמתנה נכנס למשחק אוטומטית ומקבל הודעה.',
+          'When a spot frees up, the first in line gets it automatically and is told.'),
+      yes: tr('להיכנס לרשימת ההמתנה', 'Join the waiting list'));
+    if (!ok || !mounted) return;
+    setState(() => _answering = kAttendNo);
+    await _try(() async {
+      final r = await widget.onJoinWaitlist!();
+      // A spot freed up meanwhile: the answer is enough.
+      if (r.status == 'room') return widget.onAnswer(value);
+      if (r.status == 'waiting' && mounted) _snack(tr('נכנסת לרשימת ההמתנה · מקום ${r.place}', "You're on the waiting list · number ${r.place}"));
+    });
+    if (mounted) setState(() => _answering = null);
+  }
+
+  Future<void> _leaveWaitlist() async {
+    final ok = await confirmAction(context, semanticsId: 'room_leave_waitlist_confirm',
+      title: tr('לצאת מרשימת ההמתנה?', 'Leave the waiting list?'),
+      text: tr('המקום שלך בתור יעבור לבא אחריך.', 'Your place in line goes to the next one.'),
+      yes: tr('צא מהרשימה', 'Leave'), no: tr('השאר', 'Stay'));
+    if (!ok || !mounted) return;
+    setState(() => _leavingWait = true);
+    await _try(widget.onLeaveWaitlist!);
+    if (mounted) setState(() => _leavingWait = false);
+  }
+
+  /// The organizer takes [id] off the waiting list (asked first).
+  Future<void> _removeWaiting(String id, String name) async {
+    final ok = await confirmAction(context, semanticsId: 'remove_waiting_confirm',
+      title: tr('להוציא את $name מרשימת ההמתנה?', 'Take $name off the waiting list?'),
+      text: tr('הוא יקבל הודעה, ולא יוכל להצטרף שוב למשחק הזה.', "They'll be told, and can't join this game again."),
+      yes: tr('הוצא', 'Take off'));
+    if (!ok || !mounted) return;
+    await _try(() => widget.open!.remove(id));
   }
 
   Future<void> _saveTeams(Map<String, String> teams, int size, {bool drawn = false}) async {
@@ -427,6 +488,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
       : l.coming.contains(id) ? StatusBadge(label: tr('מגיע', 'Coming'), icon: Icons.check_rounded)
       : l.maybe.contains(id) ? StatusBadge(label: tr('אולי', 'Maybe'), tone: StatusTone.warning)
       : l.out.contains(id) ? StatusBadge(label: tr('לא מגיע', 'Not coming'), tone: StatusTone.danger)
+      : movedUpWaiting(_b).contains(id) ? StatusBadge(label: tr('עלה מההמתנה · עוד לא ענה', 'Moved up · no answer yet'), tone: StatusTone.warning)
       : StatusBadge(label: tr('עוד לא ענה', 'No answer yet'), tone: StatusTone.neutral);
 
   // ---------- invite ----------
@@ -513,6 +575,29 @@ class _MatchRoomViewState extends State<MatchRoomView> {
         ),
       ]),
     ));
+  }
+
+  /// On the waiting list of the full game: your place in line, and leaving it.
+  Widget _waitCard(int place) {
+    final c = context.colors;
+    final t = context.text;
+    return StadiumCard(semanticsId: 'room_waiting', child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Icon(Icons.hourglass_top_rounded, color: c.warning, size: AppSize.icon),
+        const SizedBox(width: AppSpace.s12),
+        Expanded(child: Text(tr('בהמתנה, מקום $place', 'Waiting, number $place'), style: t.h2.tabular)),
+      ]),
+      const SizedBox(height: AppSpace.s8),
+      Text(tr('המשחק מלא. כשמתפנה מקום, הראשון בהמתנה נכנס למשחק אוטומטית ומקבל הודעה, ואז מאשר הגעה.',
+          'The game is full. When a spot frees up, the first in line gets it automatically, is told, and then answers "I\'m in".'),
+        style: t.label),
+      if (widget.onLeaveWaitlist != null) ...[
+        const SizedBox(height: AppSpace.s8),
+        Align(alignment: AlignmentDirectional.centerStart, child: GhostButton(
+          label: tr('לצאת מרשימת ההמתנה', 'Leave the waiting list'), semanticsId: 'room_leave_waitlist',
+          onPressed: _leavingWait ? null : _leaveWaitlist)),
+      ],
+    ]));
   }
 
   /// Your own place in a list: "אתה" on the accent tint (lime is for "you").
@@ -754,6 +839,9 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final t = context.text;
     final marked = missedIds(_b);
     final missed = [for (final id in _roster.keys) if (marked.contains(id)) id];
+    final movedUp = movedUpWaiting(_b);
+    final waitNames = bookingWaitNames(_b);
+    final waitFrom = pastTeams(_b, racket: _racket).length;
     Widget row(String id, String label, List<String> ids) => Padding(
       padding: const EdgeInsetsDirectional.only(top: AppSpace.s16),
       child: Semantics(identifier: id, container: true, explicitChildNodes: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -779,11 +867,15 @@ class _MatchRoomViewState extends State<MatchRoomView> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(over ? tr('מי אישר הגעה', 'Who said yes') : tr('מי מגיע?', "Who's coming?"), style: t.h2),
         const SizedBox(height: AppSpace.s12),
-        playersFill(have: l.coming.length, max: bookingMaxPlayers(_b), amount: bookingAmount(_b), over: over),
+        playersFill(have: l.coming.length, max: bookingMaxPlayers(_b), amount: bookingAmount(_b), over: over, waiting: waitNames.length),
         // Once drawn, everyone coming is on the pitch or the bench above.
         if (!l.drawn && l.coming.isNotEmpty) row('answers_yes', tr('מגיעים', 'Coming'), l.coming),
         if (l.maybe.isNotEmpty) row('answers_maybe', tr('אולי', 'Maybe'), l.maybe),
-        if (l.noAnswer.isNotEmpty) row('answers_none', tr('עוד לא ענו', 'No answer yet'), l.noAnswer),
+        // Moved up from the waiting list: the organizer can take them out, and the next one moves up.
+        if (movedUp.isNotEmpty) row('answers_moved_up', tr('עלה מההמתנה · עוד לא ענה', 'Moved up · no answer yet'), movedUp),
+        if (l.noAnswer.any((id) => !movedUp.contains(id)))
+          row('answers_none', tr('עוד לא ענו', 'No answer yet'), [for (final id in l.noAnswer) if (!movedUp.contains(id)) id]),
+        if (waitNames.isNotEmpty) _waitingRow(waitNames, waitFrom, over),
         if (l.out.isNotEmpty) row('answers_no', tr('לא מגיעים', 'Not coming'), l.out),
         if (over && _isBooker && missed.isNotEmpty) row('answers_missed', tr('לא הגיעו', "Didn't come"), missed),
         if (amIn && !over) ...[
@@ -792,6 +884,38 @@ class _MatchRoomViewState extends State<MatchRoomView> {
             semanticsId: 'room_whatsapp', onPressed: () => _toWhatsApp(button))),
         ],
       ]),
+    );
+  }
+
+  /// The full game's waiting list, numbered in line (after any past three
+  /// teams, [from]). The organizer taps a name to take it off.
+  Widget _waitingRow(Map<String, String> names, int from, bool over) {
+    final c = context.colors;
+    final t = context.text;
+    final manage = _isBooker && widget.open != null && !over;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(top: AppSpace.s16),
+      child: Semantics(identifier: 'answers_waiting', container: true, explicitChildNodes: true, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${tr('בהמתנה', 'Waiting')} · ${tr('לפי סדר ההרשמה', 'in sign-up order')}', style: t.label),
+        const SizedBox(height: AppSpace.s8),
+        Wrap(spacing: AppSpace.s12, runSpacing: AppSpace.s8, children: [
+          for (final (i, e) in names.entries.indexed)
+            Semantics(identifier: 'waiting_${e.key}', container: true, button: manage, child: InkWell(
+              onTap: manage ? () => _removeWaiting(e.key, e.value) : null,
+              borderRadius: BorderRadius.circular(AppRadius.full),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('${from + i + 1}.', style: t.label.tabular),
+                const SizedBox(width: AppSpace.s4),
+                if (e.key == _uid) _youTag(avatar: AppAvatar(name: e.value, size: 24)) else ...[
+                  AppAvatar(name: e.value, size: 24),
+                  const SizedBox(width: AppSpace.s8),
+                  ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: Text(
+                    e.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.label.copyWith(color: c.textPrimary))),
+                ],
+              ]),
+            )),
+        ]),
+      ])),
     );
   }
 
@@ -861,6 +985,8 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final joined = widget.joined && !_joinedClosed && !over ? joinedNote(_b, _uid, racket: _racket) : null;
     final openGame = _isBooker ? widget.open : null;
     final requests = [for (final r in widget.requests ?? const <JoinRequest>[]) if (!widget.blocked.contains(r.uid)) r];
+    // On the waiting list (also a player who said "not coming" and waits to come back).
+    final waiting = bookingWaitIds(_b).contains(_uid) ? waitPlace(_b, _uid, racket: _racket) : 0;
     _scrollToFocus();
 
     return MatchRoomFrame(
@@ -887,9 +1013,20 @@ class _MatchRoomViewState extends State<MatchRoomView> {
                 const SizedBox(height: AppSpace.s12),
               ],
               _header(now),
+              if (waiting > 0 && !over) ...[
+                const SizedBox(height: AppSpace.s16),
+                _waitCard(waiting),
+              ],
               if (amIn && !over) ...[
+                // Moved up from the waiting list: the spot is theirs once they say "coming".
+                if (movedUpWaiting(_b).contains(_uid)) ...[
+                  const SizedBox(height: AppSpace.s16),
+                  AppNotice(semanticsId: 'room_moved_up_note', tone: StatusTone.accent, icon: Icons.celebration_outlined,
+                    text: tr('התפנה מקום ונכנסת למשחק! ענה "מגיע" כדי לשמור את המקום.',
+                        'A spot freed up and you\'re in! Answer "I\'m in" to keep it.')),
+                ]
                 // Approved through the open game: the organizer counts on an answer.
-                if (cameThroughOpenGame(_b, _uid) && bookingAttendance(_b)[_uid] == null) ...[
+                else if (cameThroughOpenGame(_b, _uid) && bookingAttendance(_b)[_uid] == null) ...[
                   const SizedBox(height: AppSpace.s16),
                   AppNotice(semanticsId: 'room_approved_note', tone: StatusTone.accent, icon: Icons.check_circle_outline_rounded,
                     text: tr('אושרת למשחק. ענה "מגיע" כדי שהמארגן יספור עליך.',

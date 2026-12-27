@@ -163,7 +163,10 @@ describe("open games and server-only joins", () => {
 
   describe("the server's fields on a booking", () => {
     const fields = [["joinToken", "Z".repeat(22)], ["openGame", {on: true, missing: 3, note: ""}], ["openJoined", {rami: true}],
-      ["removedIds", ["moshe"]], ["missed", {avi: true}], ["openNudgeSent", true]];
+      ["removedIds", ["moshe"]], ["missed", {avi: true}], ["openNudgeSent", true],
+      // The waiting list: who waits, their names, who asked through the open game, who moved up, full, the night's pushes.
+      ["waitIds", ["rami"]], ["waitNames", {rami: "Rami"}], ["waitOpen", {rami: true}], ["movedUp", {avi: {pushed: true}}],
+      ["full", false], ["waitPushDue", false]];
 
     it("nobody writes them from an app: the organizer, a player, the court's admin, the owner", async () => {
       for (const [k, v] of fields) {
@@ -179,6 +182,57 @@ describe("open games and server-only joins", () => {
       for (const k of ["joinToken", "openGame", "removedIds", "missed"]) {
         await assertFails(member("dana").doc("bookings/g3").update({[k]: FieldValue.delete()}));
       }
+    });
+  });
+
+  describe("the waiting list of a full game", () => {
+    // Six of six: dana organizes, ziv said "not coming" and kim took the
+    // spot (seven names, the limit is six); rami waits; full.
+    const fullGame = {
+      ...game, maxPlayers: 6, playerIds: ["dana", "avi", "moshe", "tal", "noa", "ziv", "kim"],
+      players: ["Dana", "Avi", "Moshe", "Tal", "Noa", "Ziv", "Kim"],
+      roster: {dana: "Dana", avi: "Avi", moshe: "Moshe", tal: "Tal", noa: "Noa", ziv: "Ziv", kim: "Kim"},
+      attending: {dana: "yes", avi: "yes", moshe: "maybe", ziv: "no", kim: "yes"},
+      waitIds: ["rami"], waitNames: {rami: "Rami"}, full: true,
+    };
+    beforeEach(async () => seed({"bookings/w1": fullGame}));
+
+    it("who waits sees the game (the room shows their place) and finds it in My bookings; nobody else", async () => {
+      await assertSucceeds(member("rami").doc("bookings/w1").get());
+      await assertSucceeds(member("rami").collection("bookings").where("waitIds", "array-contains", "rami").get());
+      await assertFails(member("lior").doc("bookings/w1").get());
+      await assertFails(member("lior").collection("bookings").where("waitIds", "array-contains", "rami").get());
+    });
+
+    it("who waits can't write the game, nor put themselves in it", async () => {
+      await assertFails(member("rami").doc("bookings/w1").update({"attending.rami": "yes"}));
+      await assertFails(member("rami").doc("bookings/w1").update(joinWrite("rami", "Rami")));
+      await assertFails(member("rami").doc("bookings/w1").update({waitIds: FieldValue.arrayRemove("rami")}));
+    });
+
+    it('"not coming" gave the spot away: while full, no way back by the answer (nor by clearing it)', async () => {
+      for (const v of ["yes", "maybe"]) await assertFails(member("ziv").doc("bookings/w1").update({"attending.ziv": v}));
+      await assertFails(member("ziv").doc("bookings/w1").update({"attending.ziv": FieldValue.delete()}));
+      await assertSucceeds(member("ziv").doc("bookings/w1").update({"attending.ziv": "no"}));
+      // The organizer too.
+      await seed({"bookings/w2": {...fullGame, attending: {...fullGame.attending, dana: "no"}}});
+      await assertFails(member("dana").doc("bookings/w2").update({"attending.dana": "yes"}));
+      // Not full any more: the answer is enough.
+      await seed({"bookings/w3": {...fullGame, full: false}});
+      await assertSucceeds(member("ziv").doc("bookings/w3").update({"attending.ziv": "yes"}));
+    });
+
+    it("with more names than the limit, players still answer, leave and draw (older apps too)", async () => {
+      await assertSucceeds(member("moshe").doc("bookings/w1").update({"attending.moshe": "yes"}));
+      await assertSucceeds(member("kim").doc("bookings/w1").update({"attending.kim": "no"}));
+      await assertSucceeds(member("ziv").doc("bookings/w1").update({
+        players: FieldValue.arrayRemove("Ziv"), playerIds: FieldValue.arrayRemove("ziv"),
+        "roster.ziv": FieldValue.delete(), "attending.ziv": FieldValue.delete(),
+      }));
+      await assertSucceeds(member("dana").doc("bookings/w1").update({teams: {dana: "A", avi: "B"}, teamSize: 5}));
+      // Still nobody new.
+      await assertFails(member("dana").doc("bookings/w1").update(joinWrite("lior", "Lior")));
+      await assertFails(member("dana").doc("bookings/w1").update({maxPlayers: 8}));
     });
   });
 

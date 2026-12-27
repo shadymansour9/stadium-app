@@ -2,8 +2,10 @@
 // may see to know a time is taken and who's playing. No phone, first names
 // only, and never the 4-digit code or the link's token: with those anyone
 // could join (joins go through joins.js). Same fields as bookingSlotOf() in
-// the app.
+// the app. [listed]: on the list and not "not coming" (who holds a spot);
+// [waitIds]: the waiting list of a full game.
 const first = (n) => String(n || "").trim().split(/\s+/)[0] || "";
+const NO = "no";
 
 function bookingSlot(b) {
   const out = {
@@ -14,6 +16,8 @@ function bookingSlot(b) {
     time: b.time || "",
     players: (b.players || []).map(first),
     playerIds: b.playerIds || [],
+    listed: [...new Set((b.playerIds || []).map(String))].filter((id) => id && (b.attending || {})[id] !== NO).length,
+    waitIds: b.waitIds || [],
     userId: b.userId || "",
     userName: first(b.userName),
     sport: b.sport || "",

@@ -282,9 +282,9 @@ test("only the organizer answers, once; not when the list is full", async () => 
   await ask("rami");
   assert.strictEqual(await reason(og.answerRequest(db, auth("avi"), {bookingId: "g1", uid: "rami", approve: true}, NOW, deps)), "not_organizer");
   assert.strictEqual(await reason(og.answerRequest(db, auth("dana"), {bookingId: "g1", uid: "nobody", approve: true}, NOW, deps)), "answered");
-  // Filled up by friends' links meanwhile.
+  // Filled up by friends' links meanwhile: "full" (the app then offers the waiting list).
   await db.doc("bookings/g1").update({maxPlayers: 3});
-  assert.strictEqual(await reason(og.answerRequest(db, auth("dana"), {bookingId: "g1", uid: "rami", approve: true}, NOW, deps)), "closed");
+  assert.strictEqual(await reason(og.answerRequest(db, auth("dana"), {bookingId: "g1", uid: "rami", approve: true}, NOW, deps)), "full");
 });
 
 // ---------- taking out, didn't come ----------

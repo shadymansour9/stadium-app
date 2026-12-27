@@ -293,6 +293,124 @@ test("every reason the server refuses with has its own text in the app", () => {
   for (const r of sent) assert.ok(texts.includes(`'${r}'`), `no text in openProblemText for "${r}"`);
 });
 
+// ---------- the waiting list ----------
+
+/** A full game of 6 (max 6): dana, avi, moshe, rami, tal, ziv, all coming. */
+const full = (more = {}) => game({
+  maxPlayers: 6, playerIds: ["dana", "avi", "moshe", "rami", "tal", "ziv"],
+  attending: {dana: "yes", avi: "yes", moshe: "yes", rami: "yes", tal: "yes", ziv: "yes"}, ...more,
+});
+
+test('"not coming" frees the spot; whoever waits comes before a new player', () => {
+  assert.strictEqual(o.roomLeft(full()), 0);
+  assert.strictEqual(o.joinProblem(full(), "noa", {now: NOW}), "full");
+  const out = full({attending: {...full().attending, ziv: "no"}});
+  assert.strictEqual(o.roomLeft(out), 1, "ziv said no: one spot");
+  assert.strictEqual(o.joinProblem(out, "noa", {now: NOW}), null);
+  // Someone waits: the spot is theirs, not the new player's.
+  const waiting = {...out, waitIds: ["lea"]};
+  assert.strictEqual(o.freeSpots(waiting), 0);
+  assert.strictEqual(o.joinProblem(waiting, "noa", {now: NOW}), "full");
+  assert.strictEqual(o.noRoom(waiting), true);
+  assert.strictEqual(o.noRoom(out), false);
+  // A waiting id that is on the list already doesn't count.
+  assert.deepStrictEqual(o.waitingOf({...full(), waitIds: ["avi", "lea", "lea"]}), ["lea"]);
+});
+
+test("who can wait: at most 5, not on the list, not taken out, not once it started", () => {
+  const b = full({waitIds: ["w1", "w2"]});
+  assert.strictEqual(o.waitProblem(b, "noa", {now: NOW}), null);
+  assert.strictEqual(o.waitProblem(b, "w1", {now: NOW}), "waiting");
+  assert.strictEqual(o.waitProblem(b, "avi", {now: NOW}), "in");
+  assert.strictEqual(o.waitProblem(b, "dana", {now: NOW}), "in");
+  assert.strictEqual(o.waitProblem(b, "noa", {now: NOW, member: false}), "guest");
+  assert.strictEqual(o.waitProblem(b, "noa", {now: NOW, blocked: true}), "refused");
+  assert.strictEqual(o.waitProblem({...b, removedIds: ["noa"]}, "noa", {now: NOW}), "refused");
+  assert.strictEqual(o.waitProblem(b, "noa", {now: at(26, 18, 5)}), "started");
+  assert.strictEqual(o.waitProblem(null, "noa", {now: NOW}), "gone");
+  assert.strictEqual(o.waitProblem(full({waitIds: ["w1", "w2", "w3", "w4", "w5"]}), "noa", {now: NOW}), "wait_full");
+  // Not full: join instead.
+  assert.strictEqual(o.waitProblem(game(), "noa", {now: NOW}), "room");
+  // Said "not coming" in a full game: they wait to come back.
+  const back = full({attending: {...full().attending, ziv: "no"}, waitIds: ["w1"]});
+  assert.strictEqual(o.waitProblem(back, "ziv", {now: NOW}), null);
+  assert.strictEqual(o.WAIT_MAX, 5);
+});
+
+test('"בהמתנה, מקום X": past three teams first, then the waiting list', () => {
+  // 17 coming in fives (max 18), not drawn: the last two past three teams.
+  const ids = Array.from({length: 18}, (_, i) => `p${i}`);
+  const b = game({maxPlayers: 18, teamSize: 5, playerIds: ids, attending: Object.fromEntries(ids.slice(0, 17).map((id) => [id, "yes"])),
+    waitIds: ["w1", "w2"]});
+  assert.deepStrictEqual(o.pastTeams(b), ["p15", "p16"]);
+  assert.deepStrictEqual(o.waitingLine(b), ["p15", "p16", "w1", "w2"]);
+  assert.strictEqual(o.waitPlace(b, "w1"), 3);
+  assert.strictEqual(o.waitPlace(b, "p16"), 2);
+  assert.strictEqual(o.waitPlace(b, "p0"), 0);
+  // Racket games: everyone plays.
+  assert.deepStrictEqual(o.pastTeams({...b, sport: "padel"}), []);
+});
+
+test("moving up: first in line first, never past the limit, nothing once it started", () => {
+  const b = full({attending: {...full().attending, ziv: "no", tal: "no"}, waitIds: ["w1", "w2", "w3"],
+    waitNames: {w1: "Lea", w2: "Noa", w3: "Gal"}, waitOpen: {w2: true}});
+  const {moves, drop} = o.promotions(b, NOW);
+  assert.deepStrictEqual(moves, [{uid: "w1", name: "Lea", team: null, open: false}, {uid: "w2", name: "Noa", team: null, open: true}]);
+  assert.deepStrictEqual(drop, []);
+  assert.deepStrictEqual(o.promotions(full({waitIds: ["w1"]}), NOW).moves, [], "full: nobody moves");
+  assert.deepStrictEqual(o.promotions(b, at(26, 18, 0)).moves, [], "the game started");
+  // On the list already, or taken out: off the waiting list.
+  const p = o.promotions(full({waitIds: ["avi", "x"], removedIds: ["x"]}), NOW);
+  assert.deepStrictEqual(p, {moves: [], drop: ["avi", "x"]});
+  // A player who said "not coming" and waits comes back.
+  const back = o.promotions(full({attending: {...full().attending, ziv: "no", tal: "no"}, waitIds: ["ziv"]}), NOW);
+  assert.deepStrictEqual(back.moves.map((m) => m.uid), ["ziv"]);
+});
+
+test("moving up once the teams are drawn: the team with the gap (A, then B, else the bench)", () => {
+  // Fives: A dana avi moshe rami tal, B five more, max 12. tal says no: A has a gap.
+  const ids = ["dana", "avi", "moshe", "rami", "tal", "b1", "b2", "b3", "b4", "b5", "c1", "c2"];
+  const teams = Object.fromEntries(ids.map((id, i) => [id, i < 5 ? "A" : i < 10 ? "B" : "C"]));
+  const att = Object.fromEntries(ids.map((id) => [id, "yes"]));
+  const b = game({maxPlayers: 12, teamSize: 5, playerIds: ids, teams, attending: {...att, tal: "no", b5: "no"}, waitIds: ["w1", "w2"]});
+  assert.deepStrictEqual(o.promotions(b, NOW).moves.map((m) => [m.uid, m.team]), [["w1", "A"], ["w2", "B"]]);
+  const c = game({maxPlayers: 12, teamSize: 5, playerIds: ids, teams, attending: {...att, c2: "no"}, waitIds: ["w1"]});
+  assert.deepStrictEqual(o.promotions(c, NOW).moves.map((m) => [m.uid, m.team]), [["w1", "C"]]);
+});
+
+test("the pushes of a move up: when (night, unless within three hours) and what they say", () => {
+  assert.strictEqual(o.pushNow(game(), NOW), true);
+  assert.strictEqual(o.pushNow(game(), at(25, 23, 30)), false, "night, the game is tomorrow evening");
+  assert.strictEqual(o.pushNow(game({date: "25/12", time: "01:00 - 02:00"}), at(24, 23, 30)), true, "night, starts in 1.5 hours");
+  assert.strictEqual(o.pushNow(game({date: "25/12", time: "08:00 - 09:00"}), at(25, 4, 0)), false, "night, four hours before");
+  assert.strictEqual(o.pushNow(game({date: "25/12", time: "08:00 - 09:00"}), at(25, 5, 0)), true, "three hours before");
+  const p = o.movedUpPush(game(), "g1", {team: "B"});
+  assert.strictEqual(p.title, "🎉 התפנה מקום! נכנסת למשחק");
+  assert.ok(p.body.includes("נכנסת לקבוצה ב׳"), p.body);
+  assert.ok(p.body.includes('ענה "מגיע"'), p.body);
+  assert.strictEqual(p.link, "https://stadium-d5b5f.web.app/?join=g1");
+  assert.ok(!o.movedUpPush(game(), "g1").body.includes("קבוצה"), "not drawn: no team");
+  assert.ok(o.movedUpPush(game(), "g1", {team: "C", place: 2}).body.includes("בהמתנה, מקום 2"));
+  assert.strictEqual(o.movedUpOrganizerPush(["Lea Cohen"], game(), "g1").title, "Lea עלה מרשימת ההמתנה");
+  assert.strictEqual(o.movedUpOrganizerPush(["Lea Cohen", "Noa"], game(), "g1").title, "Lea, Noa עלו מרשימת ההמתנה");
+  assert.strictEqual(o.waitApprovedPush(game(), "g1", 3).title, "אושרת · בהמתנה, מקום 3");
+});
+
+test("an open game that filled up keeps its requests until two hours before; the card leaves Discover", () => {
+  const filled = game({openGame: {on: false, missing: 1, closedBy: "full", keepRequests: true}});
+  assert.strictEqual(o.takesRequests(filled), true);
+  assert.strictEqual(o.requestsOpen(filled, NOW), true);
+  assert.strictEqual(o.requestsOpen(filled, at(26, 16, 30)), false, "two hours before");
+  assert.strictEqual(o.openCard(filled, {now: NOW}).status, "full");
+  assert.strictEqual(o.openCard(filled, {now: at(26, 16, 30)}).status, "closed");
+  // Found the missing players (not full), or closed by the organizer: the requests go.
+  assert.strictEqual(o.takesRequests(game({openGame: {on: false, closedBy: "full", keepRequests: false}})), false);
+  assert.strictEqual(o.takesRequests(game({openGame: {on: false, closedBy: "organizer", keepRequests: true}})), false);
+  assert.strictEqual(o.requestsOpen(opened(), NOW), true);
+  // The card counts who holds a spot.
+  assert.strictEqual(o.openCard(opened({attending: {avi: "no"}}), {now: NOW}).players, 2);
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

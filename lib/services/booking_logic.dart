@@ -18,7 +18,8 @@ String _firstName(dynamic n) {
 /// The public face of a booking (booking_slots/{id}): enough to show the
 /// time is taken and who's playing. No phone, first names only, and never
 /// the 4-digit code or the link's token (with those anyone could join; the
-/// rules refuse them here). Same fields as functions/slots.js.
+/// rules refuse them here). Same fields as functions/slots.js: [listed] is
+/// who holds a spot (not "not coming"), [waitIds] the full game's waiting list.
 Map<String, dynamic> bookingSlotOf(Map<String, dynamic> b) => {
   'stadiumId': b['stadiumId'] ?? '',
   'stadiumName': b['stadiumName'] ?? '',
@@ -27,6 +28,9 @@ Map<String, dynamic> bookingSlotOf(Map<String, dynamic> b) => {
   'time': b['time'] ?? '',
   'players': [for (final p in (b['players'] as List?) ?? const []) _firstName(p)],
   'playerIds': (b['playerIds'] as List?) ?? const [],
+  'listed': {for (final id in (b['playerIds'] as List?) ?? const []) '$id'}
+      .where((id) => id.isNotEmpty && ((b['attending'] as Map?) ?? const {})[id] != 'no').length,
+  'waitIds': (b['waitIds'] as List?) ?? const [],
   'userId': b['userId'] ?? '',
   'userName': _firstName(b['userName']),
   'sport': b['sport'] ?? '',

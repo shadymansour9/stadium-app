@@ -55,9 +55,16 @@ ServerCall callServer = _call;
 Future<void> setOpenGame(String bookingId, {required bool on, int? missing, String? note}) =>
     callServer('setOpenGame', {'bookingId': bookingId, 'on': on, if (missing != null) 'missing': missing, if (note != null) 'note': note});
 
-/// Yes or no to a player who asked to join.
+/// Yes or no to a player who asked to join. A full game refuses with
+/// Refusal('full'): then [approveToWaitlist].
 Future<void> answerRequest(String bookingId, String uid, {required bool approve}) =>
     callServer('answerRequest', {'bookingId': bookingId, 'uid': uid, 'approve': approve});
+
+/// Yes to a player who asked to join a full game: they go on its waiting
+/// list. Returns their place in line.
+Future<int> approveToWaitlist(String bookingId, String uid) async =>
+    ((await callServer('answerRequest', {'bookingId': bookingId, 'uid': uid, 'approve': true, 'waitlist': true}))['place'] as num?)
+        ?.toInt() ?? 0;
 
 /// Takes a player out of the game; they can't come back in to it.
 Future<void> removePlayer(String bookingId, String uid) =>
@@ -74,15 +81,32 @@ Future<String> newJoinLink(String bookingId) async =>
 // ---------- joining ----------
 
 /// Puts the signed-in player in a game: by a link ([bookingId] + [token]) or
-/// a 4-digit [code], with their [answer] to "coming?" when there is one.
-/// Returns the booking's id.
-Future<String> joinGameCall({String? bookingId, String? token, String? code, String? answer}) async {
+/// a 4-digit [code], with their [answer] to "coming?" when there is one. A
+/// full game refuses with Refusal('full'); with [waitlist] it puts them on
+/// its waiting list instead (status 'waiting', [place] in line). Returns
+/// the booking's id and what happened ('joined', 'in' or 'waiting').
+Future<({String bookingId, String status, int place})> joinGameCall({String? bookingId, String? token, String? code,
+    String? answer, bool waitlist = false}) async {
   final r = await callServer('joinGame', {
     if (code != null && code.isNotEmpty) 'code': code else ...{'bookingId': bookingId, 'token': token ?? ''},
     if (answer != null) 'answer': answer,
+    if (waitlist) 'waitlist': true,
   });
-  return '${r['bookingId'] ?? bookingId ?? ''}';
+  return (bookingId: '${r['bookingId'] ?? bookingId ?? ''}', status: '${r['status'] ?? ''}', place: (r['place'] as num?)?.toInt() ?? 0);
 }
+
+// ---------- the waiting list ----------
+
+/// A player in the game who said "not coming" waits for a spot to come
+/// back: status 'waiting' (with [place]), or 'room' (a spot is free:
+/// answer instead) or 'in'.
+Future<({String status, int place})> joinWaitlist(String bookingId) async {
+  final r = await callServer('joinWaitlist', {'bookingId': bookingId});
+  return (status: '${r['status'] ?? ''}', place: (r['place'] as num?)?.toInt() ?? 0);
+}
+
+/// Stops waiting for a spot in the game.
+Future<void> leaveWaitlist(String bookingId) => callServer('leaveWaitlist', {'bookingId': bookingId});
 
 /// The game a code is for (its public copy, with 'id' and 'inGame').
 Future<Map<String, dynamic>> previewByCode(String code) => callServer('previewByCode', {'code': code});

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../games/open_games.dart';
 import '../games/safety_preview.dart' show MemorySafety;
-import '../home/attendance.dart' show kAttendMaybe, kAttendYes;
+import '../home/attendance.dart' show kAttendMaybe, kAttendNo, kAttendYes;
 import '../home/match_open.dart';
 import '../home/match_room.dart';
 import '../home/player_stats.dart';
@@ -34,7 +34,12 @@ import '../services/lang.dart';
 //   #/design-preview/match-open-off   the organizer, 3 missing: "פתוח לשחקנים נוספים" still off
 //   #/design-preview/match-open       the game is open: how many, the note and two requests
 //   #/design-preview/match-after      the organizer after the game: one marked "לא הגיע"
+//   #/design-preview/match-waitlist     the organizer of a full game (18/18): two moved up, three waiting
+//   #/design-preview/match-waitlist-me  the same game, for the second on the waiting list
+//   #/design-preview/match-moved-up     the same game, for a player who just moved up
+//   #/design-preview/match-waitlist-no  the same game, for a player who said "לא מגיע" (מגיע offers the list)
 //   #/design-preview/invite                the invite a link opens (join_invite_screen.dart)
+//   #/design-preview/invite-full           the invite to a full game: the waiting list instead
 
 class MatchPreviewScreen extends StatefulWidget {
   final String variant;
@@ -53,6 +58,7 @@ Map<String, dynamic> sampleMatch(String variant, DateTime now) {
   // Open game: 5 coming in fives, two more on the list (3 missing), not drawn.
   final opening = kOpenVariants.contains(variant);
   if (opening) return _sampleOpen(variant, now, names);
+  if (kWaitVariants.contains(variant)) return sampleWaitlist(now);
   final coming = picking ? 12 : switch (variant) { 'match-waiting' => 17, 'match-fives' => 14, 'match-maybe' => 10, 'match-few' => 8, 'match-empty' => 6, 'match-limit' => 15, _ => 18 };
   final others = picking ? 3 : switch (variant) { 'match-waiting' => 3, 'match-maybe' => 4, 'match-few' || 'match-empty' => 6, _ => 0 };
   final size = picking ? 5 : switch (variant) { 'match-waiting' || 'match-fives' || 'match-full' || 'match-maybe' || 'match-few' => 5, 'match-limit' => 7, _ => 6 };
@@ -130,6 +136,40 @@ List<JoinRequest> sampleRequests(DateTime now) => [
     createdAt: now.subtract(const Duration(minutes: 20))),
 ];
 
+/// The waiting-list previews: who's looking ([kWaitViewer]).
+const kWaitVariants = {'match-waitlist', 'match-waitlist-me', 'match-moved-up', 'match-waitlist-no'};
+const kWaitViewer = {'match-waitlist': 'p0', 'match-waitlist-me': 'w2', 'match-moved-up': 'p17', 'match-waitlist-no': 'p15'};
+
+/// A full game, 18/18 in sixes, not drawn: 15 coming, one maybe, one "not
+/// coming" (p15) whose spot went to the first waiting, p17 and p18 moved
+/// up and haven't answered, three more waiting (w1, w2, w3).
+Map<String, dynamic> sampleWaitlist(DateTime now) {
+  const names = ['יוסי כהן', 'מוחמד עלי', 'דניאל לוי', 'רמי חדד', 'עומר נסר', 'איתי בר', 'אלון גל', 'תומר שמש', 'כרים סעיד',
+    'ליאור דהן', 'סאמר ח׳ורי', 'נועם פז', 'גיא רון', 'רועי אדר', 'באסל עיסא', 'עידו מור', 'טל שגב', 'ניר אלון', 'אמיר זועבי'];
+  final day = now.add(const Duration(days: 2));
+  final ids = [for (var i = 0; i < names.length; i++) 'p$i'];
+  return {
+    'userId': 'p0',
+    'stadiumName': tr('ארנה צפון', 'Arena North'),
+    'date': '${day.day}/${day.month}',
+    'time': '20:00 - 21:30',
+    'durationMinutes': 90,
+    'bookingCode': '4821',
+    'joinToken': 'preview-token-0123456789',
+    'priceAmount': 360,
+    'maxPlayers': 18,
+    'teamSize': 6,
+    'playerIds': ids,
+    'players': names,
+    'roster': {for (var i = 0; i < ids.length; i++) ids[i]: names[i]},
+    'attending': {for (var i = 0; i < 15; i++) ids[i]: kAttendYes, 'p15': kAttendNo, 'p16': kAttendMaybe},
+    'movedUp': {'p17': {'team': null, 'pushed': true}, 'p18': {'team': null, 'pushed': true}},
+    'waitIds': ['w1', 'w2', 'w3'],
+    'waitNames': {'w1': 'שחר לוי', 'w2': 'Daniel Rosen', 'w3': 'וליד מנסור'},
+    'full': true,
+  };
+}
+
 /// Play with a friend, before the draw: a player picking (match-pick) or with
 /// a pick (match-pick-set), the organizer with two pairs (match-pairs) or with
 /// picking turned off (match-pairs-off).
@@ -172,7 +212,8 @@ const samplePlayerStats = PlayerStats(games: 24, mvp: 5, promised: 25, came: 23,
 
 class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
   bool get _joined => widget.variant.startsWith('match-joined');
-  String get _uid => _joined ? kJoinedId : widget.variant == 'match-player' || widget.variant.startsWith('match-pick') ? 'p3' : 'p0';
+  String get _uid => kWaitViewer[widget.variant]
+      ?? (_joined ? kJoinedId : widget.variant == 'match-player' || widget.variant.startsWith('match-pick') ? 'p3' : 'p0');
   late String? _pick = widget.variant == 'match-pick-set' ? 'p1' : null;
   late Map<String, dynamic> _b = _joined ? sampleJoined(widget.variant, DateTime.now()) : sampleMatch(widget.variant, DateTime.now());
   late List<JoinRequest> _requests = widget.variant == 'match-open' ? sampleRequests(DateTime.now()) : const [];
@@ -197,6 +238,7 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
       'playerIds': [for (final id in _b['playerIds'] as List) if (id != uid) id],
       'roster': {for (final e in (_b['roster'] as Map).entries) if (e.key != uid) e.key: e.value},
       'attending': {for (final e in (_b['attending'] as Map).entries) if (e.key != uid) e.key: e.value},
+      'waitIds': [for (final id in (_b['waitIds'] as List?) ?? const []) if (id != uid) id],
     }),
     markMissed: (uid, missed) => _set({'missed': {...?(_b['missed'] as Map?), uid: missed}}),
     newLink: () async => newJoinToken(),
@@ -250,6 +292,13 @@ class _MatchPreviewScreenState extends State<MatchPreviewScreen> {
     requests: _requests,
     safety: _safety,
     blocked: _blocked,
+    // The waiting list, in memory.
+    onJoinWaitlist: () async {
+      await _set({'waitIds': [...(_b['waitIds'] as List?) ?? const [], _uid],
+        'waitNames': {...?(_b['waitNames'] as Map?), _uid: (_b['roster'] as Map)[_uid]}});
+      return (status: 'waiting', place: waitPlace(_b, _uid));
+    },
+    onLeaveWaitlist: () => _set({'waitIds': [for (final id in (_b['waitIds'] as List?) ?? const []) if (id != _uid) id]}),
     // The server's draw, in memory: the same sizes, without the picks.
     onDraw: (size, racket) async {
       await Future<void>.delayed(const Duration(milliseconds: 800));

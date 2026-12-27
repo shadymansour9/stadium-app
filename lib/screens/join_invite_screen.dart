@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../games/open_games.dart' show openProblemText;
 import '../excel_report.dart' show reportBookingStart;
-import '../home/attendance.dart' show kAttendMaybe, kAttendYes;
+import '../home/attendance.dart' show kAttendMaybe, kAttendYes, kWaitMax;
 import '../home/match_room.dart';
 import '../home/next_game.dart' show gameDayLabel, hhmm, missingLabel;
 import '../services/auth_service.dart' show requireAccount;
@@ -21,9 +21,11 @@ import 'login_screen.dart';
 // when and who's on the list (from its public copy, booking_slots), then
 // one question, "put you on the list?". Yes or maybe puts them in (through
 // the server, with the link's secret) and opens the match room with where
-// they stand on top; "not this time" goes Home. Already in the game:
-// straight to the match room. A link without a secret (sent before links
-// had one, or replaced by the organizer) asks for the 4-digit code.
+// they stand on top; "not this time" goes Home. Already in the game (or on
+// its waiting list): straight to the match room. A full game offers its
+// waiting list instead ("המשחק מלא · להיכנס לרשימת ההמתנה?"). A link
+// without a secret (sent before links had one, or replaced by the
+// organizer) asks for the 4-digit code.
 
 enum InviteState { open, inGame, full, cancelled, past, signedOut }
 
@@ -45,10 +47,20 @@ String inviteNames(List<String> names, int count, {int shown = 6}) {
   return more > 0 ? tr('$list ועוד $more', '$list and $more more') : list;
 }
 
+/// Players holding a spot: the server's count of those who didn't say "not
+/// coming" (listed), else everyone on the list.
 int inviteCount(Map<String, dynamic> b) {
+  final listed = (b['listed'] as num?)?.toInt();
+  if (listed != null) return listed;
   final ids = (b['playerIds'] as List?) ?? const [];
   return ids.isNotEmpty ? ids.length : invitePlayers(b).length;
 }
+
+/// Who waits for a spot in a full game.
+List<String> inviteWaitIds(Map<String, dynamic> b) => [for (final id in (b['waitIds'] as List?) ?? const []) '$id'];
+
+/// No spot left: everyone waiting comes before a new player.
+bool inviteFull(Map<String, dynamic> b) => inviteCount(b) + inviteWaitIds(b).length >= inviteLimit(b);
 
 /// The game is over: a day gone by, or today past its end ("20:00 - 21:30";
 /// two hours from the start when the end isn't there).
@@ -72,9 +84,11 @@ bool invitePast(Map<String, dynamic> b, DateTime now) {
 InviteState inviteState(Map<String, dynamic>? b, {required String? uid, required DateTime now}) {
   if (uid == null) return InviteState.signedOut;
   if (b == null) return InviteState.cancelled;
-  if (b['userId'] == uid || ((b['playerIds'] as List?) ?? const []).contains(uid)) return InviteState.inGame;
+  if (b['userId'] == uid || ((b['playerIds'] as List?) ?? const []).contains(uid) || inviteWaitIds(b).contains(uid)) {
+    return InviteState.inGame;
+  }
   if (invitePast(b, now)) return InviteState.past;
-  if (inviteCount(b) >= inviteLimit(b)) return InviteState.full;
+  if (inviteFull(b)) return InviteState.full;
   return InviteState.open;
 }
 
@@ -93,6 +107,11 @@ class InviteBackend {
   Future<String?> join(Map<String, dynamic> b, String answer, {String token = '', String code = '',
       void Function(String bookingId)? joined}) =>
       joinBooking(bookingId: '${b['id'] ?? ''}', token: token, code: code, answer: answer, joined: joined);
+  /// The waiting list of a full game (or a spot, if one freed up): null
+  /// when it worked, else what to show; [waiting] gets the place in line.
+  Future<String?> wait(Map<String, dynamic> b, {String token = '', String code = '',
+      void Function(String bookingId)? joined, void Function(int place)? waiting}) =>
+      joinBooking(bookingId: '${b['id'] ?? ''}', token: token, code: code, waitlist: true, joined: joined, waiting: waiting);
   /// Guests are asked to sign in, accounts without a phone to add one.
   Future<bool> account(BuildContext context) => requireAccount(context);
   /// [joinedAs]: the answer they just joined with (the confirmation on top);
@@ -104,6 +123,9 @@ class InviteBackend {
 
 @visibleForTesting
 InviteBackend inviteBackend = const InviteBackend();
+
+/// What the waiting-list button sends as its "answer".
+const String kWait = 'wait';
 
 class JoinInviteScreen extends StatefulWidget {
   final String bookingId;
@@ -183,6 +205,7 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => _api.signIn()));
   }
 
+  /// [answer]: 'yes' or 'maybe'; [kWait]: the waiting list of a full game.
   Future<void> _answer(String answer) async {
     // A guest signs in first; signing in brings them back here.
     _comeBack();
@@ -195,8 +218,11 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     if (!ok || !mounted) return;
     setState(() { _saving = answer; _error = ''; });
     var id = widget.bookingId;
-    final err = await _api.join(_b!, answer, token: _needCode ? '' : widget.token, code: _needCode ? _code.text.trim() : '',
-      joined: (joinedId) => id = joinedId);
+    final token = _needCode ? '' : widget.token;
+    final code = _needCode ? _code.text.trim() : '';
+    final err = answer == kWait
+        ? await _api.wait(_b!, token: token, code: code, joined: (joinedId) => id = joinedId)
+        : await _api.join(_b!, answer, token: token, code: code, joined: (joinedId) => id = joinedId);
     if (!mounted) return;
     if (err == null) {
       _toRoom(joinedAs: answer, id: id);
@@ -205,7 +231,9 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     // The organizer made a new link since: the code still works (the
     // notice above the field says so).
     final badLink = err == openProblemText('bad_link');
-    setState(() { _saving = null; _error = badLink ? '' : err; if (badLink) _needCode = true; });
+    // A game that just filled up: the full state below offers the waiting list instead.
+    final full = err == openProblemText('full');
+    setState(() { _saving = null; _error = badLink || full ? '' : err; if (badLink) _needCode = true; });
     // Someone may have taken the last spot: show the game as it is now.
     try {
       final b = await _api.load(widget.bookingId);
@@ -262,6 +290,7 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     final limit = inviteLimit(b);
     final names = inviteNames(players, count);
     final busy = _saving != null;
+    final waiting = inviteWaitIds(b).length;
     return PageList(maxWidth: 480, children: [
       Text(organizer.isEmpty ? tr('הוזמנת למשחק', "You're invited to a game")
           : tr('הוזמנת למשחק של $organizer', "You're invited to $organizer's game"), style: t.h1),
@@ -300,16 +329,18 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
           ])),
         ],
         const SizedBox(height: AppSpace.s12),
-        Text(missingLabel(limit - count), style: t.label),
+        Text(full && waiting > 0
+            ? tr('$waiting בהמתנה', '$waiting waiting')
+            : missingLabel(limit - count), style: t.label),
       ])),
       const SizedBox(height: AppSpace.s24),
-      if (_error.isNotEmpty && !full) ...[
+      if (_error.isNotEmpty) ...[
         AppNotice(tone: StatusTone.danger, icon: Icons.error_outline_rounded, text: _error),
         const SizedBox(height: AppSpace.s16),
       ],
-      if (full) ...[
+      if (full && waiting >= kWaitMax) ...[
         AppNotice(semanticsId: 'invite_full', icon: Icons.group_off_outlined,
-          text: tr('המשחק מלא ($count/$limit). אין מקום פנוי כרגע.', 'The game is full ($count/$limit). There are no spots left.')),
+          text: tr('המשחק מלא ($count/$limit), וגם רשימת ההמתנה מלאה.', 'The game is full ($count/$limit), and so is the waiting list.')),
         const SizedBox(height: AppSpace.s16),
         ButtonWidth(child: SecondaryButton(label: tr('לדף הבית', 'Go to Home'), semanticsId: 'invite_home', onPressed: _home)),
       ] else ...[
@@ -323,18 +354,33 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
             inputFormatters: [FilteringTextInputFormatter.digitsOnly], onChanged: (_) => setState(() {})),
           const SizedBox(height: AppSpace.s16),
         ],
-        Semantics(header: true, child: Text(tr('להכניס אותך לרשימה?', 'Put you on the list?'), style: t.h2)),
-        const SizedBox(height: AppSpace.s4),
-        Text(tr('אפשר לשנות את התשובה אחר כך בחדר המשחק.', 'You can change your answer later in the match room.'), style: t.label),
-        const SizedBox(height: AppSpace.s16),
-        ButtonWidth(child: PrimaryButton(label: tr('כן, אני מגיע', "Yes, I'm in"), semanticsId: 'invite_yes',
-          loading: _saving == kAttendYes, onPressed: busy || (_needCode && !_codeOk) ? null : () => _answer(kAttendYes))),
-        const SizedBox(height: AppSpace.s12),
-        ButtonWidth(child: SecondaryButton(label: tr('אולי', 'Maybe'), semanticsId: 'invite_maybe',
-          onPressed: busy || (_needCode && !_codeOk) ? null : () => _answer(kAttendMaybe))),
-        const SizedBox(height: AppSpace.s8),
-        Center(child: GhostButton(label: tr('לא הפעם', 'Not this time'), semanticsId: 'invite_not_now',
-          onPressed: busy ? null : _home)),
+        if (full) ...[
+          Semantics(identifier: 'invite_full', header: true, child: Text(
+            tr('המשחק מלא · להיכנס לרשימת ההמתנה?', 'The game is full · join the waiting list?'), style: t.h2)),
+          const SizedBox(height: AppSpace.s4),
+          Text(tr('כשמתפנה מקום, הראשון בהמתנה נכנס למשחק אוטומטית ומקבל הודעה. עד $kWaitMax בהמתנה.',
+              'When a spot frees up, the first in line gets it automatically and is told. Up to $kWaitMax can wait.'), style: t.label),
+          const SizedBox(height: AppSpace.s16),
+          ButtonWidth(child: PrimaryButton(label: tr('היכנס לרשימת ההמתנה', 'Join the waiting list'), semanticsId: 'invite_waitlist',
+            icon: Icons.hourglass_top_rounded,
+            loading: _saving == kWait, onPressed: busy || (_needCode && !_codeOk) ? null : () => _answer(kWait))),
+          const SizedBox(height: AppSpace.s8),
+          Center(child: GhostButton(label: tr('לא הפעם', 'Not this time'), semanticsId: 'invite_not_now',
+            onPressed: busy ? null : _home)),
+        ] else ...[
+          Semantics(header: true, child: Text(tr('להכניס אותך לרשימה?', 'Put you on the list?'), style: t.h2)),
+          const SizedBox(height: AppSpace.s4),
+          Text(tr('אפשר לשנות את התשובה אחר כך בחדר המשחק.', 'You can change your answer later in the match room.'), style: t.label),
+          const SizedBox(height: AppSpace.s16),
+          ButtonWidth(child: PrimaryButton(label: tr('כן, אני מגיע', "Yes, I'm in"), semanticsId: 'invite_yes',
+            loading: _saving == kAttendYes, onPressed: busy || (_needCode && !_codeOk) ? null : () => _answer(kAttendYes))),
+          const SizedBox(height: AppSpace.s12),
+          ButtonWidth(child: SecondaryButton(label: tr('אולי', 'Maybe'), semanticsId: 'invite_maybe',
+            onPressed: busy || (_needCode && !_codeOk) ? null : () => _answer(kAttendMaybe))),
+          const SizedBox(height: AppSpace.s8),
+          Center(child: GhostButton(label: tr('לא הפעם', 'Not this time'), semanticsId: 'invite_not_now',
+            onPressed: busy ? null : _home)),
+        ],
       ],
     ]);
   }

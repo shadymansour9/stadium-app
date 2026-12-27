@@ -2,8 +2,11 @@
 // player to a booking (firestore.rules, noOneAdded). Here: a link, which
 // carries the game's secret token, and the 4-digit code from the Join tab,
 // with a limit on wrong tries per account and per network. The organizer's
-// yes to a request is in open_games.js. Tested on the emulator in
-// joins.test.js; the decisions are in open_logic.js.
+// yes to a request is in open_games.js. A full game offers its waiting list
+// (the app asks first and calls again with waitlist: true; older apps never
+// do, so they hear "full" as before; waitlist.js moves players up). Tested
+// on the emulator in joins.test.js and waitlist.test.js; the decisions are
+// in open_logic.js.
 const crypto = require("crypto");
 const o = require("./open_logic");
 const {bookingSlot} = require("./slots");
@@ -125,20 +128,24 @@ async function previewByCode(db, auth, {code}, now, {ip} = {}) {
   if (!who.member) throw new Refused("guest");
   const ref = await findGame(db, who, {code}, now, ip);
   const b = (await ref.get()).data();
-  return {id: ref.id, ...bookingSlot(b), inGame: b.userId === who.uid || o.idsOf(b).includes(who.uid)};
+  return {id: ref.id, ...bookingSlot(b), inGame: b.userId === who.uid || o.idsOf(b).includes(who.uid),
+    waitPlace: o.waitPlace(b, who.uid)};
 }
 
 /**
  * Puts the caller in a game: by [bookingId] + [token] (a link) or [code].
- * [answer]: "yes" or "maybe" to "coming?", else none. Returns
- * {status: "joined" | "in", bookingId}. The organizer hears it from
- * onBookingUpdated (the push when a player joins).
+ * [answer]: "yes" or "maybe" to "coming?", else none. A full game refuses
+ * with "full"; with [waitlist] true it puts the caller on its waiting list
+ * instead (also a player in the game who said "not coming"). Returns
+ * {status: "joined" | "in" | "waiting", bookingId, place?}. The organizer
+ * hears a join from onBookingUpdated (the push when a player joins).
  */
 async function joinGame(db, auth, data, now, {ip, FieldValue} = {}) {
   const who = caller(auth);
   if (!who.member) throw new Refused("guest");
   const ref = await findGame(db, who, data || {}, now, ip);
   const answer = ANSWERS.includes(data && data.answer) ? data.answer : null;
+  const wantWait = !!(data && data.waitlist === true);
   const result = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const b = snap.exists ? snap.data() : null;
@@ -148,23 +155,41 @@ async function joinGame(db, auth, data, now, {ip, FieldValue} = {}) {
       tx.get(db.doc(`open_games/${ref.id}/requests/${who.uid}`)),
     ]);
     const req = request.exists ? request.data() : null;
-    const problem = o.joinProblem(b, who.uid, {
-      now, member: who.member, blocked: !!(blocked && blocked.exists), declined: !!(req && req.status === "declined"),
-    });
+    const opts = {now, member: who.member, blocked: !!(blocked && blocked.exists), declined: !!(req && req.status === "declined")};
+    const problem = o.joinProblem(b, who.uid, opts);
+    // Asked through the open game and came in with a friend's link instead.
+    const cancelRequest = () => {
+      if (!req || req.status !== "pending") return;
+      tx.update(request.ref, {status: "cancelled", answeredAt: new Date(o.ms(now))});
+      tx.set(db.doc(`users/${who.uid}/join_requests/${ref.id}`), {status: "cancelled"}, {merge: true});
+    };
+    if (wantWait && (problem === "full" || problem === "in")) {
+      const wait = o.waitProblem(b, who.uid, opts);
+      if (wait === "waiting") return {status: "waiting", b, place: o.waitPlace(b, who.uid)};
+      if (wait === "in" || wait === "room") {
+        if (problem === "in") return {status: "in", b};
+      } else if (wait) {
+        throw new Refused(wait);
+      } else {
+        const name = o.idsOf(b).includes(who.uid) ? String((b.roster || {})[who.uid] || playerName(user.data(), who)) : playerName(user.data(), who);
+        const next = {...b, waitIds: [...(b.waitIds || []), who.uid]};
+        tx.update(ref, {waitIds: FieldValue.arrayUnion(who.uid), [`waitNames.${who.uid}`]: name, full: o.noRoom(next)});
+        cancelRequest();
+        return {status: "waiting", b, place: o.waitPlace(next, who.uid)};
+      }
+    }
     if (problem === "in") return {status: "in", b};
     if (problem) throw new Refused(problem);
     const name = playerName(user.data(), who);
+    const next = {...b, playerIds: [...o.idsOf(b), who.uid], attending: {...(b.attending || {}), ...(answer ? {[who.uid]: answer} : {})}};
     tx.update(ref, {
       players: FieldValue.arrayUnion(name),
       playerIds: FieldValue.arrayUnion(who.uid),
       [`roster.${who.uid}`]: name,
       ...(answer ? {[`attending.${who.uid}`]: answer} : {}),
+      full: o.noRoom(next),
     });
-    // Asked through the open game and came in with a friend's link instead.
-    if (req && req.status === "pending") {
-      tx.update(request.ref, {status: "cancelled", answeredAt: new Date(o.ms(now))});
-      tx.set(db.doc(`users/${who.uid}/join_requests/${ref.id}`), {status: "cancelled"}, {merge: true});
-    }
+    cancelRequest();
     return {status: "joined", b, name};
   });
   if (result.status === "joined") {
@@ -178,7 +203,7 @@ async function joinGame(db, auth, data, now, {ip, FieldValue} = {}) {
         : null,
     ]).catch(() => {});
   }
-  return {status: result.status, bookingId: ref.id};
+  return {status: result.status, bookingId: ref.id, ...(result.status === "waiting" ? {place: result.place} : {})};
 }
 
 /** The organizer makes a new link: the old one stops letting anyone in. */

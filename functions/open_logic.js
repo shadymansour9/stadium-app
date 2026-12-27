@@ -7,8 +7,11 @@
 //              wrong tries. A booking id alone is never enough.
 //   open game  a group missing players opens its game to others; players
 //              ask, the organizer says yes or no (open_games.js).
+//   waiting    a full game takes up to 5 more on a waiting list, in sign-up
+//              order; when a spot frees up the first moves up (waitlist.js).
+//              A player who said "not coming" doesn't hold a spot.
 const crypto = require("crypto");
-const {startsAt, teamSizeOf, isQuiet, israelParts} = require("./notify");
+const {startsAt, teamSizeOf, isQuiet, israelParts, lineupOf} = require("./notify");
 const {timesOverlap, APP_URL} = require("./mail");
 
 const YES = "yes";
@@ -39,6 +42,10 @@ const CODE_TRIES = [{count: 5, window: 15 * MIN}, {count: 20, window: DAY}];
 const NUDGE_FROM_HOUR = 12;
 /** Older football bookings without a limit take 15, as joining always allowed. */
 const DEFAULT_MAX = 15;
+/** Most players on a full game's waiting list. */
+const WAIT_MAX = 5;
+/** At night a move up is pushed in the morning, unless the game starts within this. */
+const NIGHT_PUSH_WITHIN = 3 * HOUR;
 
 const ms = (t) => {
   if (t == null) return null;
@@ -85,8 +92,110 @@ function missingForTwoTeams(b, courtMax = DEFAULT_MAX) {
   return Math.max(0, need - onList(b).length);
 }
 
-/** Room left on the list. */
-const roomLeft = (b, courtMax = DEFAULT_MAX) => Math.max(0, maxOf(b, courtMax) - idsOf(b).length);
+/** Room left on the list: a player who said "not coming" doesn't hold a spot. */
+const roomLeft = (b, courtMax = DEFAULT_MAX) => Math.max(0, maxOf(b, courtMax) - onList(b).length);
+
+// ---------- the waiting list ----------
+/**
+ * Who waits for a spot, in sign-up order (bookings/{id}.waitIds, names in
+ * waitNames): not on the list (a player who said "not coming" may wait to
+ * come back). Written only by the server.
+ */
+function waitingOf(b) {
+  const list = onList(b);
+  const out = [];
+  for (const id of b.waitIds || []) {
+    const s = String(id);
+    if (s && !out.includes(s) && !list.includes(s)) out.push(s);
+  }
+  return out;
+}
+
+/** Spots a new player can take now: whoever waits comes first. */
+const freeSpots = (b, courtMax = DEFAULT_MAX) => Math.max(0, roomLeft(b, courtMax) - waitingOf(b).length);
+
+/**
+ * No spot for anyone new, nor for a player who said "not coming" to take
+ * back (bookings/{id}.full, which the rules read).
+ */
+const noRoom = (b, courtMax = DEFAULT_MAX) => freeSpots(b, courtMax) <= 0;
+
+/** Coming, but past three full teams (they wait on the bench). Racket games: none. */
+function pastTeams(b, courtMax = DEFAULT_MAX) {
+  if (isRacket(b)) return [];
+  const l = lineupOf(b, courtMax);
+  return l.drawn ? l.waiting : l.coming.slice(l.size * 3);
+}
+
+/** Everyone waiting, as players see it: past three teams first, then the waiting list. */
+const waitingLine = (b, courtMax = DEFAULT_MAX) => [...pastTeams(b, courtMax), ...waitingOf(b)];
+
+/** "בהמתנה, מקום X": [uid]'s number in [waitingLine], or 0. */
+const waitPlace = (b, uid, courtMax = DEFAULT_MAX) => waitingLine(b, courtMax).indexOf(uid) + 1;
+
+/** The team a player moving up takes once the teams are drawn: a gap in A, then B, else the bench. */
+function teamGap(b, courtMax = DEFAULT_MAX) {
+  const l = lineupOf(b, courtMax);
+  if (!l.drawn) return null;
+  if (l.a.length < l.size && l.a.length <= l.b.length) return "A";
+  if (l.b.length < l.size) return "B";
+  return "C";
+}
+
+/**
+ * Who moves up from the waiting list now, first in line first and never
+ * past the limit: [moves] {uid, name, team, open} (team: once the teams are
+ * drawn; open: they asked through the open game). [drop]: waiting players
+ * to take off the list (on it already, or taken out). Nothing moves once
+ * the game has started.
+ */
+function promotions(b, now, courtMax = DEFAULT_MAX) {
+  const list = onList(b);
+  const removed = (b.removedIds || []).map(String);
+  const waiting = [...new Set((b.waitIds || []).map(String).filter(Boolean))];
+  const drop = waiting.filter((id) => list.includes(id) || removed.includes(id));
+  const start = startsAt(b, now);
+  if (start && ms(now) >= start.getTime()) return {moves: [], drop};
+  const moves = [];
+  let g = b;
+  for (const uid of waiting) {
+    if (drop.includes(uid)) continue;
+    if (roomLeft(g, courtMax) <= 0) break;
+    const team = teamGap(g, courtMax);
+    const name = String((b.waitNames || {})[uid] || (b.roster || {})[uid] || "שחקן").slice(0, 40);
+    moves.push({uid, name, team, open: (b.waitOpen || {})[uid] === true});
+    const attending = {...(g.attending || {})};
+    delete attending[uid];
+    g = {...g, playerIds: idsOf(g).includes(uid) ? idsOf(g) : [...idsOf(g), uid], attending,
+      teams: team ? {...(g.teams || {}), [uid]: team} : g.teams};
+  }
+  return {moves, drop};
+}
+
+/**
+ * Why [uid] can't go on [b]'s waiting list, or null. "waiting": on it
+ * already; "in": on the list; "room": there's a spot, join (or answer)
+ * instead; "wait_full": five are waiting.
+ */
+function waitProblem(b, uid, {now, member = true, blocked = false, declined = false, courtMax = DEFAULT_MAX} = {}) {
+  if (!member) return "guest";
+  if (!b) return "gone";
+  if (waitingOf(b).includes(uid)) return "waiting";
+  const start = startsAt(b, now);
+  if (start && ms(now) >= start.getTime()) return "started";
+  if (uid !== b.userId && ((b.removedIds || []).includes(uid) || blocked || declined)) return "refused";
+  if (onList(b).includes(uid) || (uid === b.userId && !idsOf(b).includes(uid))) return "in";
+  if (freeSpots(b, courtMax) > 0) return "room";
+  if (waitingOf(b).length >= WAIT_MAX) return "wait_full";
+  return null;
+}
+
+/** A move up is pushed now: outside 23:00 - 08:00, or the game starts within three hours. */
+function pushNow(b, now) {
+  if (!isQuiet(new Date(ms(now)))) return true;
+  const start = startsAt(b, now);
+  return !!start && start.getTime() - ms(now) <= NIGHT_PUSH_WITHIN;
+}
 
 // ---------- the link's secret and the code ----------
 /** 16 random bytes, base64url: 22 characters. */
@@ -143,8 +252,7 @@ function joinProblem(b, uid, {now, member = true, blocked = false, declined = fa
   const end = endsAt(b, now);
   if (end && ms(now) >= end.getTime()) return "past";
   if ((b.removedIds || []).includes(uid) || blocked || declined) return "refused";
-  const max = typeof b.maxPlayers === "number" ? b.maxPlayers : DEFAULT_MAX;
-  if (idsOf(b).length >= max) return "full";
+  if (freeSpots(b, courtMax) <= 0) return "full";
   return null;
 }
 
@@ -168,6 +276,24 @@ function openSettings(b, {missing, note}, courtMax = DEFAULT_MAX) {
   const text = String(note || "").replace(/\s+/g, " ").trim();
   if (text.length > OPEN_NOTE_MAX) return null;
   return {missing: n, note: text};
+}
+
+/**
+ * On, or closed because the game itself filled up (openGame.keepRequests,
+ * not just the missing players found): the requests sent still wait for
+ * an answer, until two hours before.
+ */
+const takesRequests = (b) => !!(b && b.openGame && (openOn(b) || (b.openGame.closedBy === "full" && b.openGame.keepRequests === true)));
+
+/**
+ * The organizer can still answer requests: the open game is on, or it
+ * closed because the game filled up (a yes then puts the player on the
+ * waiting list), until two hours before.
+ */
+function requestsOpen(b, now) {
+  if (!takesRequests(b)) return false;
+  const start = startsAt(b, now);
+  return !!start && start.getTime() - ms(now) > CLOSES_BEFORE;
 }
 
 /** Why an open game closes now, or null: full, two hours before, or over. */
@@ -197,9 +323,10 @@ function openCard(b, {city = "", venueName = "", now}) {
     note: String((b.openGame || {}).note || ""),
     organizerId: b.userId || "",
     organizerName: first(b.userName),
-    players: idsOf(b).length,
+    players: onList(b).length,
     maxPlayers: maxOf(b),
-    status: openOn(b) ? "open" : "closed",
+    // "full": out of Discover, but the requests already sent still wait for an answer.
+    status: openOn(b) ? "open" : requestsOpen(b, now) ? "full" : "closed",
   };
 }
 
@@ -365,6 +492,29 @@ const noShowPush = (b, bookingId) => ({
   tag: `open-missed-${bookingId}`, link: roomLink(bookingId),
 });
 
+const TEAM_LINE = {A: "נכנסת לקבוצה א׳", B: "נכנסת לקבוצה ב׳", C: "נכנסת לקבוצה ג׳ · על הספסל"};
+
+/** To the player who moved up ([place]: still waiting past three teams, else 0). */
+function movedUpPush(b, bookingId, {team = null, place = 0} = {}) {
+  const line = place > 0 ? `בהמתנה, מקום ${place}` : TEAM_LINE[team] || "";
+  return {title: "🎉 התפנה מקום! נכנסת למשחק", body: `${where(b)}${line ? ` · ${line}` : ""}. ענה "מגיע" כדי לשמור את המקום.`,
+    tag: `wait-${bookingId}`, link: roomLink(bookingId)};
+}
+
+/** To the organizer, once for everyone who moved up together. */
+function movedUpOrganizerPush(names, b, bookingId) {
+  const who = names.map(first).filter(Boolean);
+  const title = who.length > 1 ? `${who.join(", ")} עלו מרשימת ההמתנה` : `${who[0] || "שחקן"} עלה מרשימת ההמתנה`;
+  return {title, body: where(b), tag: `wait-org-${bookingId}`, link: roomLink(bookingId)};
+}
+
+/** The organizer said yes to a request when the game was full. */
+const waitApprovedPush = (b, bookingId, place) => ({
+  title: `אושרת · בהמתנה, מקום ${place}`,
+  body: `${where(b)}. המשחק מלא: כשמתפנה מקום תיכנס אוטומטית ותקבל הודעה.`,
+  tag: `open-answer-${bookingId}`, link: roomLink(bookingId),
+});
+
 const suspendedPush = (until) => {
   const p = israelParts(new Date(ms(until)));
   return {title: "בקשות למשחקים פתוחים מושהות", body: `אפשר לשלוח בקשות שוב מ-${p.d}/${p.m}.`, tag: "open-ban", link: APP_URL};
@@ -378,10 +528,11 @@ const reportPush = (r) => ({
 
 module.exports = {
   roomLink, nudgePush, requestPush, approvedPush, declinedPush, expiredPush, removedPush, noShowPush, suspendedPush,
-  reportPush, REASONS,
+  reportPush, REASONS, movedUpPush, movedUpOrganizerPush, waitApprovedPush, TEAM_LINE,
   OPEN_MISSING_MAX, OPEN_NOTE_MAX, MESSAGE_MIN, MESSAGE_MAX, OPEN_REQUESTS_MAX, CLOSES_BEFORE, DISCOVER_DAYS,
-  NO_SHOW_WINDOW, NO_SHOW_COUNT, NO_SHOW_BAN, SUSPEND, CODE_TRIES, NUDGE_FROM_HOUR, DEFAULT_MAX,
+  NO_SHOW_WINDOW, NO_SHOW_COUNT, NO_SHOW_BAN, SUSPEND, CODE_TRIES, NUDGE_FROM_HOUR, DEFAULT_MAX, WAIT_MAX, NIGHT_PUSH_WITHIN,
   ms, idsOf, onList, endsAt, missingForTwoTeams, roomLeft, maxOf,
+  waitingOf, freeSpots, noRoom, pastTeams, waitingLine, waitPlace, teamGap, promotions, waitProblem, pushNow, requestsOpen, takesRequests,
   newToken, tokenMatches, newCode, isCode, codeWait, withFail,
   joinProblem, openOn, openProblem, openSettings, closeReason, openCard,
   cleanMessage, messageOk, overlaps, requestProblem,

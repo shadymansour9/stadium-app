@@ -34,6 +34,49 @@ Map<String, String> bookingAttendance(Map<String, dynamic> b) =>
 int bookingMaxPlayers(Map<String, dynamic> b) =>
     (b['maxPlayers'] as num?)?.toInt() ?? courtMaxPlayers(stadiumById((b['stadiumId'] as String?) ?? ''));
 
+// ---------- the waiting list ----------
+// A full game takes up to [kWaitMax] more on a waiting list, in sign-up
+// order (waitIds, names in waitNames). Only the server writes it
+// (functions/waitlist.js): when a spot frees up the first in line moves up,
+// into the game with no answer yet (movedUp). "Not coming" frees the spot.
+
+const int kWaitMax = 5;
+
+/// Players on the list who hold a spot (everyone but "not coming"), in sign-up order.
+List<String> bookingOnList(Map<String, dynamic> b) {
+  final att = bookingAttendance(b);
+  return [for (final id in bookingRoster(b).keys) if (att[id] != kAttendNo) id];
+}
+
+/// Who waits for a spot, in sign-up order (not those on the list).
+List<String> bookingWaitIds(Map<String, dynamic> b) {
+  final list = bookingOnList(b).toSet();
+  final out = <String>[];
+  for (final id in (b['waitIds'] as List?) ?? const []) {
+    final s = '$id';
+    if (s.isNotEmpty && !out.contains(s) && !list.contains(s)) out.add(s);
+  }
+  return out;
+}
+
+/// uid -> name of the players waiting.
+Map<String, String> bookingWaitNames(Map<String, dynamic> b) {
+  final names = ((b['waitNames'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
+  final roster = bookingRoster(b);
+  return {for (final id in bookingWaitIds(b)) id: names[id] ?? roster[id] ?? tr('שחקן', 'Player')};
+}
+
+/// No spot for anyone new, nor to take back after "not coming": the waiting list comes first.
+bool bookingNoRoom(Map<String, dynamic> b) =>
+    bookingMaxPlayers(b) - bookingOnList(b).length - bookingWaitIds(b).length <= 0;
+
+/// Players who moved up from the waiting list and haven't answered yet.
+List<String> movedUpWaiting(Map<String, dynamic> b) {
+  final moved = ((b['movedUp'] as Map?) ?? const {}).keys.map((k) => '$k').toSet();
+  final att = bookingAttendance(b);
+  return [for (final id in bookingRoster(b).keys) if (moved.contains(id) && !att.containsKey(id)) id];
+}
+
 /// The game is over.
 bool bookingOver(Map<String, dynamic> b, DateTime now) {
   final start = bookingStart(b);

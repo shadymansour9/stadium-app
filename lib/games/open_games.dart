@@ -64,7 +64,7 @@ int missingForTwoTeams(Map<String, dynamic> b) {
 }
 
 /// Places left on the list.
-int roomLeft(Map<String, dynamic> b) => max(0, bookingMaxPlayers(b) - _ids(b).length);
+int roomLeft(Map<String, dynamic> b) => max(0, bookingMaxPlayers(b) - bookingOnList(b).length);
 
 /// What the organizer's switch starts at: the players missing for two teams,
 /// at least 1, no more than 10 or the places left (0: nothing to open).
@@ -248,6 +248,10 @@ String openProblemText(String code, {int? wait, DateTime? until}) => switch (cod
   'overlap' => tr('יש לך משחק אחר באותה שעה', 'You have another game at that time'),
   'message' => tr('כתוב כמה מילים על עצמך (5 תווים לפחות)', 'Write a few words about yourself (5 characters or more)'),
   'full' => tr('המשחק מלא', 'The game is full'),
+  'wait_full' => tr('המשחק מלא וגם רשימת ההמתנה מלאה', 'The game is full, and so is the waiting list'),
+  'waiting' => tr('אתה כבר ברשימת ההמתנה', "You're on the waiting list already"),
+  'started' => tr('המשחק כבר התחיל', 'The game has started'),
+  'room' => tr('התפנה מקום, אפשר להצטרף', 'A spot is free, you can join'),
   'past' => tr('המשחק כבר נגמר', 'This game is over'),
   'gone' => tr('המשחק בוטל', 'This game was cancelled'),
   'bad_link' => tr('הקישור הזה לא תקין או ישן. בקשו מהמארגן קישור חדש', 'This link is wrong or old. Ask the organizer for a new one'),
