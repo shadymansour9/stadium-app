@@ -45,14 +45,14 @@ void main() {
     });
   }
 
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    testWidgets('login offers Apple only on iPhone (${platform.name})', (tester) async {
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android, TargetPlatform.windows]) {
+    testWidgets('login offers Apple on iPhone and Android, not desktop (${platform.name})', (tester) async {
       debugDefaultTargetPlatformOverride = platform;
       await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: const LoginScreen()));
       final google = find.text('המשך עם Google');
       final apple = find.text('המשך עם Apple');
       expect(google, findsOneWidget);
-      if (platform == TargetPlatform.iOS) {
+      if (platform != TargetPlatform.windows) {
         expect(tester.getTopLeft(apple).dy, greaterThan(tester.getTopLeft(google).dy));
         Size button(Finder f) => tester.getSize(find.ancestor(of: f, matching: find.byType(BrandButton)));
         expect(button(apple), button(google)); // Apple: no smaller than the others
