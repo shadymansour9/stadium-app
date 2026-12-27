@@ -65,6 +65,23 @@ service cloud.firestore {
       return !('maxPlayers' in request.resource.data)
         || request.resource.data.players.size() <= request.resource.data.maxPlayers;
     }
+    // A change to a game never grows its list (noOneAdded): players who said
+    // "not coming" stay on it while others take their spots (the waiting
+    // list), so the names may be more than the limit.
+    function withinMaxPlayersOnUpdate() {
+      return withinMaxPlayers()
+        || request.resource.data.get('players', []).size() <= resource.data.get('players', []).size();
+    }
+    // "Not coming" frees the spot. While the game is full (the server's
+    // flag, bookings/{id}.full), the player can't take it back by changing
+    // the answer: they go on the waiting list (functions/waitlist.js).
+    function comebackOk() {
+      let was = resource.data.get('attending', {}).get(request.auth.uid, '');
+      let now = request.resource.data.get('attending', {}).get(request.auth.uid, '');
+      return was != 'no' || now == 'no'
+        || !(request.auth.uid in request.resource.data.get('playerIds', []))
+        || resource.data.get('full', false) != true;
+    }
     // After 3 "didn't show up" marks a player books through the court only.
     function notBlockedForNoShows() {
       return !exists(/databases/$(database)/documents/users/$(request.auth.uid))
@@ -133,9 +150,13 @@ service cloud.firestore {
     // Written only by the server: the link's token after the booking is
     // made, the open game (opened and closed through the server, which
     // checks the time and the numbers), who came in through it, who the
-    // organizer took out, the "didn't come" marks and the day-before nudge.
+    // organizer took out, the "didn't come" marks, the day-before nudge,
+    // and the waiting list of a full game (who waits, their names, who
+    // asked through the open game, who moved up, the full flag and the
+    // pushes held back by the night).
     function bookingServerFields() {
-      return ['joinToken', 'openGame', 'openJoined', 'removedIds', 'missed', 'openNudgeSent'];
+      return ['joinToken', 'openGame', 'openJoined', 'removedIds', 'missed', 'openNudgeSent',
+        'waitIds', 'waitNames', 'waitOpen', 'movedUp', 'full', 'waitPushDue'];
     }
     // A new booking may carry its link's token (the app makes it, so the
     // link can be shared at once); the server adds one when it's missing.
@@ -154,6 +175,8 @@ service cloud.firestore {
         resource == null
         || resource.data.get('userId', '') == request.auth.uid
         || request.auth.uid in resource.data.get('playerIds', [])
+        // On the waiting list: the room shows them their place.
+        || request.auth.uid in resource.data.get('waitIds', [])
         || isAdmin()
         || managesStadium(resource.data.get('stadiumId', ''))
       );
@@ -172,13 +195,13 @@ service cloud.firestore {
       allow update: if isMember() && teamsOk(resource.data) && drawFieldsOk() && noOneAdded()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(bookingServerFields()) && (
         // The booker runs the game, but answers "coming?" only for themselves.
-        (resource.data.userId == request.auth.uid && ownEntryOnly('attending') && attendingOk() && removedOnlySelf())
+        (resource.data.userId == request.auth.uid && ownEntryOnly('attending') && attendingOk() && removedOnlySelf() && comebackOk())
         || isAdmin()
         || managesStadium(resource.data.get('stadiumId', ''))
         // A player in the game: their own answer, or leaving.
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'playerIds', 'roster', 'attending'])
-            && ownEntryOnly('roster') && ownEntryOnly('attending') && attendingOk() && removedOnlySelf())
-      ) && (isAdmin() || (withinMaxPlayers() && maxPlayersUnchanged()))
+            && ownEntryOnly('roster') && ownEntryOnly('attending') && attendingOk() && removedOnlySelf() && comebackOk())
+      ) && (isAdmin() || (withinMaxPlayersOnUpdate() && maxPlayersUnchanged()))
         // Paid / not paid is the court admin's call, not the player's.
         && (isAdmin() || managesStadium(resource.data.get('stadiumId', ''))
             || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['paymentStatus', 'paidAt', 'paidAmount', 'paidBy', 'noShow']));

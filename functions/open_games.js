@@ -4,11 +4,16 @@
 // The decisions are in open_logic.js; tested on the emulator in
 // open_games.test.js. [push]: (uids, msg) => Promise, from index.js.
 //
-//   bookings/{id}.openGame          {on, missing, note, at, closedBy}
+//   bookings/{id}.openGame          {on, missing, note, at, closedBy, keepRequests}
+//                                   (keepRequests: closed because the game filled up;
+//                                   the requests sent wait, a yes puts them on the
+//                                   waiting list, waitlist.js)
 //   bookings/{id}.openJoined        {uid: true} came in through the open game
 //   bookings/{id}.removedIds        taken out by the organizer
 //   bookings/{id}.missed            {uid: true} "didn't come", after the game
-//   open_games/{id}                 the public card (onBookingOpen keeps it)
+//   open_games/{id}                 the public card (onBookingOpen keeps it):
+//                                   status open, full (out of Discover, requests
+//                                   kept) or closed
 //   open_games/{id}/requests/{uid}  the request, seen by its player and the organizer
 //   users/{uid}/join_requests/{id}  the player's own list
 //   users/{uid}.openNoShows, openSuspendedUntil, openBanUntil, openBanReason
@@ -104,14 +109,19 @@ async function onBookingOpen(db, id, before, after, now, push) {
   if (!after.openGame) return;
   const reason = o.closeReason(after, now);
   if (reason) {
-    // Closes now; the write comes back here and does the rest.
-    await db.collection("bookings").doc(id).update({openGame: {...after.openGame, on: false, closedBy: reason, closedAt: stamp(now)}});
+    // Closes now; the write comes back here and does the rest. A game that
+    // filled up keeps the requests sent (a yes puts them on the waiting list).
+    await db.collection("bookings").doc(id).update({openGame: {...after.openGame, on: false, closedBy: reason, closedAt: stamp(now),
+      keepRequests: reason === "full" && o.roomLeft(after) <= 0}});
     return;
   }
   const info = await courtInfo(db, after.stadiumId);
   const card = o.openCard({...after, sport: after.sport || info.sport}, {city: info.city, venueName: info.venueName, now});
   await cardRef.set({...card, updatedAt: stamp(now)});
-  if (o.openOn(before || {}) && !o.openOn(after)) await expirePending(db, id, after, now, push);
+  // Closed because the game filled up: the requests sent wait for the
+  // organizer (a yes puts them on the waiting list), until two hours before.
+  const keptTooLong = !o.openOn(after) && o.takesRequests(after) && !o.requestsOpen(after, now);
+  if ((o.takesRequests(before) && !o.takesRequests(after)) || keptTooLong) await expirePending(db, id, after, now, push);
 }
 
 /** Requests still waiting for a game that closed: expired, each player told. */
@@ -225,10 +235,12 @@ async function cancelRequest(db, auth, {bookingId}, now) {
 
 /**
  * Yes: the player goes on the list (no answer to "coming?" yet: they're
- * asked), one fewer is missing, and the game closes when none is.
+ * asked), one fewer is missing, and the game closes when none is. A full
+ * game refuses with "full"; with [waitlist] true the player goes on its
+ * waiting list instead (and moves up from there, waitlist.js).
  * No: the player is told politely and can't ask for this game again.
  */
-async function answerRequest(db, auth, {bookingId, uid, approve}, now, {push, FieldValue} = {}) {
+async function answerRequest(db, auth, {bookingId, uid, approve, waitlist}, now, {push, FieldValue} = {}) {
   const who = caller(auth);
   if (!goodId(uid)) throw new Refused("gone");
   const ref = bookingRef(db, bookingId);
@@ -244,8 +256,20 @@ async function answerRequest(db, auth, {bookingId, uid, approve}, now, {push, Fi
       tx.set(mineRef(db, uid, bookingId), {status: "declined", answeredAt: stamp(now)}, {merge: true});
       return {b, approved: false};
     }
-    if (!o.openOn(b) || o.closeReason(b, now)) throw new Refused("closed");
+    if (!o.requestsOpen(b, now)) throw new Refused("closed");
     const problem = o.joinProblem(b, uid, {now});
+    if (problem === "full" && waitlist === true) {
+      const wait = o.waitProblem(b, uid, {now});
+      if (wait && wait !== "waiting") throw new Refused(wait === "room" ? "full" : wait);
+      const next = wait ? b : {...b, waitIds: [...(b.waitIds || []), uid]};
+      if (!wait) {
+        tx.update(ref, {waitIds: FieldValue.arrayUnion(uid), [`waitNames.${uid}`]: String(req.name || "שחקן").slice(0, 40),
+          [`waitOpen.${uid}`]: true, full: o.noRoom(next)});
+      }
+      tx.update(r.ref, {status: "approved", waiting: true, answeredAt: stamp(now)});
+      tx.set(mineRef(db, uid, bookingId), {status: "approved", waiting: true, answeredAt: stamp(now)}, {merge: true});
+      return {b, approved: true, place: o.waitPlace(next, uid)};
+    }
     if (problem && problem !== "in") throw new Refused(problem);
     if (problem === "in") {
       // Already came in another way (a friend's link): nothing to add.
@@ -254,17 +278,27 @@ async function answerRequest(db, auth, {bookingId, uid, approve}, now, {push, Fi
       return {b, approved: true};
     }
     const left = (Number(b.openGame.missing) || 0) - 1;
-    const done = left <= 0 || o.roomLeft(b) - 1 <= 0;
+    const full = o.roomLeft(b) - 1 <= 0;
+    // Answering a request kept after the game filled up: it stays closed.
+    const done = o.openOn(b) && (left <= 0 || full);
     const name = String(req.name || "שחקן").slice(0, 40);
+    const next = {...b, playerIds: [...o.idsOf(b), uid]};
     tx.update(ref, {
       players: FieldValue.arrayUnion(name), playerIds: FieldValue.arrayUnion(uid), [`roster.${uid}`]: name,
       [`openJoined.${uid}`]: true,
-      openGame: {...b.openGame, missing: Math.max(0, left), ...(done ? {on: false, closedBy: "full", closedAt: stamp(now)} : {})},
+      openGame: {...b.openGame, missing: Math.max(0, left), ...(done ? {on: false, closedBy: "full", closedAt: stamp(now), keepRequests: full} : {})},
+      full: o.noRoom(next),
     });
     tx.update(r.ref, {status: "approved", answeredAt: stamp(now)});
     tx.set(mineRef(db, uid, bookingId), {status: "approved", answeredAt: stamp(now)}, {merge: true});
     return {b, approved: true};
   });
+  if (result.approved && result.place) {
+    await push([uid], o.waitApprovedPush(result.b, bookingId, result.place));
+    await note(db, uid, `אושרת · בהמתנה, מקום ${result.place}`,
+      `${result.b.stadiumName} · ${result.b.date} ${result.b.time}. המשחק מלא: כשמתפנה מקום תיכנס אוטומטית.`, now);
+    return {status: "waiting", place: result.place};
+  }
   if (result.approved) {
     await push([uid], o.approvedPush(result.b, bookingId));
     await note(db, uid, "אושרת למשחק", `${result.b.stadiumName} · ${result.b.date} ${result.b.time}. ענה "מגיע" בחדר המשחק.`, now);
@@ -275,8 +309,8 @@ async function answerRequest(db, auth, {bookingId, uid, approve}, now, {push, Fi
 }
 
 /**
- * The organizer takes a player out of the game. They can't come back in
- * through a link or a request (removedIds).
+ * The organizer takes a player out of the game, or off its waiting list.
+ * They can't come back in through a link or a request (removedIds).
  */
 async function removePlayer(db, auth, {bookingId, uid}, now, {push, FieldValue} = {}) {
   const who = caller(auth);
@@ -290,6 +324,14 @@ async function removePlayer(db, auth, {bookingId, uid}, now, {push, FieldValue} 
     if (uid === who.uid) throw new Refused("not_organizer");
     const ids = o.idsOf(g);
     const at = ids.indexOf(uid);
+    const waiting = (g.waitIds || []).includes(uid);
+    const offWaitlist = waiting ? {waitIds: FieldValue.arrayRemove(uid), [`waitNames.${uid}`]: FieldValue.delete(),
+      [`waitOpen.${uid}`]: FieldValue.delete()} : {};
+    if (at < 0 && waiting) {
+      tx.update(ref, {...offWaitlist, removedIds: FieldValue.arrayUnion(uid),
+        full: o.noRoom({...g, waitIds: (g.waitIds || []).filter((u) => u !== uid)})});
+      return g;
+    }
     if (at < 0) throw new Refused("not_in");
     // One name off the list: theirs from the roster, else the one at their place.
     const players = [...(g.players || [])];
@@ -299,6 +341,7 @@ async function removePlayer(db, auth, {bookingId, uid}, now, {push, FieldValue} 
     tx.update(ref, {
       players, playerIds: ids.filter((id) => id !== uid),
       [`roster.${uid}`]: FieldValue.delete(), [`attending.${uid}`]: FieldValue.delete(), [`teams.${uid}`]: FieldValue.delete(),
+      [`movedUp.${uid}`]: FieldValue.delete(), ...offWaitlist,
       removedIds: FieldValue.arrayUnion(uid),
     });
     return g;
@@ -400,7 +443,7 @@ async function handleReport(db, auth, {reportId, suspend}, now, {push} = {}) {
  * [bookingsOn]: (["d/M"]) => bookings with ids; [tomorrow]: "d/M".
  */
 async function openGamesTick(db, now, {push, bookingsOn, tomorrow}) {
-  const due = await db.collection("open_games").where("status", "==", "open")
+  const due = await db.collection("open_games").where("status", "in", ["open", "full"])
     .where("startAt", "<=", new Date(o.ms(now) + o.CLOSES_BEFORE)).get();
   let closed = 0;
   for (const d of due.docs) {
@@ -412,6 +455,8 @@ async function openGamesTick(db, now, {push, bookingsOn, tomorrow}) {
     }
     const b = snap.data();
     if (!o.openOn(b)) {
+      // Filled up earlier: the requests it kept expire now.
+      if (d.data().status === "full") await expirePending(db, d.id, b, now, push);
       await d.ref.set({status: "closed"}, {merge: true});
       continue;
     }

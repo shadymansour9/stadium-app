@@ -20,6 +20,9 @@
 //   on booking  onBookingCreated / onBookingUpdated - the booker gets an email and a
 //               push that it is set, the court admin a push; the booker hears when
 //               someone joins; no-show counting.
+//   on booking  onBookingWaitlist - a full game's waiting list: when a spot frees up
+//               the first in line moves up and hears it (waitlist.js); at night
+//               the push waits for openGamesTick (unless the game is within 3 hours).
 // Reminders, cancellations, freed times and the waitlist also go out as push
 // notifications (push.js) to devices that turned them on.
 // A booking that got the evening reminder is marked reminderSentFor: "<d/M>",
@@ -56,6 +59,8 @@ const notify = require("./notify");
 const teams = require("./teams");
 const joins = require("./joins");
 const openGames = require("./open_games");
+const waitlist = require("./waitlist");
+const openLogic = require("./open_logic");
 const {onCall, HttpsError} = require("firebase-functions/v2/https");
 
 admin.initializeApp();
@@ -477,13 +482,16 @@ exports.onBookingUpdated = onDocumentUpdated(
     }
 
     const was = new Set(before.playerIds || []);
-    // Players the organizer just approved (open games) aren't news to them.
+    // Players the organizer just approved (open games) aren't news to them,
+    // nor those who moved up from the waiting list (waitlist.js tells them).
     const approved = (u) => (after.openJoined || {})[u] === true && (before.openJoined || {})[u] !== true;
-    const joinedIds = (after.playerIds || []).filter((u) => !was.has(u) && u !== after.userId && !approved(u));
+    const movedUp = (u) => (before.waitIds || []).includes(u);
+    const joinedIds = (after.playerIds || []).filter((u) => !was.has(u) && u !== after.userId && !approved(u) && !movedUp(u));
     if (joinedIds.length && after.userId && after.userId !== "manual" && isUpcoming(after.date, after.time)) {
       const oldNames = new Set(before.players || []);
       const names = (after.players || []).filter((n) => !oldNames.has(n));
-      const count = (after.players || []).length;
+      // Who holds a spot: "not coming" doesn't.
+      const count = openLogic.onList(after).length;
       await push([after.userId], {
         title: `⚽ ${names.join(", ") || "שחקן"} הצטרף למשחק שלך`,
         body: `${after.stadiumName} · ${after.date} ${after.time} · ${count}${after.maxPlayers ? "/" + after.maxPlayers : ""} שחקנים`,
@@ -1328,6 +1336,8 @@ const callable = (fn) => onCall({cors: true}, async (req) => {
 exports.joinGame = callable(joins.joinGame);
 exports.previewByCode = callable(joins.previewByCode);
 exports.newJoinLink = callable(joins.newJoinLink);
+exports.joinWaitlist = callable(waitlist.joinWaitlist);
+exports.leaveWaitlist = callable(waitlist.leaveWaitlist);
 exports.setOpenGame = callable(openGames.setOpenGame);
 exports.requestToJoin = callable(openGames.requestToJoin);
 exports.cancelRequest = callable(openGames.cancelRequest);
@@ -1348,15 +1358,30 @@ exports.onBookingWrittenOpen = onDocumentWritten("bookings/{bookingId}", async (
   await openGames.onBookingOpen(db, event.params.bookingId, before, after, now, push);
 });
 
+// Every booking write: a spot that freed up (someone left, was taken out or
+// said "not coming", from any version of the app) goes to the first on the
+// waiting list, in a transaction, never past the limit (waitlist.js).
+exports.onBookingWaitlist = onDocumentWritten("bookings/{bookingId}", async (event) => {
+  const before = event.data.before.exists ? event.data.before.data() : null;
+  const after = event.data.after.exists ? event.data.after.data() : null;
+  const now = new Date(event.time || Date.now());
+  const moved = await waitlist.onBookingWaitlist(admin.firestore(), event.params.bookingId, before, after, now,
+    {push, FieldValue: admin.firestore.FieldValue});
+  if (moved.length) logger.info("moved up from the waiting list", {booking: event.params.bookingId, players: moved.length});
+});
+
 exports.onReportCreated = onDocumentCreated("reports/{reportId}", async (event) => {
   const r = event.data && event.data.data();
   if (r) await openGames.onReport(r, push, (email) => uidsByEmails([email]));
 });
 
 // Open games close two hours before; organizers missing players tomorrow
-// hear it once, from noon (never at night).
+// hear it once, from noon (never at night). Moves up from a waiting list
+// held back by the night are pushed in the morning.
 exports.openGamesTick = onSchedule({schedule: "*/15 * * * *", timeZone: "Asia/Jerusalem"}, async (event) => {
   const now = new Date(event.scheduleTime || Date.now());
   const done = await openGames.openGamesTick(admin.firestore(), now, {push, bookingsOn, tomorrow: israelDay(1, now).key});
   if (done.closed || done.nudged || done.dropped) logger.info("open games", done);
+  const moved = await waitlist.tick(admin.firestore(), now, {push});
+  if (moved) logger.info("waiting list pushes from the night", {players: moved});
 });

@@ -52,10 +52,18 @@ String _message(List<List<String>> blocks) {
 
 List<String> _numbered(List<String> names) => [for (final (i, n) in names.indexed) '${i + 1}. $n'];
 
+/// Who waits, in order: past three full teams, then the waiting list of
+/// the full game (not in the game yet).
+List<String> _waitingNames(Map<String, dynamic> b, Lineup l, List<String> Function(List<String>) names) {
+  final wait = bookingWaitNames(b);
+  return [...names(l.waiting), for (final id in bookingWaitIds(b)) shareName(wait[id] ?? '')];
+}
+
 /// Who's coming: the game, then coming (numbered, in sign-up order, out of
-/// the game's limit), maybe, waiting (in order), no answer yet (players in the
-/// game who haven't answered, in sign-up order) and not coming. Empty
-/// sections are left out. Ends with the link to join and answer.
+/// the game's limit), maybe, waiting (in order: past three teams, then the
+/// waiting list), no answer yet (players in the game who haven't answered,
+/// in sign-up order) and not coming. Empty sections are left out. Ends with
+/// the link to join and answer.
 String attendanceText(Map<String, dynamic> b, {required String link, String venue = ''}) {
   final l = lineupOf(b);
   final roster = bookingRoster(b);
@@ -63,11 +71,12 @@ String attendanceText(Map<String, dynamic> b, {required String link, String venu
   // Past three full teams the screen shows the last ones as waiting.
   final placed = [for (final id in l.coming) if (!l.waiting.contains(id)) id];
   final max = bookingMaxPlayers(b);
+  final waiting = _waitingNames(b, l, names);
   return _message([
     [gameLine(b, venue: venue)],
     if (placed.isNotEmpty) [tr('מגיעים (${placed.length}/$max)', 'Coming (${placed.length}/$max)'), ..._numbered(names(placed))],
     if (l.maybe.isNotEmpty) [tr('אולי', 'Maybe'), ...names(l.maybe)],
-    if (l.waiting.isNotEmpty) [tr('בהמתנה', 'Waiting'), ..._numbered(names(l.waiting))],
+    if (waiting.isNotEmpty) [tr('בהמתנה', 'Waiting'), ..._numbered(waiting)],
     if (l.noAnswer.isNotEmpty) [tr('עוד לא ענו', 'No answer yet'), ...names(l.noAnswer)],
     if (l.out.isNotEmpty) [tr('לא מגיעים', 'Not coming'), ...names(l.out)],
     [tr('להצטרפות ולאישור הגעה:', 'Join and answer here:'), link],
@@ -88,12 +97,13 @@ String? lineupText(Map<String, dynamic> b, {String venue = '', bool racket = fal
   final roster = bookingRoster(b);
   List<String> names(List<String> ids) => [for (final id in ids) shareName(roster[id] ?? '')];
   final size = switch (l.size) { 5 => tr('חמישיות', 'fives'), 6 => tr('שישיות', 'sixes'), _ => tr('שביעיות', 'sevens') };
+  final waiting = _waitingNames(b, l, names);
   return _message([
     [gameLine(b, venue: venue), tr('הרכבים · $size', 'Teams · $size')],
     [teamName(kTeamA), ...names(l.a)],
     [teamName(kTeamB), ...names(l.b)],
     if (l.bench.isNotEmpty)
       ['${teamName(kTeamC)} · ${tr('על הספסל, עולה נגד המנצחת', 'on the bench, plays the winners')}', ...names(l.bench)],
-    if (l.waiting.isNotEmpty) [tr('בהמתנה', 'Waiting'), ..._numbered(names(l.waiting))],
+    if (waiting.isNotEmpty) [tr('בהמתנה', 'Waiting'), ..._numbered(waiting)],
   ]);
 }

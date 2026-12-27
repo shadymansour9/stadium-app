@@ -18,12 +18,14 @@ const kNames = ['יוסי', 'דני', 'רמי', 'עומר', 'טל', 'אבי', '�
 
 /// The booking's public copy (booking_slots): Thursday 24.12, 3 of 15 in.
 Map<String, dynamic> slot({List<String> ids = const ['o', 'p1', 'p2'], int? max = 15, String date = '24/12',
-    String time = '20:00 - 21:30', String organizer = 'יוסי'}) => {
+    String time = '20:00 - 21:30', String organizer = 'יוסי', int? listed, List<String>? waitIds}) => {
   'id': 'b1', 'stadiumId': 's1', 'stadiumName': 'מגרש 2', 'day': 'חמישי', 'date': date, 'time': time,
   'bookingCode': '4821', 'userId': 'o', 'userName': organizer,
   'players': [for (final (i, _) in ids.indexed) kNames[i % kNames.length]],
   'playerIds': ids,
   if (max != null) 'maxPlayers': max,
+  if (listed != null) 'listed': listed,
+  if (waitIds != null) 'waitIds': waitIds,
 };
 
 class FakeInvite extends InviteBackend {
@@ -45,6 +47,16 @@ class FakeInvite extends InviteBackend {
     sent.add(code.isNotEmpty ? 'code $code' : 'token $token');
     final err = fails?.call();
     if (err == null && code == '7777') joined?.call('other');
+    return err;
+  }
+  /// The waiting list of a full game: the place it puts them at, or the error.
+  int place = 1;
+  @override Future<String?> wait(Map<String, dynamic> b, {String token = '', String code = '',
+      void Function(String bookingId)? joined, void Function(int place)? waiting}) async {
+    answers.add('wait');
+    sent.add(code.isNotEmpty ? 'code $code' : 'token $token');
+    final err = fails?.call();
+    if (err == null) waiting?.call(place);
     return err;
   }
   @override Future<bool> account(BuildContext context) async => signsIn;
@@ -228,16 +240,39 @@ void main() {
       expect(find.text('ROOM b1 at open'), findsOneWidget);
     });
 
-    testWidgets('full: says so instead of the question', (tester) async {
+    testWidgets('full: the waiting list instead of the question', (tester) async {
       final api = await openInvite(tester, FakeInvite(booking: () => slot(ids: List.generate(15, (i) => 'x$i'))));
-      expect(find.text('המשחק מלא (15/15). אין מקום פנוי כרגע.'), findsOneWidget);
+      expect(find.text('המשחק מלא · להיכנס לרשימת ההמתנה?'), findsOneWidget);
       expect(find.text('להכניס אותך לרשימה?'), findsNothing);
       expect(find.text('כן, אני מגיע'), findsNothing);
       expect(find.text('אולי'), findsNothing);
+      await tester.tap(find.text('היכנס לרשימת ההמתנה'));
+      await tester.pumpAndSettle();
+      expect(api.answers, ['wait']);
+      expect(api.sent, ['token $kToken']);
+      expect(find.text('ROOM b1 joined wait'), findsOneWidget);
+    });
+
+    testWidgets('full, and five wait already: says so, the way Home', (tester) async {
+      final api = await openInvite(tester, FakeInvite(booking: () => slot(ids: List.generate(15, (i) => 'x$i'),
+        waitIds: List.generate(5, (i) => 'w$i'))));
+      expect(find.text('המשחק מלא (15/15), וגם רשימת ההמתנה מלאה.'), findsOneWidget);
+      expect(find.text('היכנס לרשימת ההמתנה'), findsNothing);
       await tester.tap(find.text('לדף הבית'));
       await tester.pumpAndSettle();
       expect(find.text('HOME'), findsOneWidget);
       expect(api.answers, isEmpty);
+    });
+
+    testWidgets('"not coming" frees a spot: the count is who holds one (listed), and whoever waits comes first', (tester) async {
+      // 15 on the list, two said no: 13 hold a spot, one waits: one spot is still free.
+      await openInvite(tester, FakeInvite(booking: () => slot(ids: List.generate(15, (i) => 'x$i'), listed: 13, waitIds: ['w0'])));
+      expect(find.text('כן, אני מגיע'), findsOneWidget);
+      expect(find.descendant(of: find.bySemanticsIdentifier('invite_count'), matching: find.text('13/15', findRichText: true)), findsOneWidget);
+      expect(inviteState(slot(ids: List.generate(15, (i) => 'x$i'), listed: 13, waitIds: ['w0', 'w1']), uid: 'me', now: now),
+        InviteState.full);
+      // On the waiting list already: straight to the room (it shows the place).
+      expect(inviteState(slot(waitIds: ['me']), uid: 'me', now: now), InviteState.inGame);
     });
 
     testWidgets('cancelled: a message and the way Home', (tester) async {
@@ -273,17 +308,18 @@ void main() {
       expect(pendingJoinBookingId, 'b1');
     });
 
-    testWidgets('someone took the last spot meanwhile: the error, then full', (tester) async {
+    testWidgets('someone took the last spot meanwhile: the game as it is now, with its waiting list', (tester) async {
       var ids = ['o', 'p1', 'p2'];
       final api = await openInvite(tester, FakeInvite(booking: () => slot(ids: ids), fails: () {
         ids = List.generate(15, (i) => 'x$i');
-        return 'ההזמנה מלאה (15/15)';
+        return openProblemText('full');
       }));
       await tester.tap(find.text('כן, אני מגיע'));
       await tester.pumpAndSettle();
       expect(api.answers, ['yes']);
       expect(find.textContaining('ROOM'), findsNothing);
-      expect(find.text('המשחק מלא (15/15). אין מקום פנוי כרגע.'), findsOneWidget);
+      expect(find.text(openProblemText('full')), findsOneWidget, reason: 'only the card says it: no error on top');
+      expect(find.text('המשחק מלא · להיכנס לרשימת ההמתנה?'), findsOneWidget);
     });
 
     group("the link's secret", () {

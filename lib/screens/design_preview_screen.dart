@@ -19,7 +19,7 @@ import 'match_preview_screen.dart';
 
 /// The preview page for a route name: /design-preview, or a screen
 /// fixture (/design-preview/home, home-yes, home-no, home-nogame,
-/// home-guest, home-open, home-nogame-open, booking, match and its variants, invite, invite-old,
+/// home-guest, home-open, home-nogame-open, booking, match and its variants, invite, invite-old, invite-full,
 /// discover, discover-empty, join, reports, blocked; add /en for English).
 Widget designPreviewFor(String name) {
   final page = Uri.parse(name).pathSegments;
@@ -29,6 +29,9 @@ Widget designPreviewFor(String name) {
   if (page.length > 1 && page[1].startsWith('match')) return MatchPreviewScreen(variant: page[1]);
   if (page.length > 1 && page[1] == 'invite') {
     return const JoinInviteScreen(bookingId: 'preview', token: 'preview-token-0123456789', backend: PreviewInvite());
+  }
+  if (page.length > 1 && page[1] == 'invite-full') {
+    return const JoinInviteScreen(bookingId: 'preview', token: 'preview-token-0123456789', backend: PreviewInvite(full: true));
   }
   // A link from before links had a secret: the code field instead.
   if (page.length > 1 && page[1] == 'invite-old') return const JoinInviteScreen(bookingId: 'preview', backend: PreviewInvite());

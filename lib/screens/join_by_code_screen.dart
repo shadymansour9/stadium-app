@@ -14,12 +14,15 @@ import '../widgets/app_bars.dart';
 import '../games/game_page.dart';
 import '../games/discover_screen.dart';
 import '../games/open_games.dart' show openProblemText;
+import '../home/attendance.dart' show kWaitMax;
 import '../home/match_room.dart';
 import '../widgets/design/design.dart';
+import 'join_invite_screen.dart' show inviteCount, inviteFull, inviteLimit, inviteWaitIds;
 
 // ==================== JOIN BY CODE ====================
 // The Join tab: type a booking's 4-digit code. A shared link opens
-// JoinInviteScreen instead (no code to type).
+// JoinInviteScreen instead (no code to type). A full game offers its
+// waiting list.
 class JoinByCodeScreen extends StatefulWidget {
   /// For the design preview; the app uses Firestore.
   final DiscoverBackend? discover;
@@ -30,6 +33,8 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
   final _ctrl = TextEditingController();
   bool _loading=false; String _error='',_success='';
   Map<String,dynamic>? _booking; bool _joined=false;
+  /// On the game's waiting list: the place in line (0: not waiting).
+  int _waitPlace = 0;
   String get _myName => joinerName();
 
   @override
@@ -39,7 +44,9 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
   }
 
   void _show(Map<String, dynamic> data) {
-    setState(() { _booking=data; _joined=data['inGame'] == true; _loading=false; });
+    // In the game already (even past three teams): "you're in", not the waiting list's notice.
+    setState(() { _booking=data; _joined=data['inGame'] == true;
+      _waitPlace=_joined ? 0 : (data['waitPlace'] as num?)?.toInt() ?? 0; _loading=false; });
   }
 
   Future<void> _find() async {
@@ -61,12 +68,24 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
     }
   }
 
-  Future<void> _join() async {
+  /// [waitlist]: a full game puts them on its waiting list.
+  Future<void> _join({bool waitlist = false}) async {
     if (!await requireAccount(context) || !mounted) return;
     setState(() { _loading=true; _error=''; });
-    final err = await joinBooking(code: _ctrl.text.trim());
+    var place = 0;
+    final err = await joinBooking(code: _ctrl.text.trim(), waitlist: waitlist, waiting: (p) => place = p);
     if (!mounted) return;
+    // Someone took the last spot meanwhile: the full state below offers the waiting list.
+    if (err != null && err == openProblemText('full') && !waitlist) {
+      setState(() { _booking = {..._booking!, 'listed': inviteLimit(_booking!)}; _loading=false; });
+      return;
+    }
     if (err != null) { setState(() { _error=err; _loading=false; }); return; }
+    // On the waiting list: the notice below gives the place.
+    if (place > 0) {
+      setState(() { _waitPlace = place; _loading = false; });
+      return;
+    }
     final p = List<String>.from((_booking!['players'] as List?) ?? const []);
     final first = _myName.trim().split(' ').first;
     if (!p.contains(first)) p.add(first);
@@ -129,11 +148,33 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
             Text('${tr('מארגן', 'Organizer')}: ${b['userName'] ?? ''}', style: t.label),
             const SizedBox(height: AppSpace.s12),
             Semantics(identifier: 'join_players_count', container: true,
-              child: Text('${tr('שחקנים', 'Players')}: ${(b['players'] as List?)?.length ?? 0}/${b['maxPlayers'] ?? 15}',
+              child: Text('${tr('שחקנים', 'Players')}: ${inviteCount(b)}/${inviteLimit(b)}'
+                  '${inviteWaitIds(b).isEmpty ? '' : ' · ${tr('${inviteWaitIds(b).length} בהמתנה', '${inviteWaitIds(b).length} waiting')}'}',
                 style: t.bodyStrong.tabular)),
           ])),
           const SizedBox(height: AppSpace.s16),
-          if (_success.isEmpty && !_joined)
+          if (_waitPlace > 0) ...[
+            AppNotice(semanticsId: 'join_waiting', icon: Icons.hourglass_top_rounded,
+              text: tr('אתה בהמתנה, מקום $_waitPlace. כשמתפנה מקום תיכנס אוטומטית ותקבל הודעה.',
+                  "You're waiting, number $_waitPlace. When a spot frees up you're in automatically and told.")),
+            const SizedBox(height: AppSpace.s16),
+            PrimaryButton(label: tr('לחדר המשחק', 'Match room'), icon: Icons.groups_rounded, semanticsId: 'join_open_room',
+              onPressed: () => navigateTo(context, MatchRoomScreen(bookingId: b['id'] as String))),
+          ] else if (_success.isEmpty && !_joined && inviteFull(b)) ...[
+            if (inviteWaitIds(b).length >= kWaitMax)
+              AppNotice(semanticsId: 'join_full', icon: Icons.group_off_outlined,
+                text: tr('המשחק מלא, וגם רשימת ההמתנה מלאה.', 'The game is full, and so is the waiting list.'))
+            else ...[
+              Semantics(identifier: 'join_full', header: true, child: Text(
+                tr('המשחק מלא · להיכנס לרשימת ההמתנה?', 'The game is full · join the waiting list?'), style: t.h2)),
+              const SizedBox(height: AppSpace.s4),
+              Text(tr('כשמתפנה מקום, הראשון בהמתנה נכנס למשחק אוטומטית ומקבל הודעה.',
+                  'When a spot frees up, the first in line gets it automatically and is told.'), style: t.label),
+              const SizedBox(height: AppSpace.s16),
+              PrimaryButton(label: tr('היכנס לרשימת ההמתנה', 'Join the waiting list'), icon: Icons.hourglass_top_rounded,
+                semanticsId: 'join_waitlist', loading: _loading, onPressed: () => _join(waitlist: true)),
+            ],
+          ] else if (_success.isEmpty && !_joined)
             PrimaryButton(label: tr('הצטרף למשחק', 'Join the game'), loading: _loading, onPressed: _join),
           if (_success.isEmpty && _joined) ...[
             AppNotice(tone: StatusTone.accent, icon: Icons.check_circle_outline_rounded,

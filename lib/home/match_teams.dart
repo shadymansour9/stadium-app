@@ -146,6 +146,23 @@ Lineup lineupOf(Map<String, dynamic> b) {
   );
 }
 
+/// Coming, but past three full teams: they wait on the bench (before the
+/// draw, the last to sign up). Racket games: nobody.
+List<String> pastTeams(Map<String, dynamic> b, {bool racket = false}) {
+  if (racket) return const [];
+  final l = lineupOf(b);
+  return l.drawn ? l.waiting : l.coming.skip(l.size * 3).toList();
+}
+
+/// Everyone waiting, as players see it ("בהמתנה, מקום X"): past three teams
+/// first, then the waiting list of the full game, in sign-up order.
+List<String> waitingLine(Map<String, dynamic> b, {bool racket = false}) =>
+    [...pastTeams(b, racket: racket), ...bookingWaitIds(b)];
+
+/// [uid]'s number in [waitingLine], or 0.
+int waitPlace(Map<String, dynamic> b, String uid, {bool racket = false}) =>
+    waitingLine(b, racket: racket).indexOf(uid) + 1;
+
 /// What the room says to a player who just joined from a link.
 enum JoinedKind {
   /// On the list: [JoinedNote.place] of [JoinedNote.of].

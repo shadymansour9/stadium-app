@@ -19,12 +19,14 @@ String joinerName() {
 /// [token]) or a typed [code], with their [answer] to "coming?" when there
 /// is one. Null when it worked (or they were in already), else what to
 /// show. [joined] gets the id of the game they're in (a code may be for
-/// another game than the link's).
-Future<String?> joinBooking({String? bookingId, String? token, String? code, String? answer,
-    void Function(String bookingId)? joined}) async {
+/// another game than the link's). With [waitlist], a full game puts them
+/// on its waiting list: [waiting] gets their place in line.
+Future<String?> joinBooking({String? bookingId, String? token, String? code, String? answer, bool waitlist = false,
+    void Function(String bookingId)? joined, void Function(int place)? waiting}) async {
   try {
-    final id = await server.joinGameCall(bookingId: bookingId, token: token, code: code, answer: answer);
-    if (id.isNotEmpty) joined?.call(id);
+    final r = await server.joinGameCall(bookingId: bookingId, token: token, code: code, answer: answer, waitlist: waitlist);
+    if (r.bookingId.isNotEmpty) joined?.call(r.bookingId);
+    if (r.status == 'waiting') waiting?.call(r.place);
     return null;
   } catch (e) {
     // A refusal or a connection problem says what it is; anything else is ours.

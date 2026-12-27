@@ -16,6 +16,10 @@
 #   - Open games and joins: a booking id is never enough to join (only the
 #     server adds players), older apps still answer and leave, requests,
 #     blocks and reports are seen only by who they belong to
+#   - The waiting list of a full game: who waits moves up when a spot frees
+#     up (never past the limit, even with two leaving at once), into the
+#     team with the gap, pushed now or in the morning; "not coming" can't
+#     take the spot back while the game is full
 name: Tests
 
 on:
@@ -55,4 +59,4 @@ jobs:
       - name: Run tests on the Firestore emulator
         run: >
           firebase emulators:exec --only firestore --project demo-stadium
-          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js && node functions/booking.test.js && node functions/notify.test.js && node functions/teams.test.js && node functions/picks.test.js && node functions/open_logic.test.js && node functions/joins.test.js && node functions/open_games.test.js"
+          "npm --prefix rules-test test && node functions/store.test.js && node functions/games.test.js && node functions/booking.test.js && node functions/notify.test.js && node functions/teams.test.js && node functions/picks.test.js && node functions/open_logic.test.js && node functions/joins.test.js && node functions/open_games.test.js && node functions/waitlist.test.js"

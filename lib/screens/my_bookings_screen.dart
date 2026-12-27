@@ -19,7 +19,9 @@ import '../games/game_page.dart';
 import '../home/match_room.dart';
 import '../home/price_split.dart';
 import '../widgets/design/design.dart';
-import '../services/server_calls.dart' show newJoinLink;
+import '../services/server_calls.dart' show newJoinLink, leaveWaitlist;
+import '../home/attendance.dart' show bookingOnList, bookingWaitIds;
+import '../home/match_teams.dart' show waitPlace;
 
 // ==================== MY BOOKINGS ====================
 class MyBookingsScreen extends StatefulWidget {
@@ -44,6 +46,8 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
     _future = Future.wait([
       col.where('userId', isEqualTo: user?.uid).get(),
       if (user != null) col.where('playerIds', arrayContains: user.uid).get(),
+      // Full games you wait for a spot in.
+      if (user != null) col.where('waitIds', arrayContains: user.uid).get(),
     ]).timeout(const Duration(seconds: 20));
   }
 
@@ -83,6 +87,24 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(tr('שגיאה בעזיבה', 'Error leaving')),
+        backgroundColor: colorError,
+      ));
+    }
+  }
+
+  Future<void> _leaveWaitlist(String docId) async {
+    try {
+      await leaveWaitlist(docId);
+      if (!mounted) return;
+      setState(_refresh);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('יצאת מרשימת ההמתנה', 'You left the waiting list')),
+        duration: const Duration(seconds: 2),
+      ));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(tr('שגיאה ביציאה מהרשימה', 'Error leaving the list')),
         backgroundColor: colorError,
       ));
     }
@@ -185,6 +207,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
     final t = context.text;
     final players = (b['players'] as List?) ?? const [];
     final isOrg = b['userId'] == user?.uid;
+    // Waiting for a spot: not in the game (or said "not coming" and waits to come back).
+    final waiting = !isPast && bookingWaitIds(b).contains(user?.uid) ? waitPlace(b, user?.uid ?? '') : 0;
+    final inGame = isOrg || ((b['playerIds'] as List?) ?? const []).contains(user?.uid);
     final code = '${b['bookingCode'] ?? ''}';
     final canCancel = !isPast && (start == null || start.difference(DateTime.now()).inHours >= 3);
     final mvp = isPast && mvpOpen(b, DateTime.now());
@@ -204,9 +229,12 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
         ])),
         const SizedBox(width: AppSpace.s8),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          StatusBadge(
-            label: isPast ? tr('הסתיים', 'Played') : isOrg ? tr('מארגן', 'Organizer') : tr('שחקן', 'Player'),
-            tone: !isPast && isOrg ? StatusTone.accent : StatusTone.neutral),
+          if (waiting > 0)
+            StatusBadge(label: tr('בהמתנה, מקום $waiting', 'Waiting, number $waiting'), tone: StatusTone.warning)
+          else
+            StatusBadge(
+              label: isPast ? tr('הסתיים', 'Played') : isOrg ? tr('מארגן', 'Organizer') : tr('שחקן', 'Player'),
+              tone: !isPast && isOrg ? StatusTone.accent : StatusTone.neutral),
           if (isOrg && code.isNotEmpty) Padding(padding: const EdgeInsetsDirectional.only(top: AppSpace.s4),
             child: Text(code, textDirection: TextDirection.ltr, style: t.label.tabular.copyWith(letterSpacing: 2))),
         ]),
@@ -219,7 +247,9 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
       if (players.isNotEmpty) ...[
         const SizedBox(height: AppSpace.s12),
         if (isPast) Text('${players.length}/${b['maxPlayers'] ?? 15} ${tr('שחקנים', 'players')}', style: t.label.tabular)
-        else playersFill(have: players.length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b)),
+        // Who holds a spot: "not coming" doesn't.
+        else playersFill(have: bookingOnList(b).length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b),
+          waiting: bookingWaitIds(b).length),
       ],
       if (isOrg && b['payMethod'] != null) ..._payment(id, b, isPast),
       const SizedBox(height: AppSpace.s16),
@@ -243,7 +273,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
         Expanded(child: CompactButton(label: tr('פרטים', 'Details'), icon: Icons.info_outline_rounded, semanticsId: 'booking_details_$id',
           onPressed: () => showBookingDetails(context, b))),
       ]),
-      if (!isPast) ...[
+      if (!isPast && !inGame) ...[
+        const SizedBox(height: AppSpace.s4),
+        TextButton(
+          style: TextButton.styleFrom(foregroundColor: c.danger),
+          onPressed: () => _leaveWaitlist(id),
+          child: Text(tr('לצאת מרשימת ההמתנה', 'Leave the waiting list'), style: t.label.copyWith(color: c.danger))),
+      ] else if (!isPast) ...[
         const SizedBox(height: AppSpace.s4),
         if (!canCancel)
           Padding(padding: const EdgeInsetsDirectional.only(top: AppSpace.s8), child: Text(

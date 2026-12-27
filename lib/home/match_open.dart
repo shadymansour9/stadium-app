@@ -13,7 +13,8 @@ import '../widgets/design/design.dart';
 // players ("פתוח לשחקנים נוספים": how many, a short note), answers the
 // players who ask (a card each: who they are, their numbers, their message,
 // אשר / דחה / וואטסאפ), takes a player out and, after the game, marks who
-// didn't come. All of it goes through the server (server_calls.dart).
+// didn't come. A yes when the game is full offers its waiting list. All of
+// it goes through the server (server_calls.dart).
 
 /// What the organizer does with an open game. [OpenGameActions.server]
 /// calls the server; the design preview and the tests keep it in memory.
@@ -24,8 +25,11 @@ class OpenGameActions {
   final Future<void> Function(String uid, bool missed) markMissed;
   /// A new secret for the game's link; returns it.
   final Future<String> Function() newLink;
+  /// Yes to a request when the game is full: the player goes on the waiting
+  /// list; returns their place. Null: not offered.
+  final Future<int> Function(String uid)? approveToWaitlist;
   const OpenGameActions({required this.setOpen, required this.answer, required this.remove, required this.markMissed,
-    required this.newLink});
+    required this.newLink, this.approveToWaitlist});
 
   factory OpenGameActions.server(String bookingId) => OpenGameActions(
     setOpen: (on, {missing, note}) => server.setOpenGame(bookingId, on: on, missing: missing, note: note),
@@ -33,6 +37,7 @@ class OpenGameActions {
     remove: (uid) => server.removePlayer(bookingId, uid),
     markMissed: (uid, missed) => server.markNoShow(bookingId, uid, missed: missed),
     newLink: () => server.newJoinLink(bookingId),
+    approveToWaitlist: (uid) => server.approveToWaitlist(bookingId, uid),
   );
 }
 
@@ -252,6 +257,31 @@ class _RequestCardState extends State<RequestCard> {
             ? tr('$_first נוסף לרשימה. שלחנו לו לאשר הגעה.', "$_first is on the list. We asked them to confirm they're coming.")
             : tr('הבקשה נדחתה', 'Request declined'));
       }
+    } on server.Refusal catch (e) {
+      // Full: the yes can still put them on the waiting list.
+      if (e.reason == 'full' && approve && widget.actions.approveToWaitlist != null && mounted) {
+        setState(() => _busy = null);
+        await _toWaitlist();
+        return;
+      }
+      if (mounted) showAppError(context, e);
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+    if (mounted) setState(() => _busy = null);
+  }
+
+  Future<void> _toWaitlist() async {
+    final ok = await confirmAction(context, semanticsId: 'request_waitlist_confirm', danger: false,
+      title: tr('המשחק מלא · להכניס את $_first לרשימת ההמתנה?', 'The game is full · put $_first on the waiting list?'),
+      text: tr('כשמתפנה מקום, הראשון בהמתנה נכנס למשחק אוטומטית ומקבל הודעה.',
+          'When a spot frees up, the first in line gets it automatically and is told.'),
+      yes: tr('להכניס לרשימת ההמתנה', 'Put on the waiting list'));
+    if (!ok || !mounted) return;
+    setState(() => _busy = 'yes');
+    try {
+      final place = await widget.actions.approveToWaitlist!(_r.uid);
+      if (mounted) _snack(context, tr('$_first ברשימת ההמתנה, מקום $place', '$_first is on the waiting list, number $place'));
     } catch (e) {
       if (mounted) showAppError(context, e);
     }
