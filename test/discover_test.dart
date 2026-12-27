@@ -288,23 +288,62 @@ void main() {
   });
 
   group('the Home card', () {
-    testWidgets('how many, and the way in with the city', (tester) async {
+    test('says how many and where, in both languages', () {
+      expect(openGamesHomeTitle(3, 'נצרת'), '3 משחקים מחפשים שחקנים בנצרת');
+      expect(openGamesHomeTitle(1, 'נצרת'), 'משחק אחד מחפש שחקנים בנצרת');
+      expect(openGamesHomeTitle(4, null), '4 משחקים מחפשים שחקנים');
+      isHebrew = false;
+      addTearDown(() => isHebrew = true);
+      expect(openGamesHomeTitle(3, 'Nazareth'), '3 games looking for players in Nazareth');
+      expect(openGamesHomeTitle(1, 'Nazareth'), 'One game looking for players in Nazareth');
+      expect(openGamesHomeTitle(2, ''), '2 games looking for players');
+    });
+
+    Future<FakeDiscover> home(WidgetTester tester, Widget Function(FakeDiscover api) child) async {
       // The list opens on today's clock.
       final today = DateTime.now();
       final api = FakeDiscover(list: [game('n', from: today), game('h', city: 'Haifa', from: today)]);
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: Scaffold(body: Column(children: [
-        OpenGamesHomeCard(count: 1, city: 'Haifa', backend: api),
-        const OpenGamesHomeCard(count: 3),
-      ]))));
-      expect(find.text('משחק אחד'), findsOneWidget);
-      expect(find.text('3 משחקים'), findsOneWidget);
-      await tester.tap(find.text('לרשימת המשחקים').first);
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: Scaffold(body: Column(children: [child(api)]))));
+      return api;
+    }
+
+    testWidgets('the button opens the list on the city', (tester) async {
+      await home(tester, (api) => OpenGamesHomeCard(count: 1, city: 'Haifa', backend: api));
+      expect(find.text('משחק אחד מחפש שחקנים בHaifa'), findsOneWidget);
+      await tester.tap(find.text('לרשימת המשחקים'));
       await tester.pumpAndSettle();
       expect(byId('open_game_h'), findsOneWidget);
       expect(byId('open_game_n'), findsNothing);
+    });
+
+    testWidgets('so does the rest of the card', (tester) async {
+      await home(tester, (api) => OpenGamesHomeCard(count: 2, backend: api));
+      expect(find.text('2 משחקים מחפשים שחקנים'), findsOneWidget);
+      await tester.tap(find.text('2 משחקים מחפשים שחקנים'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DiscoverScreen), findsOneWidget);
+    });
+
+    testWidgets('with none here, one row that still opens the list', (tester) async {
+      await home(tester, (api) => OpenGamesHomeRow(city: 'Haifa', backend: api));
+      expect(find.text('משחקים שמחפשים שחקנים'), findsOneWidget);
+      expect(find.text('כרגע אין משחקים פתוחים בHaifa'), findsOneWidget);
+      await tester.tap(byId('open_games_home_row'));
+      await tester.pumpAndSettle();
+      expect(byId('open_game_h'), findsOneWidget, reason: 'opens on the city');
+    });
+
+    testWidgets('the row claims none only once the list loaded', (tester) async {
+      await home(tester, (api) => const Column(children: [
+        OpenGamesHomeRow(),
+        OpenGamesHomeRow(city: 'Haifa', none: false),
+      ]));
+      expect(find.text('כרגע אין משחקים פתוחים'), findsOneWidget);
+      expect(find.textContaining('בHaifa'), findsNothing);
+      expect(find.text('משחקים שמחפשים שחקנים'), findsNWidgets(2));
     });
   });
 

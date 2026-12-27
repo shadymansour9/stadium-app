@@ -245,7 +245,7 @@ void main() {
             header: const HomeHeader(),
             greeting: 'ערב טוב, יוסי',
             line: 'בוא נמצא לך מגרש',
-            cards: [NoGameCard(onFind: () {})],
+            cards: [NoGameCard(onFind: () {}, onFindGame: () {})],
             venuesTitle: 'מגרשים קרובים',
           ))),
         ),

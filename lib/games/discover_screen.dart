@@ -82,8 +82,17 @@ class OpenGamesEntry extends StatelessWidget {
   ]);
 }
 
+/// The Home card's title: "3 משחקים מחפשים שחקנים בנצרת" ("משחק אחד מחפש
+/// שחקנים…" for one; no city when every city is shown).
+String openGamesHomeTitle(int count, String? cityName) {
+  final he = count == 1 ? 'משחק אחד מחפש שחקנים' : '$count משחקים מחפשים שחקנים';
+  final en = count == 1 ? 'One game looking for players' : '$count games looking for players';
+  return cityName == null || cityName.isEmpty ? tr(he, en) : tr('$he ב$cityName', '$en in $cityName');
+}
+
 /// On Home, when games in the chosen city are looking for players: how
-/// many, and the way in. Home leaves it out when there are none.
+/// many and where, and the way in (the whole card opens the list). With
+/// none, Home shows [OpenGamesHomeRow] instead.
 class OpenGamesHomeCard extends StatelessWidget {
   final int count;
   /// Home's city, so the list opens on it (null: every city).
@@ -92,24 +101,56 @@ class OpenGamesHomeCard extends StatelessWidget {
   const OpenGamesHomeCard({super.key, required this.count, this.city, this.backend});
 
   @override
-  Widget build(BuildContext context) => StadiumCard(
-    semanticsId: 'open_games_home',
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(child: Text(tr('משחקים שמחפשים שחקנים', 'Games looking for players'), style: context.text.h2)),
-        StatusBadge(tone: StatusTone.warning,
-          label: count == 1 ? tr('משחק אחד', 'One game') : tr('$count משחקים', '$count games')),
+  Widget build(BuildContext context) {
+    void open() => navigateTo(context, DiscoverScreen(backend: backend, city: city));
+    return StadiumCard(
+      semanticsId: 'open_games_home',
+      onTap: open,
+      // Next to a taller card (wide screens), the button stays at the bottom.
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text(openGamesHomeTitle(count, city == null ? null : cityLabel(city!)), style: context.text.h2),
+          const SizedBox(height: AppSpace.s4),
+          Text(tr('קבוצות שחסרים להן שחקנים בשבוע הקרוב. בקש להצטרף, והמארגן מאשר.',
+              'Groups missing players this week. Ask to join, and the organizer approves.'),
+            style: context.text.body.copyWith(color: context.colors.textSecondary)),
+        ]),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(top: AppSpace.s16),
+          child: ButtonWidth(child: SecondaryButton(label: tr('לרשימת המשחקים', 'See the games'), icon: Icons.person_search_outlined,
+            semanticsId: 'open_games_home_open', onPressed: open)),
+        ),
       ]),
-      const SizedBox(height: AppSpace.s4),
-      Text(tr('קבוצות שחסרים להן שחקנים בשבוע הקרוב. בקש להצטרף, והמארגן מאשר.',
-          'Groups missing players this week. Ask to join, and the organizer approves.'),
-        style: context.text.body.copyWith(color: context.colors.textSecondary)),
-      const SizedBox(height: AppSpace.s16),
-      ButtonWidth(child: SecondaryButton(label: tr('לרשימת המשחקים', 'See the games'), icon: Icons.person_search_outlined,
-        semanticsId: 'open_games_home_open',
-        onPressed: () => navigateTo(context, DiscoverScreen(backend: backend, city: city)))),
-    ]),
-  );
+    );
+  }
+}
+
+/// On Home when no game in the chosen city is looking for players: one small
+/// row, so the way in is always there. Home puts it under the cards, the full
+/// width of the page (in the two-column grid it would leave an empty half).
+class OpenGamesHomeRow extends StatelessWidget {
+  /// Home's city, so the list opens on it (null: every city).
+  final String? city;
+  /// The list loaded and has none here: say so. Until then, just the title.
+  final bool none;
+  final DiscoverBackend? backend;
+  const OpenGamesHomeRow({super.key, this.city, this.none = true, this.backend});
+
+  @override
+  Widget build(BuildContext context) {
+    final where = city == null ? null : cityLabel(city!);
+    return RowGroup(children: [
+      AppRow(
+        semanticsId: 'open_games_home_row',
+        icon: Icons.person_search_outlined,
+        title: tr('משחקים שמחפשים שחקנים', 'Games looking for players'),
+        subtitle: !none ? null : where == null
+            ? tr('כרגע אין משחקים פתוחים', 'No open games right now')
+            : tr('כרגע אין משחקים פתוחים ב$where', 'No open games in $where right now'),
+        onTap: () => navigateTo(context, DiscoverScreen(backend: backend, city: city)),
+      ),
+    ]);
+  }
 }
 
 class DiscoverScreen extends StatefulWidget {
