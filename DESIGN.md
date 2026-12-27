@@ -111,7 +111,7 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **`DangerButton`** — like Secondary but `danger` text and border. Never a red fill.
 - **Third-party brand buttons** (`brand_button.dart`) — the one exception to "tokens only": a button that opens another company's app keeps that company's identity, the same in both themes.
   - Waze, Google Maps, WhatsApp, Google sign-in: `BrandButton` = `SecondaryButton` (neutral border and text) + the brand's own logo in its original colors, 22 px (`assets/brands/`). Never a grey or lime version of the logo.
-  - Sign in with Apple (iPhone app only, right under Google): the same `BrandButton`, with Apple's logo in black on light and white on dark. Apple allows no other color.
+  - Sign in with Apple (iPhone, Android and the website, right under Google): the same `BrandButton`, with Apple's logo in black on light and white on dark. Apple allows no other color.
   - PayBox pay button: `PayboxButton` = the size and radius of `PrimaryButton`, filled PayBox blue `#00A3E0` with white text. Only for the button that opens the payment.
 - **`StadiumCard`** — `surface`, 1px `border`, radius md, padding 16, no shadow. Optional `onTap` with `surfaceRaised` pressed state.
 - **`SlotPill`** (time slot) — height 44, radius sm, time in `bodyStrong` + tabular.
@@ -212,7 +212,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - **After the game:** no RSVP and no footer. The MVP vote (3 days, one vote each), then the result card; the result stays hidden until you voted.
   - Padel and tennis: two sides as rows of circles in one card. No pitch lineup, bench or team size.
   - Footer: `PrimaryButton` "הזמן חברים" in the `AppBottomBar`.
-- **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google (and Apple, on iPhone) as a `BrandButton`, guest as a `SecondaryButton`.
+- **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google and Apple as `BrandButton`s, guest as a `SecondaryButton`.
 - **Invite (a join link, app and web):** no code field; the Join-by-code column (480).
   - `h1` "הוזמנת למשחק של <organizer>" (just "הוזמנת למשחק" without a name).
   - A `StadiumCard` like the next-game card: big time, day · date · court, players `N/limit` + "שחקנים". Under a divider: `label` "ברשימה", the avatar stack (4) + the first 6 names in `bodyStrong` ("יוסי, דני, רמי ועוד 3", at most 2 lines), then "חסרים עוד N". The public copy has no answers, so this is everyone on the list, the organizer first.
