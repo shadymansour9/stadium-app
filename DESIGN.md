@@ -106,11 +106,12 @@ Build these once in `lib/widgets/design/` and use them everywhere.
 - **`SecondaryButton`** — height 52, transparent, 1px `border`, `textPrimary`.
 - **`CompactButton`** — for actions inside a card: height 44, radius sm, 1px `border`, `label` text, optional icon; `danger: true` for the red one. Two or more sit in a `Wrap`; three equal ones in a row go without icons so the words fit in both languages.
 - **`ButtonWidth`** — wraps a page's main button: full width on a phone, at most 440 on a wide screen (680 for two side by side), from the start edge.
+- **`ButtonPair`** — two buttons side by side, equally wide, 12 apart, the main one at the start; one under the other (main on top) when a label wouldn't fit whole (narrow phone, large text). Inside `ButtonWidth` (680). It decides while laying out, so it also works in Home's equal-height rows, where a `LayoutBuilder` throws.
 - **`GhostButton` / text link** — no border, `accent` (dark) / `accentText` (light).
 - **`DangerButton`** — like Secondary but `danger` text and border. Never a red fill.
 - **Third-party brand buttons** (`brand_button.dart`) — the one exception to "tokens only": a button that opens another company's app keeps that company's identity, the same in both themes.
   - Waze, Google Maps, WhatsApp, Google sign-in: `BrandButton` = `SecondaryButton` (neutral border and text) + the brand's own logo in its original colors, 22 px (`assets/brands/`). Never a grey or lime version of the logo.
-  - Sign in with Apple (iPhone app only, right under Google): the same `BrandButton`, with Apple's logo in black on light and white on dark. Apple allows no other color.
+  - Sign in with Apple (iPhone, Android and the website, right under Google): the same `BrandButton`, with Apple's logo in black on light and white on dark. Apple allows no other color.
   - PayBox pay button: `PayboxButton` = the size and radius of `PrimaryButton`, filled PayBox blue `#00A3E0` with white text. Only for the button that opens the payment.
 - **`StadiumCard`** — `surface`, 1px `border`, radius md, padding 16, no shadow. Optional `onTap` with `surfaceRaised` pressed state.
 - **`SlotPill`** (time slot) — height 44, radius sm, time in `bodyStrong` + tabular.
@@ -172,7 +173,8 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
     - **Text:** the header, greeting and subtitle align with the centered content column (same max width and 20 px padding as the cards), also on wide screens. The subtitle is one short line (e.g. "בוא נמצא לך מגרש"), max ~55% of the column width so it never runs over the ball; it truncates rather than wraps.
   - Greeting `h1` + one muted line, then the **next-game card**: label "המשחק הבא · בעוד X ימים", big `display` time, date · venue, players count `12/14` + avatar stack + "חסרים עוד N". From 1024 wide, Home's cards sit two abreast, equally tall.
   - **RSVP on the card:** if the user hasn't answered → `warning` badge "ממתין לאישור שלך", the line "אתה מגיע למשחק?", and two buttons side by side: `PrimaryButton` "מגיע" + `SecondaryButton` "לא מגיע". After "מגיע" → accent badge with a check icon "אישרת הגעה" and buttons become `PrimaryButton` "לחדר המשחק" + `SecondaryButton` "שינוי". After "לא מגיע" → `danger` badge "לא מגיע" + the same two buttons. "אולי" (answered in the match room) → `warning` badge "ענית אולי" and the card keeps asking. Uses the same attendance data as the match room.
-  - **No game / not loaded:** "אין לך משחק בשבוע הקרוב" shows only when both lists (booked and joined) really loaded. If they didn't load → a `StadiumCard` "לא הצלחנו לטעון את המשחקים שלך" + `SecondaryButton` "נסה שוב".
+  - **No game / not loaded:** "אין לך משחק בשבוע הקרוב" shows only when both lists (booked and joined) really loaded. A `ButtonPair`: `PrimaryButton` "מצא מגרש" + `SecondaryButton` "מצא משחק פתוח" (opens "משחקים שמחפשים שחקנים"). If the lists didn't load → a `StadiumCard` "לא הצלחנו לטעון את המשחקים שלך" + `SecondaryButton` "נסה שוב".
+  - **Open games:** with games looking for players in the chosen city, a card among the others: `h2` "3 משחקים מחפשים שחקנים בנצרת" ("משחק אחד מחפש…"; no city on "all cities"), one muted line, `SecondaryButton` "לרשימת המשחקים" at the bottom of the card (in line with the RSVP buttons beside it); the whole card opens the list on that city. With none, instead one small `RowGroup` row "משחקים שמחפשים שחקנים" + `label` "כרגע אין משחקים פתוחים ב<city>" (just the title until the list loaded), always there. It sits under the cards, the full width of the column, never in the two-column grid (it would leave an empty half beside it).
   - Sports `AppChip`s → "מגרשים קרובים" list of `StadiumCard`s.
 - **Venue / booking:** venue photo (radius md, 16:9) → name `h1` + city `label` → date strip (7 days, selected = accent fill) → grid of `SlotPill`s (3 columns) → sticky bottom bar on `surface` with price (`display` small/`h1`) + PrimaryButton.
   - Inner screen: `AppTopBar` "הזמנת מגרש" centered, round back at the start, one round action at the end: the court's link. On phones it opens the system share sheet (share icon); on the website it copies the link (link icon). Content in one centered column (max 720).
@@ -210,7 +212,7 @@ Icons: Material Symbols **Rounded**, outline style, 22px default, 1 consistent s
   - **After the game:** no RSVP and no footer. The MVP vote (3 days, one vote each), then the result card; the result stays hidden until you voted.
   - Padel and tennis: two sides as rows of circles in one card. No pitch lineup, bench or team size.
   - Footer: `PrimaryButton` "הזמן חברים" in the `AppBottomBar`.
-- **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google (and Apple, on iPhone) as a `BrandButton`, guest as a `SecondaryButton`.
+- **Login / Register / Join by code:** one centered column, 440 wide on big screens; labels above fields, one `PrimaryButton`, Google and Apple as `BrandButton`s, guest as a `SecondaryButton`.
 - **Invite (a join link, app and web):** no code field; the Join-by-code column (480).
   - `h1` "הוזמנת למשחק של <organizer>" (just "הוזמנת למשחק" without a name).
   - A `StadiumCard` like the next-game card: big time, day · date · court, players `N/limit` + "שחקנים". Under a divider: `label` "ברשימה", the avatar stack (4) + the first 6 names in `bodyStrong` ("יוסי, דני, רמי ועוד 3", at most 2 lines), then "חסרים עוד N". The public copy has no answers, so this is everyone on the list, the organizer first.

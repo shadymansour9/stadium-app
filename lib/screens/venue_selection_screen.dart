@@ -19,7 +19,7 @@ import 'player_shell.dart';
 import '../games/game_create.dart';
 import '../home/home_widgets.dart';
 import '../home/next_game.dart';
-import '../games/discover_screen.dart' show DiscoverBackend, OpenGamesHomeCard;
+import '../games/discover_screen.dart' show DiscoverBackend, DiscoverScreen, OpenGamesHomeCard, OpenGamesHomeRow;
 import '../games/open_games.dart' show OpenGameCard, discoverGames;
 
 // ==================== HOME (player) ====================
@@ -44,6 +44,8 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
   String? _cityFilter;
   /// Games looking for players, and organizers you blocked (for the card).
   List<OpenGameCard> _open = const [];
+  /// The list arrived (until then Home doesn't say there are none).
+  bool _openLoaded = false;
   Set<String> _blocked = const {};
   final _subs = <StreamSubscription<Object?>>[];
 
@@ -51,7 +53,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
   void initState() {
     super.initState();
     const open = DiscoverBackend();
-    _subs.add(open.games().listen((g) { if (mounted) setState(() => _open = g); }, onError: (_) {}));
+    _subs.add(open.games().listen((g) { if (mounted) setState(() { _open = g; _openLoaded = true; }); }, onError: (_) {}));
     _subs.add(open.blocked().listen((b) { if (mounted) setState(() => _blocked = b); }, onError: (_) {}));
     // Courts the owner added or removed show up without a new release.
     loadCatalog().then((_) { if (mounted) setState(() {}); _pickStartCity(); });
@@ -176,6 +178,8 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 450), curve: AppMotion.curve);
     }
 
+    void onFindGame() => navigateTo(context, DiscoverScreen(city: openCity));
+
     Widget page({String? line, Widget? gameCard}) => HomeLayout(
       scroll: _scroll,
       header: HomeHeader(actions: [_bell(), const PlayerMenuButton(button: HeaderCircle(icon: Icons.menu_rounded))]),
@@ -184,12 +188,14 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       cards: [
         if (isGuestUser) GuestCard(onSignIn: () => navigateTo(context, const LoginScreen())),
         if (gameCard != null) gameCard,
-        // Groups missing players this week (asking needs an account).
+        // Groups missing players this week (asking needs an account); with
+        // none, the small row under the cards.
         if (openCount > 0) OpenGamesHomeCard(count: openCount, city: openCity),
         if (kPlayerGamesOn) organizeGameCard(context),
         if (user != null && !user.isAnonymous && !user.emailVerified) _verifyCard(user),
         if (!seenWelcome) _welcomeCard(),
       ],
+      belowCards: openCount > 0 ? null : OpenGamesHomeRow(city: openCity, none: _openLoaded),
       filters: showSportFilter || showCityFilter ? Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
         if (showSportFilter)
           for (final s in const [kSportFootball, kSportPadel, kSportTennis])
@@ -246,7 +252,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
           ? page()
           : NextGameFeed(uid: user.uid, builder: (context, next, retry) => page(
               line: next.loading || next.failed ? null : _gameLine(next.game),
-              gameCard: nextGameCard(context, uid: user.uid, next: next, onFind: onFind, onRetry: retry),
+              gameCard: nextGameCard(context, uid: user.uid, next: next, onFind: onFind, onFindGame: onFindGame, onRetry: retry),
             )),
     );
   }

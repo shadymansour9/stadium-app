@@ -19,7 +19,7 @@ import 'match_preview_screen.dart';
 
 /// The preview page for a route name: /design-preview, or a screen
 /// fixture (/design-preview/home, home-yes, home-no, home-nogame,
-/// home-guest, home-open, booking, match and its variants, invite, invite-old,
+/// home-guest, home-open, home-nogame-open, booking, match and its variants, invite, invite-old,
 /// discover, discover-empty, join, reports, blocked; add /en for English).
 Widget designPreviewFor(String name) {
   final page = Uri.parse(name).pathSegments;

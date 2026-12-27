@@ -232,14 +232,14 @@ class _NextGameFeedState extends State<NextGameFeed> with WidgetsBindingObserver
 }
 
 /// Home's card for [next]: a skeleton while loading, "try again" when the
-/// games didn't load, "find a court" when there's no game, else the game with
-/// the RSVP.
+/// games didn't load, "find a court" / "find a game" when there's no game,
+/// else the game with the RSVP.
 Widget nextGameCard(BuildContext context, {required String uid, required NextGameState next,
-    required VoidCallback onFind, required VoidCallback onRetry}) {
+    required VoidCallback onFind, required VoidCallback onFindGame, required VoidCallback onRetry}) {
   if (next.loading) return const Skeleton.card(height: 236);
   if (next.failed) return GamesFailedCard(onRetry: onRetry);
   final game = next.game;
-  if (game == null) return NoGameCard(onFind: onFind);
+  if (game == null) return NoGameCard(onFind: onFind, onFindGame: onFindGame);
   return NextGameView(
     key: ValueKey(game.id),
     game: game,

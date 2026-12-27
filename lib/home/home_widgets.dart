@@ -183,23 +183,34 @@ class _NextGameViewState extends State<NextGameView> {
   }
 }
 
-/// Signed in, no game in the coming week.
+/// Signed in, no game in the coming week: book a court, or join a game
+/// that's missing players.
 class NoGameCard extends StatelessWidget {
   final VoidCallback onFind;
-  const NoGameCard({super.key, required this.onFind});
+  /// Opens the games looking for players.
+  final VoidCallback onFindGame;
+  const NoGameCard({super.key, required this.onFind, required this.onFindGame});
 
   @override
   Widget build(BuildContext context) => StadiumCard(
-    semanticsId: 'no_game_card',
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(tr('אין לך משחק בשבוע הקרוב', 'No game this week'), style: context.text.h2),
-      const SizedBox(height: AppSpace.s4),
-      Text(tr('הזמן מגרש ושלח לחברים קישור להצטרפות.', 'Book a court and send your friends a join link.'),
-        style: context.text.body.copyWith(color: context.colors.textSecondary)),
-      const SizedBox(height: AppSpace.s16),
-      ButtonWidth(child: PrimaryButton(label: tr('מצא מגרש', 'Find a court'), semanticsId: 'home_find_court', onPressed: onFind)),
-    ]),
-  );
+      semanticsId: 'no_game_card',
+      // Next to a taller card (wide screens), the buttons stay at the bottom.
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text(tr('אין לך משחק בשבוע הקרוב', 'No game this week'), style: context.text.h2),
+          const SizedBox(height: AppSpace.s4),
+          Text(tr('הזמן מגרש ושלח לחברים קישור להצטרפות.', 'Book a court and send your friends a join link.'),
+            style: context.text.body.copyWith(color: context.colors.textSecondary)),
+          const SizedBox(height: AppSpace.s16),
+        ]),
+        // Side by side; one under the other on a narrow phone or with large
+        // text, rather than cut the words.
+        ButtonWidth(maxWidth: ButtonWidth.pair, child: ButtonPair(
+          first: PrimaryButton(label: tr('מצא מגרש', 'Find a court'), semanticsId: 'home_find_court', onPressed: onFind),
+          second: SecondaryButton(label: tr('מצא משחק פתוח', 'Find a game'), semanticsId: 'home_find_game', onPressed: onFindGame),
+        )),
+      ]),
+    );
 }
 
 /// The games didn't load (no connection): Home doesn't know, so it doesn't
@@ -313,6 +324,9 @@ class HomeLayout extends StatelessWidget {
   final String line;
   /// Next game / guest / verify / welcome cards, under the band.
   final List<Widget> cards;
+  /// One small row under the cards, the full width of the column: in the
+  /// two-column grid it would leave an empty half beside it.
+  final Widget? belowCards;
   /// Sport and city chips (one Wrap).
   final Widget? filters;
   final String venuesTitle;
@@ -324,7 +338,7 @@ class HomeLayout extends StatelessWidget {
   /// Instead of / under the list (no courts, nothing matches).
   final Widget? venuesEmpty;
   const HomeLayout({super.key, this.scroll, required this.header, required this.greeting, required this.line,
-    this.cards = const [], this.filters, required this.venuesTitle, this.onSeeAll, this.venuesKey,
+    this.cards = const [], this.belowCards, this.filters, required this.venuesTitle, this.onSeeAll, this.venuesKey,
     this.venues = const [], this.venuesEmpty});
 
   static const double maxWidth = AppSize.wide;
@@ -361,6 +375,10 @@ class HomeLayout extends StatelessWidget {
         if (context.isLight) const SizedBox(height: AppSpace.s16),
         _limit(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           AdaptiveGrid(maxColumns: 2, equalHeights: true, children: cards),
+          if (belowCards != null) ...[
+            if (cards.isNotEmpty) const SizedBox(height: AppSpace.item),
+            belowCards!,
+          ],
           const SizedBox(height: AppSpace.section),
           if (filters != null) ...[
             filters!,

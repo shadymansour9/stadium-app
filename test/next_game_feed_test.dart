@@ -63,7 +63,7 @@ void main() {
       home: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: TickerMode(
         enabled: !covered,
         child: SingleChildScrollView(child: NextGameFeed(uid: 'me', lists: server.lists, builder: (context, next, retry) =>
-          nextGameCard(context, uid: 'me', next: next, onFind: () {}, onRetry: retry))),
+          nextGameCard(context, uid: 'me', next: next, onFind: () {}, onFindGame: () {}, onRetry: retry))),
       ))),
     ));
     await tester.pump();
@@ -153,7 +153,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: Scaffold(body: SingleChildScrollView(child: NextGameFeed(
       uid: 'me',
       lists: (_) => [Stream.value({'mine': ok}), Stream.error(Exception('unavailable'))],
-      builder: (context, next, retry) => nextGameCard(context, uid: 'me', next: next, onFind: () {}, onRetry: retry))))));
+      builder: (context, next, retry) => nextGameCard(context, uid: 'me', next: next, onFind: () {}, onFindGame: () {}, onRetry: retry))))));
     await tester.pump();
     expect(card(tester), showsGame('mine'));
   });
