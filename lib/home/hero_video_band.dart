@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -15,14 +16,61 @@ import 'video_in_page.dart';
 
 const String kHeroVideo = 'assets/videos/stadium-hero.mp4';
 const String kHeroPoster = 'assets/videos/stadium-hero-poster.jpg';
-/// Slightly right of centre (the ball), a little above the middle.
-const Alignment kHeroFocus = Alignment(0.2, 0.1);
-/// Phones; wider screens grow it a little, up to [kHeroMaxHeight].
+
+/// A phone held upright: narrower than this.
+const double kHeroPhoneWidth = 600;
+/// Upright phones: about 40% of the screen height, within these.
+const double kHeroPhoneShare = 0.4;
+const double kHeroPhoneMin = 300;
+const double kHeroPhoneMax = 420;
+/// Tablets, desktop and phones on their side: 236, growing with the width
+/// up to [kHeroMaxHeight].
 const double kHeroHeight = 236;
 const double kHeroMaxHeight = 260;
 
-/// The band's height for a screen [width]: 236 on phones, at most 260.
-double heroHeightFor(double width) => (width * 0.6).clamp(kHeroHeight, kHeroMaxHeight);
+/// The band's height in a window [width] wide on a screen [screenHeight]
+/// high: 40% of the screen on an upright phone (300 to 420), otherwise 236
+/// to 260.
+double heroHeightFor(double width, double screenHeight) => width < kHeroPhoneWidth
+    ? (screenHeight * kHeroPhoneShare).clamp(kHeroPhoneMin, kHeroPhoneMax)
+    : (width * 0.6).clamp(kHeroHeight, kHeroMaxHeight);
+
+/// Video and poster: 16:9.
+const double kHeroAspect = 16 / 9;
+/// Where the kick happens, as fractions of the picture's width and height:
+/// the ball, and then the kicking foot, a little right of centre and low.
+const Offset kHeroAction = Offset(0.55, 0.71);
+/// Where the kick goes across the band: a little off the middle, away from
+/// the greeting (left in Hebrew, right in English). The ball sits just under
+/// the greeting on an upright phone, so this keeps it out of its shade.
+const double kHeroActionAside = 0.1;
+
+/// The cover alignment that puts [kHeroAction] in a band of [box], as far as
+/// the picture reaches: across, a little off the middle on the side away
+/// from the text ([dir]); up and down, in the middle. An upright phone shows
+/// the whole height and crops the sides; a wide band shows the whole width
+/// and crops the sky and the near grass, keeping the whole ball in view.
+Alignment heroAlignmentFor(Size box, [TextDirection dir = TextDirection.rtl]) {
+  if (box.isEmpty) return Alignment.center;
+  final h = math.max(box.width / kHeroAspect, box.height);
+  final w = h * kHeroAspect;
+  double axis(double band, double picture, double action, double at) {
+    final spare = band - picture;
+    if (spare > -0.5) return 0;
+    final offset = (at * band - action * picture).clamp(spare, 0.0);
+    return offset / spare * 2 - 1;
+  }
+  final across = dir == TextDirection.rtl ? 0.5 - kHeroActionAside : 0.5 + kHeroActionAside;
+  return Alignment(axis(box.width, w, kHeroAction.dx, across), axis(box.height, h, kHeroAction.dy, 0.5));
+}
+
+/// Dark mode: the bottom part of the band where the video fades into bg.
+const double kHeroFadeFrom = 0.8;
+/// Phones and tablets with a status bar: a shade behind it, this much taller
+/// than the bar and this dark at the top, so the clock and battery stay
+/// readable when a floodlight passes behind them.
+const double kHeroBarShadeExtra = 40;
+const double kHeroBarShadeAlpha = 0.8;
 
 /// The hero is a night scene in both themes (DESIGN.md 8): its overlays,
 /// text and header buttons always use the dark palette.
@@ -191,49 +239,111 @@ class _HeroVideoBandState extends State<HeroVideoBand> with WidgetsBindingObserv
   Widget build(BuildContext context) {
     final bg = kHeroColors.bg;
     final light = context.isLight;
+    final bar = MediaQuery.paddingOf(context).top;
     final v = _video;
     return Semantics(
       identifier: 'home_hero',
       container: true,
-      // Dark mode: the band fades into bg. Light mode: a dark band with
-      // rounded bottom corners, ending above the cards (no fade into the
-      // light bg).
+      // Dark mode: the band fades into bg at the very bottom. Light mode: a
+      // dark band with rounded bottom corners, ending above the cards (no
+      // fade into the light bg).
       child: ClipRRect(
         borderRadius: light ? const BorderRadius.vertical(bottom: Radius.circular(AppRadius.lg)) : BorderRadius.zero,
         child: SizedBox(
           height: widget.height,
-          child: Stack(fit: StackFit.expand, children: [
-            ColoredBox(color: bg),
-            if (v != null && _ready && !_reduceMotion)
-              ClipRect(child: FittedBox(
-                fit: BoxFit.cover,
-                alignment: kHeroFocus,
-                child: SizedBox(width: v.value.size.width, height: v.value.size.height, child: VideoPlayer(v)),
+          child: LayoutBuilder(builder: (context, box) {
+            // On the kick and the ball, for this band's shape.
+            final focus = heroAlignmentFor(Size(box.maxWidth, widget.height), Directionality.of(context));
+            return Stack(fit: StackFit.expand, children: [
+              ColoredBox(color: bg),
+              if (v != null && _ready && !_reduceMotion)
+                ClipRect(child: FittedBox(
+                  fit: BoxFit.cover,
+                  alignment: focus,
+                  child: SizedBox(width: v.value.size.width, height: v.value.size.height, child: VideoPlayer(v)),
+                )),
+              ExcludeSemantics(child: AnimatedOpacity(
+                opacity: _started && !_reduceMotion ? 0 : 1,
+                duration: _reduceMotion ? Duration.zero : AppMotion.normal,
+                curve: AppMotion.curve,
+                child: Image.asset(kHeroPoster, fit: BoxFit.cover, alignment: focus, gaplessPlayback: true),
               )),
-            ExcludeSemantics(child: AnimatedOpacity(
-              opacity: _started && !_reduceMotion ? 0 : 1,
-              duration: _reduceMotion ? Duration.zero : AppMotion.normal,
-              curve: AppMotion.curve,
-              child: Image.asset(kHeroPoster, fit: BoxFit.cover, alignment: kHeroFocus, gaplessPlayback: true),
-            )),
-            // DESIGN.md 8: top -> bottom, fully (dark) bg at the bottom.
-            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [bg.withValues(alpha: 0.7), bg.withValues(alpha: 0.25), bg.withValues(alpha: 0.6), bg],
-              stops: const [0, 0.4, 0.75, 1],
-            ))),
-            // Darker behind the greeting (the start side), clear by 70%.
-            DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(
-              begin: AlignmentDirectional.centerStart,
-              end: AlignmentDirectional.centerEnd,
-              colors: [bg.withValues(alpha: 0.75), bg.withValues(alpha: 0)],
-              stops: const [0, 0.7],
-            ))),
-            widget.child,
-          ]),
+              // The video stays clear: the only shade over it is behind the
+              // text (HeroScrim, in the child), behind the status bar, and, in
+              // dark mode, a short fade into bg at the bottom.
+              if (bar > 0)
+                Positioned(top: 0, left: 0, right: 0, height: bar + kHeroBarShadeExtra, child: DecoratedBox(
+                  key: const Key('hero_bar_shade'),
+                  decoration: BoxDecoration(gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [bg.withValues(alpha: kHeroBarShadeAlpha), bg.withValues(alpha: 0)],
+                  )),
+                )),
+              if (!light)
+                DecoratedBox(key: const Key('hero_fade'), decoration: BoxDecoration(gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [bg.withValues(alpha: 0), bg],
+                  stops: const [kHeroFadeFrom, 1],
+                ))),
+              widget.child,
+            ]);
+          }),
         ),
       ),
     );
+  }
+}
+
+/// The line under the greeting: textPrimary at 80%. The dark textSecondary
+/// is too dim on the video now that it is no longer darkened all over.
+final Color kHeroSubtitle = kHeroColors.textPrimary.withValues(alpha: 0.8);
+
+/// How dark the shade is right behind the greeting (dark bg at this alpha);
+/// it thins out to nothing around it.
+const double kHeroScrimAlpha = 0.6;
+
+/// A soft dark oval behind [child] (the greeting and its line), reaching
+/// [spread] beyond it, so white text stays readable on the bright moments of
+/// the video (floodlights, legs) while the rest of the video stays clear.
+class HeroScrim extends StatelessWidget {
+  final Widget child;
+  final EdgeInsets spread;
+  const HeroScrim({super.key, required this.child, this.spread = const EdgeInsets.symmetric(horizontal: 56, vertical: 32)});
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = kHeroColors.bg;
+    return Stack(clipBehavior: Clip.none, children: [
+      Positioned(
+        left: -spread.left, right: -spread.right, top: -spread.top, bottom: -spread.bottom,
+        child: IgnorePointer(child: DecoratedBox(
+          key: const Key('hero_scrim'),
+          decoration: BoxDecoration(gradient: RadialGradient(
+            radius: 0.5,
+            colors: [bg.withValues(alpha: kHeroScrimAlpha), bg.withValues(alpha: kHeroScrimAlpha), bg.withValues(alpha: 0)],
+            stops: const [0, 0.7, 1],
+            transform: const _Oval(),
+          )),
+        )),
+      ),
+      child,
+    ]);
+  }
+}
+
+/// Stretches a radial gradient (a circle across the box's short side) into
+/// an oval that fills its box.
+class _Oval extends GradientTransform {
+  const _Oval();
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) {
+    if (bounds.isEmpty) return Matrix4.identity();
+    final short = math.min(bounds.width, bounds.height);
+    final sx = bounds.width / short, sy = bounds.height / short;
+    final c = bounds.center;
+    return Matrix4.diagonal3Values(sx, sy, 1)..setTranslationRaw(c.dx * (1 - sx), c.dy * (1 - sy), 0);
   }
 }

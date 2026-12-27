@@ -226,9 +226,9 @@ void main() {
     expect(tester.getTopRight(find.text('STADIUM')).dx, greaterThan(width - 60));
   });
 
-  test('hero height: 236 on phones, never above 260', () {
-    expect(heroHeightFor(390), kHeroHeight);
-    expect(heroHeightFor(1440), kHeroMaxHeight);
+  test('hero height: 40% of an upright phone, never above 260 wider', () {
+    expect(heroHeightFor(390, 844), moreOrLessEquals(337.6));
+    expect(heroHeightFor(1440, 900), kHeroMaxHeight);
   });
 
   for (final wide in [false, true]) {
@@ -258,7 +258,7 @@ void main() {
       final clip = tester.widget<ClipRRect>(find.descendant(of: find.byType(HeroVideoBand), matching: find.byType(ClipRRect)).first);
       expect(clip.borderRadius, const BorderRadius.vertical(bottom: Radius.circular(AppRadius.lg)));
       final band = tester.getRect(find.byType(HeroVideoBand));
-      expect(band.height, wide ? kHeroMaxHeight : kHeroHeight);
+      expect(band.height, heroHeightFor(size.width, size.height));
       expect(tester.getTopLeft(find.byType(NoGameCard)).dy, greaterThan(band.bottom));
       // The hero text lines up with the content column (RTL: right edges).
       expect(tester.getTopRight(find.text('ערב טוב, יוסי')).dx,
@@ -292,7 +292,7 @@ void main() {
       expect(find.text('ערב טוב, יוסי'), findsOneWidget);
       expect(find.text('הכל'), findsOneWidget);
       // The guest card starts below the band, on solid bg.
-      expect(tester.getTopLeft(find.byType(GuestCard)).dy, greaterThanOrEqualTo(kHeroHeight));
+      expect(tester.getTopLeft(find.byType(GuestCard)).dy, greaterThanOrEqualTo(tester.getRect(find.byType(HeroVideoBand)).bottom));
     });
   }
 }
