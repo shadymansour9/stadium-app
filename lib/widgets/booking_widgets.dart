@@ -144,7 +144,8 @@ class BookBar extends StatelessWidget {
     final c = context.colors;
     final t = context.text;
     final r = range;
-    return DecoratedBox(
+    // Android's own bar below it takes the same surface (AppTheme.navBar).
+    return AppTheme.withNavBar(context, color: c.surface, DecoratedBox(
       decoration: BoxDecoration(color: c.surface, border: Border(top: BorderSide(color: c.border))),
       child: SafeArea(top: false, child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.screen, AppSpace.s12, AppSpace.screen, AppSpace.s12),
@@ -167,7 +168,7 @@ class BookBar extends StatelessWidget {
           ]),
         )),
       )),
-    );
+    ));
   }
 }
 
