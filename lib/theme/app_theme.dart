@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'app_colors.dart';
 import 'app_dimens.dart';
 import 'app_text.dart';
@@ -24,6 +26,24 @@ abstract final class AppTheme {
       insetPadding: EdgeInsets.symmetric(horizontal: (width - AppSize.dialog) / 2, vertical: AppSpace.s24)),
     snackBarTheme: theme.snackBarTheme.copyWith(width: AppSize.dialog),
   );
+
+  /// Android's own bottom bar (back, home, recents) in the app's colors:
+  /// light buttons on the dark theme, dark ones on the light theme, and no
+  /// grey veil over them. Android 15+ draws the page behind the bar; Android
+  /// 14 and older paint the bar itself in [color] (`bg` unless a bottom bar
+  /// says otherwise).
+  static SystemUiOverlayStyle navBar(BuildContext context, {Color? color}) => SystemUiOverlayStyle(
+    systemNavigationBarColor: color ?? context.colors.bg,
+    systemNavigationBarIconBrightness: context.isLight ? Brightness.dark : Brightness.light,
+    systemNavigationBarContrastEnforced: false,
+  );
+
+  /// [child] with Android's bottom bar set to [navBar]. Only the Android app
+  /// has that bar: on iPhone and the web (Chrome on Android too) [child] is
+  /// returned as it is, so their status bar and page color never change.
+  static Widget withNavBar(BuildContext context, Widget child, {Color? color}) =>
+    kIsWeb || defaultTargetPlatform != TargetPlatform.android ? child
+      : AnnotatedRegion(value: navBar(context, color: color), child: child);
 
   static ThemeData _build(AppColors c, Brightness brightness) {
     final t = AppText.of(c);
