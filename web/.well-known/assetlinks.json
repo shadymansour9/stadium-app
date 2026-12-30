@@ -5,7 +5,10 @@
       "namespace": "android_app",
       "package_name": "com.regstadium.app",
       "sha256_cert_fingerprints": [
-        "CA:FF:28:8B:AB:CB:37:39:68:9A:AC:0F:AD:FC:2D:09:86:51:E2:85:DC:A9:B2:3E:25:BD:FB:B7:E5:DE:01:DC"
+        "CA:FF:28:8B:AB:CB:37:39:68:9A:AC:0F:AD:FC:2D:09:86:51:E2:85:DC:A9:B2:3E:25:BD:FB:B7:E5:DE:01:DC",
+        "AD:0C:92:57:66:0B:04:4C:A2:A4:5C:20:3A:5C:8C:39:B2:71:EF:57:35:87:0F:9C:BF:27:76:CB:D6:DF:95:08",
+        "E8:BF:ED:64:93:1D:8F:14:DA:F0:61:95:B6:A7:A5:65:2D:E3:FE:A8:F6:C3:C8:58:27:ED:8A:3C:01:AA:B4:39",
+        "9C:6C:DF:21:73:69:86:A6:0F:6E:89:77:50:D6:D9:02:0F:D0:A3:46:FF:19:A7:EA:A1:5B:57:E5:BA:3E:98:A4"
       ]
     }
   }
