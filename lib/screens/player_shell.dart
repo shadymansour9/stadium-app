@@ -59,7 +59,7 @@ class _PlayerShellState extends State<PlayerShell> {
           // Off Home, its hero video stops (TickerMode off).
           TickerMode(enabled: _tab == 0, child: const VenueSelectionScreen()),
           _tab != 1 ? const SizedBox.shrink()
-            : isGuestUser ? GuestGate(title: tr('ההזמנות שלי', 'My bookings'), message: tr('התחבר כדי לראות את ההזמנות שלך', 'Sign in to see your bookings'))
+            : isGuestUser ? GuestGate(title: tr('המשחקים שלי', 'My games'), message: tr('התחבר כדי לראות את המשחקים שלך', 'Sign in to see your games'))
             : MyBookingsScreen(key: ValueKey('bookings$_visit')),
           _tab == 2 ? SchoolsScreen(key: ValueKey('school$_visit')) : const SizedBox.shrink(),
           _tab == 3 ? JoinByCodeScreen(key: ValueKey('join$_visit')) : const SizedBox.shrink(),
@@ -72,7 +72,7 @@ class _PlayerShellState extends State<PlayerShell> {
           onSelect: select,
           items: [
             AppNavItem(0, 'tab_home', Icons.home_outlined, tr('בית', 'Home')),
-            AppNavItem(1, 'tab_bookings', Icons.calendar_month_outlined, tr('ההזמנות שלי', 'My bookings')),
+            AppNavItem(1, 'tab_bookings', Icons.calendar_month_outlined, tr('המשחקים שלי', 'My games')),
             AppNavItem(3, 'tab_join', Icons.group_add_outlined, tr('הצטרף', 'Join')),
             if (anySchoolOpen()) AppNavItem(2, 'tab_school', Icons.school_outlined, tr('בית ספר', 'School')),
             AppNavItem(4, 'tab_profile', Icons.person_outline_rounded, tr('פרופיל', 'Profile')),

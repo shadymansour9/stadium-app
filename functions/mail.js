@@ -2,7 +2,7 @@
 // Israel time, booking amounts, the Excel file and the email HTML. No Firebase
 // calls here, so test/preview.js can render them from sample data.
 const ExcelJS = require("exceljs");
-const {notWithCourt, isOwnGame, NOT_BOOKED, NOT_CONNECTED_NOTE} = require("./place");
+const {notWithCourt, isOwnGame, isTypedPlace, NOT_BOOKED, NOT_CONNECTED_NOTE} = require("./place");
 
 const APP_URL = "https://stadium-d5b5f.web.app";
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -70,8 +70,14 @@ function summary(list) {
 const ltr = (s) => `<span dir="ltr" style="unicode-bidi:isolate">${esc(s)}</span>`;
 const sportEmoji = (b) => (/^(tennis|padel)$/i.test(String(b.sport || "")) ? "🎾" : "⚽");
 
-/** {address, mapsUrl} of a court for emails. */
-function courtPlace(court, stadiumName) {
+/**
+ * {address, mapsUrl} of a booking's court for emails. None for a place the
+ * player typed: searching the map for "the court by the school" would send
+ * people somewhere else.
+ */
+function courtPlace(court, booking) {
+  if (isTypedPlace(booking)) return {address: "", mapsUrl: ""};
+  const {stadiumName} = booking;
   const c = court || {};
   const address = String(c.address || c.location || "").trim();
   const query = [stadiumName || c.name || "", c.address || c.location || ""].filter(Boolean).join(" ");
@@ -186,7 +192,7 @@ function reportEmail({courtNames, yesterday, today, yList, tList, fixedToday = [
  * A weekly fixed slot is passed as a booking-like object with fixed: true.
  */
 function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
-  const place = courtPlace(court, booking.stadiumName);
+  const place = courtPlace(court, booking);
   const address = esc(place.address);
   const maps = navButton(place.mapsUrl);
   const fixed = booking.fixed === true;
@@ -194,10 +200,10 @@ function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
   const headline = fixed ? `${word} יש לך את השעה הקבועה שלך` : `${word} יש לך משחק`;
   const notBooked = notWithCourt(booking, court);
   const notComing = notBooked
-    ? (fixed ? "לא משחקים הפעם? ב\"ההזמנות שלי\" אפשר לדלג על התאריך."
+    ? (fixed ? "לא משחקים הפעם? ב\"המשחקים שלי\" אפשר לדלג על התאריך."
       : "לא מגיעים? עדכנו באפליקציה, כדי שמישהו אחר יוכל להיכנס במקומכם.")
     : fixed
-    ? "לא מגיעים הפעם? ב\"ההזמנות שלי\" לוחצים \"לא מגיעים? לפנות תאריך\", כדי שאחרים יוכלו לתפוס את השעה."
+    ? "לא מגיעים הפעם? ב\"המשחקים שלי\" לוחצים \"לא מגיעים? לפנות תאריך\", כדי שאחרים יוכלו לתפוס את השעה."
     : "לא מגיעים? בטלו או צאו מהמשחק באפליקציה, כדי שאחרים יוכלו לתפוס את השעה.";
   const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
   const html = shell(`
@@ -212,13 +218,13 @@ function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
     ${notBooked ? notBookedHtml : ""}
     ${maps}
     <p style="color:#666">${notComing}</p>
-    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמנות שלי</a></p>`);
+    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">למשחקים שלי</a></p>`);
   return {subject: `תזכורת: ${word} ${booking.time} · ${booking.stadiumName}`, html};
 }
 
 /** Right after booking: the booking is set (or the player's own game is ready). */
 function confirmEmail({name, booking, day, court}) {
-  const place = courtPlace(court, booking.stadiumName);
+  const place = courtPlace(court, booking);
   const address = esc(place.address);
   const maps = navButton(place.mapsUrl);
   const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
@@ -235,7 +241,7 @@ function confirmEmail({name, booking, day, court}) {
     ${own ? notBookedHtml : ""}
     ${maps}
     <p style="color:#666">נשלח לך תזכורת לפני המשחק. שלחו לחברים את הקישור מהאפליקציה כדי שיצטרפו. לא מגיעים? בטלו באפליקציה.</p>
-    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמנות שלי</a></p>`);
+    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">למשחקים שלי</a></p>`);
   return {subject: `${done}: יום ${day.dayName} ${day.key} ${booking.time} · ${booking.stadiumName}`, html};
 }
 

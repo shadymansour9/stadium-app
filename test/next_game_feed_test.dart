@@ -63,7 +63,7 @@ void main() {
       home: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: TickerMode(
         enabled: !covered,
         child: SingleChildScrollView(child: NextGameFeed(uid: 'me', lists: server.lists, builder: (context, next, retry) =>
-          nextGameCard(context, uid: 'me', next: next, onFind: () {}, onFindGame: () {}, onRetry: retry))),
+          nextGameCard(context, uid: 'me', next: next, onRetry: retry) ?? const Text('no game'))),
       ))),
     ));
     await tester.pump();
@@ -77,7 +77,7 @@ void main() {
     await home(tester);
     expect(card(tester), showsGame('mine'));
     expect(find.text('14:00'), findsOneWidget);
-    expect(find.byType(NoGameCard), findsNothing);
+    expect(find.text('no game'), findsNothing);
   });
 
   testWidgets('a game I joined shows', (tester) async {
@@ -97,14 +97,14 @@ void main() {
   testWidgets('no game in the next 7 days: find a court', (tester) async {
     server.bookings['far'] = game(9, by: 'me');
     await home(tester);
-    expect(find.byType(NoGameCard), findsOneWidget);
+    expect(find.text('no game'), findsOneWidget);
   });
 
   testWidgets('a refused list is not "no game": it opens again and the game shows', (tester) async {
     server.bookings['mine'] = game(1, by: 'me');
     server.refuse = true;
     await home(tester);
-    expect(find.byType(NoGameCard), findsNothing);
+    expect(find.text('no game'), findsNothing);
     expect(find.byType(Skeleton), findsOneWidget);
     server.refuse = false;
     await tester.pump(const Duration(seconds: 2));
@@ -117,7 +117,7 @@ void main() {
     server.refuse = true;
     await home(tester);
     for (var i = 0; i < 180; i++) { await tester.pump(const Duration(seconds: 1)); }
-    expect(find.byType(NoGameCard), findsNothing);
+    expect(find.text('no game'), findsNothing);
     expect(find.text('לא הצלחנו לטעון את המשחקים שלך'), findsOneWidget);
     expect(server.opened, 12); // 2 lists, 6 tries, then it waits
     server.refuse = false;
@@ -145,7 +145,7 @@ void main() {
     expect(find.byType(Skeleton), findsOneWidget);
     await tester.pump(const Duration(seconds: 20));
     expect(find.byType(GamesFailedCard), findsOneWidget);
-    expect(find.byType(NoGameCard), findsNothing);
+    expect(find.text('no game'), findsNothing);
   });
 
   testWidgets('one list down: the game from the other one still shows', (tester) async {
@@ -153,7 +153,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: Scaffold(body: SingleChildScrollView(child: NextGameFeed(
       uid: 'me',
       lists: (_) => [Stream.value({'mine': ok}), Stream.error(Exception('unavailable'))],
-      builder: (context, next, retry) => nextGameCard(context, uid: 'me', next: next, onFind: () {}, onFindGame: () {}, onRetry: retry))))));
+      builder: (context, next, retry) => nextGameCard(context, uid: 'me', next: next, onRetry: retry) ?? const Text('no game'))))));
     await tester.pump();
     expect(card(tester), showsGame('mine'));
   });

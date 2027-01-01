@@ -1,72 +1,33 @@
-// Open games from Home: "מצא משחק פתוח" next to "מצא מגרש" on the no-game
-// card, and the small row for none, under the cards across the whole column
+// Home's "ארגן משחק" card, the open games card, and the small row for none, under the cards across the whole column
 // (in the two-column grid it would leave an empty half).
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:stadium_app/games/discover_screen.dart' show OpenGamesHomeCard;
+import 'package:stadium_app/games/organize_game_screen.dart' show OrganizeGameCard;
 import 'package:stadium_app/home/home_widgets.dart';
 import 'package:stadium_app/services/lang.dart';
 import 'package:stadium_app/widgets/design/design.dart';
 
 Finder byId(String id) => find.bySemanticsIdentifier(id);
-double top(WidgetTester tester, String id) => tester.getTopLeft(byId(id)).dy;
 
 void main() {
   tearDown(() => isHebrew = true);
 
-  group('the no-game card', () {
-    Future<List<String>> card(WidgetTester tester, {required double width, double textScale = 1, bool hebrew = true}) async {
-      isHebrew = hebrew;
-      final taps = <String>[];
-      tester.view.physicalSize = Size(width, 900);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.dark(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
-          child: Directionality(textDirection: hebrew ? TextDirection.rtl : TextDirection.ltr, child: child!),
-        ),
-        home: Scaffold(body: ListView(children: [
-          NoGameCard(onFind: () => taps.add('court'), onFindGame: () => taps.add('game')),
-        ])),
-      ));
+  group('organize a game', () {
+    Future<int> card(WidgetTester tester, {bool main = true}) async {
+      var taps = 0;
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.dark(), home: Directionality(textDirection: TextDirection.rtl,
+        child: Scaffold(body: ListView(children: [OrganizeGameCard(onOrganize: () => taps++, main: main)])))));
+      await tester.tap(byId('home_organize'));
       return taps;
     }
 
-    testWidgets('two ways out: book a court, or find an open game', (tester) async {
-      final taps = await card(tester, width: 800);
-      expect(find.text('מצא מגרש'), findsOneWidget);
-      expect(find.text('מצא משחק פתוח'), findsOneWidget);
-      await tester.tap(byId('home_find_court'));
-      await tester.tap(byId('home_find_game'));
-      expect(taps, ['court', 'game']);
-    });
-
-    testWidgets('side by side when the words fit, the main one first', (tester) async {
-      await card(tester, width: 800);
-      expect(top(tester, 'home_find_game'), top(tester, 'home_find_court'));
-      // RTL: the main button on the right.
-      expect(tester.getCenter(byId('home_find_court')).dx, greaterThan(tester.getCenter(byId('home_find_game')).dx));
-      expect(tester.getSize(byId('home_find_court')), tester.getSize(byId('home_find_game')));
-      expect(tester.getSize(byId('home_find_court')).width, lessThanOrEqualTo(ButtonWidth.pair / 2));
-    });
-
-    for (final (why, width, scale) in [('a narrow phone', 320.0, 1.0), ('very large text', 800.0, 3.5)]) {
-      testWidgets('one under the other on $why, never cut words', (tester) async {
-        await card(tester, width: width, textScale: scale);
-        expect(top(tester, 'home_find_game'), greaterThan(top(tester, 'home_find_court')));
-        expect(tester.getSize(byId('home_find_court')).width, tester.getSize(byId('home_find_game')).width);
-        expect(tester.takeException(), isNull);
-      });
-    }
-
-    testWidgets('English: the main one on the left', (tester) async {
-      await card(tester, width: 800, hebrew: false);
-      expect(find.text('Find a court'), findsOneWidget);
-      expect(find.text('Find a game'), findsOneWidget);
-      expect(top(tester, 'home_find_game'), top(tester, 'home_find_court'));
-      expect(tester.getCenter(byId('home_find_court')).dx, lessThan(tester.getCenter(byId('home_find_game')).dx));
+    testWidgets('the lime button; quieter under a game coming up', (tester) async {
+      expect(await card(tester), 1);
+      expect(find.byType(PrimaryButton), findsOneWidget);
+      expect(await card(tester, main: false), 1);
+      expect(find.byType(PrimaryButton), findsNothing);
+      expect(find.byType(SecondaryButton), findsOneWidget);
     });
   });
 
@@ -83,7 +44,7 @@ void main() {
           child: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: HomeLayout(
             header: const HomeHeader(),
             greeting: 'ערב טוב',
-            line: 'בוא נמצא לך מגרש',
+            line: 'מארגנים משחק עם החברים',
             // A taller card beside it, like the next game with the RSVP.
             cards: [StadiumCard(semanticsId: 'tall', child: const SizedBox(height: 320)), card],
             venuesTitle: 'מגרשים קרובים',
@@ -93,13 +54,12 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('the no-game card fits beside another card, its buttons at the bottom', (tester) async {
-      await wide(tester, NoGameCard(onFind: () {}, onFindGame: () {}));
+    testWidgets('the organize card fits beside another card, its button at the bottom', (tester) async {
+      await wide(tester, OrganizeGameCard(onOrganize: () {}));
       expect(tester.takeException(), isNull);
-      final card = tester.getRect(byId('no_game_card')), tall = tester.getRect(byId('tall'));
+      final card = tester.getRect(byId('organize_game_card')), tall = tester.getRect(byId('tall'));
       expect(card.height, moreOrLessEquals(tall.height, epsilon: 0.5));
-      expect(top(tester, 'home_find_game'), top(tester, 'home_find_court'), reason: 'room for both, side by side');
-      expect(tester.getBottomLeft(byId('home_find_court')).dy, moreOrLessEquals(card.bottom - AppSpace.card - 1, epsilon: 1));
+      expect(tester.getBottomLeft(byId('home_organize')).dy, moreOrLessEquals(card.bottom - AppSpace.card - 1, epsilon: 1));
     });
 
     testWidgets('so does the open games card', (tester) async {
@@ -123,7 +83,7 @@ void main() {
           child: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: HomeLayout(
             header: const HomeHeader(),
             greeting: 'ערב טוב',
-            line: 'בוא נמצא לך מגרש',
+            line: 'מארגנים משחק עם החברים',
             cards: cards,
             belowCards: RowGroup(children: [AppRow(title: 'משחקים שמחפשים שחקנים', onTap: () {})]),
             venuesTitle: 'מגרשים קרובים',

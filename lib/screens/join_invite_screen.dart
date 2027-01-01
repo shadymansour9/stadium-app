@@ -9,7 +9,7 @@ import '../home/match_room.dart';
 import '../home/next_game.dart' show gameDayLabel, hhmm, missingLabel;
 import '../services/auth_service.dart' show requireAccount;
 import '../services/booking_logic.dart' show bookingDateIsUpcoming;
-import '../services/catalog.dart' show bookingNotWithCourt, bookingPlaceId, notConnectedNote, venueForStadium;
+import '../services/catalog.dart' show bookingNotWithCourt, bookingVenueName, notConnectedNote;
 import '../services/join_game.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
@@ -283,7 +283,7 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     final b = _b!;
     final start = reportBookingStart(b, _now);
     final court = '${b['stadiumName'] ?? ''}'.trim();
-    final venue = '${venueForStadium(bookingPlaceId(b))?['name'] ?? ''}'.trim();
+    final venue = bookingVenueName(b);
     final organizer = '${b['userName'] ?? ''}'.trim();
     final players = invitePlayers(b);
     final count = inviteCount(b);
@@ -303,7 +303,7 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
             Text([
               if (start != null) gameDayLabel(start) else '${b['day'] ?? ''} ${b['date'] ?? ''}'.trim(),
               if (court.isNotEmpty) court,
-              if (venue.isNotEmpty && venue != court) venue,
+              if (venue.isNotEmpty) venue,
             ].join(' · '), style: t.label, maxLines: 2, overflow: TextOverflow.ellipsis),
           ])),
           const SizedBox(width: AppSpace.s12),

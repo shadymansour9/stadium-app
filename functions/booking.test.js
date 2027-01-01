@@ -4,7 +4,8 @@ const assert = require("assert");
 const {announced, bookerPush, bookingCreated} = require("./booking");
 const {multicastMessage} = require("./push");
 const {confirmEmail} = require("./mail");
-const {notWithCourt, placeIdOf} = require("./place");
+const {notWithCourt, placeIdOf, isTypedPlace} = require("./place");
+const {bookingSlot} = require("./slots");
 
 // Tuesday 22 December 2026, noon in Israel (the 23rd is a Wednesday).
 const NOW = new Date(Date.UTC(2026, 11, 22, 10));
@@ -117,6 +118,17 @@ test("a player's own game: they hear it's ready and that no court was booked; no
   assert.ok(calls[1][2].body.endsWith("לא הוזמן מול המגרש"));
   const mail = confirmEmail({name: "יוסי", booking: booking({ownGame: true, placeId: "arena_1", stadiumId: ""}), day: {dayName: "רביעי", key: "23/12"}, court: null});
   assert.ok(mail.html.includes("לא הוזמן מול המגרש") && mail.html.includes("את המגרש סוגרים מול המגרש עצמו"));
+});
+
+test("a typed place: its name in the mail, no map to send people to", () => {
+  const at = (more) => confirmEmail({name: "יוסי", booking: booking({ownGame: true, stadiumId: "", ...more}), day: {dayName: "רביעי", key: "23/12"}, court: undefined});
+  const typed = at({placeId: "", stadiumName: "הגן <b>ליד</b> הבית", placeCity: "Haifa"});
+  assert.ok(typed.html.includes("הגן &lt;b&gt;ליד&lt;/b&gt; הבית") && typed.html.includes("לא הוזמן מול המגרש"));
+  assert.ok(!typed.html.includes("google.com/maps"));
+  assert.ok(at({placeId: "arena_1"}).html.includes("google.com/maps"));
+  assert.deepStrictEqual([isTypedPlace({ownGame: true, placeId: ""}), isTypedPlace({ownGame: true, placeId: "a"}), isTypedPlace({stadiumId: ""})], [true, false, false]);
+  assert.strictEqual(bookingSlot({ownGame: true, placeCity: "Haifa"}).placeCity, "Haifa");
+  assert.ok(!("placeCity" in bookingSlot({stadiumId: "a"})));
 });
 
 test("not with the court: own games and venues that aren't connected; an unknown court says nothing", () => {

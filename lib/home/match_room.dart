@@ -502,8 +502,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   /// To the group on WhatsApp: who's coming, or (two full teams drawn) the
   /// lineup as shown. [button] places the share sheet on an iPad.
   Future<void> _toWhatsApp(BuildContext button) async {
-    final court = bookingCourt(_b);
-    final venue = '${venueById('${court?['venueId'] ?? ''}')?['name'] ?? ''}';
+    final venue = bookingVenueName(_b);
     final list = attendanceText(_b, link: bookingInviteLink(widget.bookingId, _b), venue: venue);
     final lineup = lineupText(_b, venue: venue, racket: _racket);
     if (lineup == null) return sendWhatsApp(button, list);
@@ -624,7 +623,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final code = '${_b['bookingCode'] ?? ''}';
     final over = bookingOver(_b, now);
     final playing = start != null && !over && !now.isBefore(start);
-    final place = '${_b['stadiumName'] ?? ''}';
+    final place = ['${_b['stadiumName'] ?? ''}', if (isTypedPlace(_b)) bookingVenueName(_b)].where((s) => s.isNotEmpty).join(' · ');
     final notWithCourt = bookingNotWithCourt(_b);
     return StadiumCard(
       semanticsId: 'match_header',

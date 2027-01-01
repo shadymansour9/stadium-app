@@ -179,18 +179,35 @@ service cloud.firestore {
     // court is only where it is (placeId): with an empty stadiumId its
     // admins don't see the game and no time is taken. Never a price, and an
     // id that can't be a court's time slot.
+    // Or at a place the player typed: an empty placeId, the name in
+    // stadiumName (one line, 2-60 characters) and maybe its city.
     function ownGameOk(d, bookingId) {
       return d.get('ownGame', false) == true
         && d.get('stadiumId', null) == ''
-        && d.get('placeId', null) is string && d.placeId != ''
-        && get(/databases/$(database)/documents/stadiums/$(d.placeId)).data.get('active', true) != false
-        && !courtVenueConnected(d.placeId)
+        && d.get('placeId', null) is string
+        && (d.placeId == '' ? typedPlaceOk(d)
+            : (!('placeCity' in d)
+               && get(/databases/$(database)/documents/stadiums/$(d.placeId)).data.get('active', true) != false
+               && !courtVenueConnected(d.placeId)))
         && !d.keys().hasAny(['price', 'priceAmount', 'payMethod', 'isManual', 'isDemo'])
         && d.get('maxPlayers', 0) is int && d.maxPlayers >= 2 && d.maxPlayers <= 30
         && bookingId.matches('^[A-Za-z0-9]{20}$');
     }
+    function typedPlaceOk(d) {
+      return d.get('stadiumName', null) is string
+        && d.stadiumName.size() >= 2 && d.stadiumName.size() <= 60
+        && d.stadiumName.matches('^[^\\s]([^\\r\\n]*[^\\s])$')
+        && (!('placeCity' in d) || (d.placeCity is string && d.placeCity.size() >= 1 && d.placeCity.size() <= 40));
+    }
     function notOwnGame(d) {
-      return d.get('ownGame', false) != true && !('placeId' in d);
+      return d.get('ownGame', false) != true && !('placeId' in d) && !('placeCity' in d);
+    }
+    // The place of a player's own game stays as it was made (its name too:
+    // it was checked then).
+    function placeKept() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['stadiumId', 'placeId', 'placeCity', 'ownGame'])
+        && (resource.data.get('ownGame', false) != true || !changed.hasAny(['stadiumName']));
     }
 
     // 2) BOOKINGS - signed-in users see availability; players join through
@@ -237,7 +254,7 @@ service cloud.firestore {
             && ownEntryOnly('roster') && ownEntryOnly('attending') && attendingOk() && removedOnlySelf() && comebackOk())
       ) && (isAdmin() || (withinMaxPlayersOnUpdate() && maxPlayersUnchanged()))
         // Where it is never changes (a game can't be moved onto a court).
-        && (isAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['stadiumId', 'placeId', 'ownGame']))
+        && (isAdmin() || placeKept())
         // Paid / not paid is the court admin's call, not the player's.
         && (isAdmin() || managesStadium(resource.data.get('stadiumId', ''))
             || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['paymentStatus', 'paidAt', 'paidAmount', 'paidBy', 'noShow']));
@@ -287,7 +304,11 @@ service cloud.firestore {
     // with those, anyone could join. Written by the server from bookings
     // (and by the owner's app to fill it the first time).
     match /booking_slots/{bookingId} {
-      allow read:  if isSignedIn();
+      allow get:   if isSignedIn();
+      // Listed by court, to see its taken times. Players' own games (no
+      // court) open only by their id, from the link: the place may be one
+      // the organizer typed, like a home address.
+      allow list:  if isSignedIn() && (isOwner() || resource.data.stadiumId != '');
       allow create, update: if isOwner() && !request.resource.data.keys().hasAny(['bookingCode', 'joinToken']);
       allow delete: if isOwner();
     }

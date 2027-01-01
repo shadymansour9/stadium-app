@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stadium_app/games/organize_game_screen.dart';
 import 'package:stadium_app/screens/place_screen.dart';
+import 'package:stadium_app/services/booking_logic.dart' show bookingSlotOf;
 import 'package:stadium_app/services/catalog.dart';
 import 'package:stadium_app/services/contact_share.dart';
 import 'package:stadium_app/services/court_photos.dart';
@@ -92,6 +93,85 @@ void main() {
       expect(game(old)['sport'], 'Padel');
       expect(bookingCourt(g)?['id'], 'off1');
       expect(bookingNotWithCourt(g), isTrue);
+    });
+
+    Map<String, dynamic> typed(String place, {String city = '', String sport = kSportFootball}) => ownGameData(uid: 'u', name: 'דנה לוי',
+      place: place, city: city, sport: sport,
+      start: DateTime(2027, 1, 5, 20, 0), minutes: 90, maxPlayers: 14, code: '1234', token: 't', now: DateTime(2027, 1, 1));
+
+    test('at a place the player typed: its name, its city, no court', () {
+      final g = typed('  המגרש   ליד\nבית הספר\u200f ', city: 'Haifa');
+      expect((g['placeId'], g['stadiumId'], g['stadiumName'], g['placeCity']), ('', '', 'המגרש ליד בית הספר', 'Haifa'));
+      expect(isTypedPlace(g), isTrue);
+      expect(bookingCourt(g), isNull);
+      expect(bookingNotWithCourt(g), isTrue);
+      expect(bookingVenueName(g), 'חיפה'); // no venue there: from the list of cities
+      expect(bookingSlotOf(g)['placeCity'], 'Haifa');
+      isHebrew = false;
+      expect(bookingVenueName(g), 'Haifa');
+    });
+
+    test('no city, another sport; the city is not said twice', () {
+      expect(typed('גן').containsKey('placeCity'), isFalse);
+      expect(bookingVenueName(typed('גן')), '');
+      expect(bookingSlotOf(typed('גן')).containsKey('placeCity'), isFalse);
+      expect(typed('גן').containsKey('sport'), isFalse);
+      expect(typed('גן', sport: kSportTennis)['sport'], kSportTennis);
+      expect(bookingVenueName(typed('חיפה', city: 'Haifa')), '');
+      expect(isTypedPlace(game(off)), isFalse);
+      expect(bookingVenueName(game(off)), 'לא מחובר');
+    });
+
+    Future<void> create(WidgetTester tester) async {
+      FocusManager.instance.primaryFocus?.unfocus(); // else the page scrolls back to the field
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('צור משחק'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the form asks for the place, and for a city from the list', (tester) async {
+      tester.view..physicalSize = const Size(320, 568)..devicePixelRatio = 1; // the place scrolls away
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(const OrganizeGameScreen()));
+      await create(tester);
+      expect(find.text('כתוב איפה משחקים').hitTestable(), findsOneWidget);
+      await tester.enterText(find.byType(EditableText).first, 'הגן');
+      await tester.pumpAndSettle();
+      expect(find.text('כתוב איפה משחקים'), findsNothing);
+      await tester.enterText(find.byType(EditableText).at(1), 'קיקה');
+      await create(tester);
+      expect(find.text('בחר עיר מהרשימה שנפתחת').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('the sport sets the length and the players; a court from the app and back', (tester) async {
+      phone(tester);
+      await tester.pumpWidget(app(const OrganizeGameScreen()));
+      expect(find.text('15 שחקנים'), findsOneWidget);
+      await tester.tap(find.text('טניס'));
+      await tester.pumpAndSettle();
+      expect(find.text('4 שחקנים'), findsOneWidget);
+      await tester.tap(find.text('בחירת מגרש מהאפליקציה'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('מגרש ב'));
+      await tester.pumpAndSettle();
+      expect(find.text('שם המקום'), findsNothing);
+      expect(find.text('במה משחקים?'), findsNothing);
+      expect(find.text('15 שחקנים'), findsOneWidget);
+      await tester.tap(find.text('מגרש ב'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('מקום אחר'));
+      await tester.pumpAndSettle();
+      expect(find.text('שם המקום'), findsOneWidget);
+    });
+
+    testWidgets('no courts to pick: only the typed place', (tester) async {
+      allStadiums.clear();
+      phone(tester);
+      await tester.pumpWidget(app(const OrganizeGameScreen()));
+      expect(find.text('שם המקום'), findsOneWidget);
+      expect(find.text('בחירת מגרש מהאפליקציה'), findsNothing);
     });
   });
 

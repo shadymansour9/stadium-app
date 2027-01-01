@@ -3,8 +3,8 @@
 // A venue takes bookings through the app only once its owner agreed
 // (venues/{id}.connected === true, turned on by the app's owner; missing
 // means not connected). At every other court players organize their own
-// games: a booking with ownGame: true, placeId (the court) and an empty
-// stadiumId, so nothing of it reaches the court's admins, reports,
+// games: a booking with ownGame: true, placeId (the court; empty when the
+// player typed the place, with its city in placeCity) and an empty stadiumId, so nothing of it reaches the court's admins, reports,
 // customers or time slots. Same rules as lib/services/catalog.dart.
 
 const NOT_BOOKED = "לא הוזמן מול המגרש";
@@ -16,6 +16,9 @@ const goodId = (v) => typeof v === "string" && v.length > 0 && !v.includes("/");
 const placeIdOf = (b) => (b && (b.stadiumId || b.placeId)) || "";
 
 const isOwnGame = (b) => !!b && b.ownGame === true;
+
+/** A player's own game at a place they typed: no court of the app. */
+const isTypedPlace = (b) => isOwnGame(b) && !placeIdOf(b);
 
 /**
  * Nobody booked the court through its venue. [court] as courtsById() gives
@@ -40,4 +43,4 @@ async function courtsById(db, ids) {
   return courts;
 }
 
-module.exports = {NOT_BOOKED, NOT_CONNECTED_NOTE, placeIdOf, isOwnGame, notWithCourt, courtsById};
+module.exports = {NOT_BOOKED, NOT_CONNECTED_NOTE, placeIdOf, isOwnGame, isTypedPlace, notWithCourt, courtsById};

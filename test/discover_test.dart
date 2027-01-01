@@ -312,7 +312,7 @@ void main() {
 
     testWidgets('the button opens the list on the city', (tester) async {
       await home(tester, (api) => OpenGamesHomeCard(count: 1, city: 'Haifa', backend: api));
-      expect(find.text('משחק אחד מחפש שחקנים בHaifa'), findsOneWidget);
+      expect(find.text('משחק אחד מחפש שחקנים בחיפה'), findsOneWidget);
       await tester.tap(find.text('לרשימת המשחקים'));
       await tester.pumpAndSettle();
       expect(byId('open_game_h'), findsOneWidget);
@@ -330,7 +330,7 @@ void main() {
     testWidgets('with none here, one row that still opens the list', (tester) async {
       await home(tester, (api) => OpenGamesHomeRow(city: 'Haifa', backend: api));
       expect(find.text('משחקים שמחפשים שחקנים'), findsOneWidget);
-      expect(find.text('כרגע אין משחקים פתוחים בHaifa'), findsOneWidget);
+      expect(find.text('כרגע אין משחקים פתוחים בחיפה'), findsOneWidget);
       await tester.tap(byId('open_games_home_row'));
       await tester.pumpAndSettle();
       expect(byId('open_game_h'), findsOneWidget, reason: 'opens on the city');

@@ -296,7 +296,7 @@ exports.gameReminders = onSchedule(
         await push([f.userId], {
           title: `⏰ מחר ${slot.time} · ${slot.stadiumName}`,
           body: notWithCourt(f, courts[f.stadiumId]) ? `השעה הקבועה שלך · ${NOT_BOOKED}`
-            : "השעה הקבועה שלך. לא מגיעים? פנו את התאריך ב\"ההזמנות שלי\".",
+            : "השעה הקבועה שלך. לא מגיעים? פנו את התאריך ב\"המשחקים שלי\".",
           tag: `fixed-${f.id}-${day.key}`,
         });
         const {subject, html} = reminderEmail({name: firstName(u), booking: slot, day, court: courts[f.stadiumId]});
