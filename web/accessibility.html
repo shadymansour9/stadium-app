@@ -34,6 +34,36 @@
       tbody th { color:var(--text); font-weight:700; }
       td::before { content:attr(data-label) ": "; color:var(--muted); }
     }
+    ol { padding-inline-start:24px; margin:6px 0; }
+    li { margin-bottom:6px; }
+    ul.links { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:4px 20px; }
+    table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+    th, td { text-align:start; vertical-align:top; padding:8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    /* Phones: each row is a block, with the column's name before its value. */
+    @media (max-width:600px) {
+      thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      table, tbody, tr, th, td { display:block; }
+      tr { padding:8px 0; border-bottom:1px solid var(--border); }
+      th, td { padding:1px 0; border:0; }
+      tbody th { color:var(--text); font-weight:700; }
+      td::before { content:attr(data-label) ": "; color:var(--muted); }
+    }
+    ol { padding-inline-start:24px; margin:6px 0; }
+    li { margin-bottom:6px; }
+    ul.links { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:4px 20px; }
+    table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+    th, td { text-align:start; vertical-align:top; padding:8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    /* Phones: each row is a block, with the column's name before its value. */
+    @media (max-width:600px) {
+      thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      table, tbody, tr, th, td { display:block; }
+      tr { padding:8px 0; border-bottom:1px solid var(--border); }
+      th, td { padding:1px 0; border:0; }
+      tbody th { color:var(--text); font-weight:700; }
+      td::before { content:attr(data-label) ": "; color:var(--muted); }
+    }
   </style>
 </head>
 <body>
@@ -51,7 +81,7 @@
   <div class="card">
     <h2>מה כבר נגיש</h2>
     <ul>
-      <li><b>קוראי מסך:</b> האפליקציה עובדת עם VoiceOver ב-iPhone ועם TalkBack ב-Android. לכפתורים ולאייקונים יש תיאור מילולי.</li>
+      <li><b>קוראי מסך:</b> לכפתורים ולאייקונים יש תיאור מילולי, כדי שהאפליקציה תעבוד עם VoiceOver ב-iPhone ועם TalkBack ב-Android.</li>
       <li><b>גודל טקסט:</b> הטקסט גדל לפי הגדרות הטלפון.</li>
       <li><b>שפות:</b> עברית ואנגלית, כולל כיוון מימין לשמאל.</li>
       <li><b>ניגודיות:</b> טקסט בהיר על רקע כהה, וכפתורי פעולה בצבע בולט.</li>
@@ -60,7 +90,7 @@
 
   <div class="card">
     <h2>מה עדיין לא נגיש</h2>
-    <p>עדיין לא נעשתה בדיקת נגישות מלאה על ידי מומחה. אנחנו מתכננים לעשות אותה ולתקן מה שתמצא. אלה המגבלות שידועות לנו:</p>
+    <p>עדיין לא נעשתה בדיקת נגישות מלאה על ידי מומחה, וגם לא בדיקה עם קורא מסך בטלפון. אנחנו מתכננים לעשות אותה ולתקן מה שתמצא. אלה המגבלות שידועות לנו:</p>
     <ul>
       <li><b>האתר:</b> התמיכה בקוראי מסך חלקית. מומלץ להשתמש באפליקציה.</li>
       <li><b>תמונות שמעלים משתמשים:</b> תמונות פרופיל ותמונות מגרשים בלי תיאור מילולי.</li>
@@ -78,7 +108,7 @@
   <div class="card en" lang="en">
     <h2>Accessibility statement (English summary)</h2>
     <p>We want everyone to be able to organize and join games on STADIUM, including people with disabilities. Our goal is Israeli Standard 5568, based on WCAG level AA.</p>
-    <p>Already accessible: VoiceOver on iPhone and TalkBack on Android, text that follows the phone's size setting, Hebrew and English, and strong contrast. An expert hasn't done a full accessibility check yet; we plan one. Known limits: screen reader support on the website is partial (we recommend the app), photos users upload have no description, and Waze, WhatsApp and PayBox are their companies' responsibility.</p>
+    <p>Already accessible: buttons and icons are described in words for VoiceOver on iPhone and TalkBack on Android, text that follows the phone's size setting, Hebrew and English, and strong contrast. An expert hasn't done a full accessibility check yet, and it hasn't been tested with a screen reader on a phone; we plan to. Known limits: screen reader support on the website is partial (we recommend the app), photos users upload have no description, and Waze, WhatsApp and PayBox are their companies' responsibility.</p>
     <p>Accessibility coordinator: Shady Mansour, <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a>. Tell us which screen, what happened, and your device or screen reader.</p>
     <p>Updated January 1, 2027. This is a summary of the Hebrew text above.</p>
   </div>

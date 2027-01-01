@@ -135,7 +135,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         key: _formKey,
         child: PageList(maxWidth: 480, children: [
           Text(
-            tr('הצטרף ל-STADIUM כדי להזמין מגרשים ולהצטרף למשחקים', 'Join STADIUM to book courts and join games'),
+            tr('הצטרף ל-STADIUM כדי לארגן משחק עם החברים', 'Join STADIUM to organize games with friends'),
             style: t.body.copyWith(color: context.colors.textSecondary),
             textAlign: TextAlign.center,
           ),

@@ -34,6 +34,36 @@
       tbody th { color:var(--text); font-weight:700; }
       td::before { content:attr(data-label) ": "; color:var(--muted); }
     }
+    ol { padding-inline-start:24px; margin:6px 0; }
+    li { margin-bottom:6px; }
+    ul.links { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:4px 20px; }
+    table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+    th, td { text-align:start; vertical-align:top; padding:8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    /* Phones: each row is a block, with the column's name before its value. */
+    @media (max-width:600px) {
+      thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      table, tbody, tr, th, td { display:block; }
+      tr { padding:8px 0; border-bottom:1px solid var(--border); }
+      th, td { padding:1px 0; border:0; }
+      tbody th { color:var(--text); font-weight:700; }
+      td::before { content:attr(data-label) ": "; color:var(--muted); }
+    }
+    ol { padding-inline-start:24px; margin:6px 0; }
+    li { margin-bottom:6px; }
+    ul.links { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:4px 20px; }
+    table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+    th, td { text-align:start; vertical-align:top; padding:8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    /* Phones: each row is a block, with the column's name before its value. */
+    @media (max-width:600px) {
+      thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      table, tbody, tr, th, td { display:block; }
+      tr { padding:8px 0; border-bottom:1px solid var(--border); }
+      th, td { padding:1px 0; border:0; }
+      tbody th { color:var(--text); font-weight:700; }
+      td::before { content:attr(data-label) ": "; color:var(--muted); }
+    }
   </style>
 </head>
 <body>
@@ -89,13 +119,12 @@
     <table>
       <thead><tr><th scope="col">מי</th><th scope="col">מה הוא רואה</th></tr></thead>
       <tbody>
-        <tr><th scope="row">שחקנים במשחק שלך</th><td data-label="מה הוא רואה">השם הפרטי שלך</td></tr>
-        <tr><th scope="row">מארגן המשחק</th><td data-label="מה הוא רואה">שם, טלפון ואימייל, לתזכורות ולעדכונים על המשחק</td></tr>
+        <tr><th scope="row">שחקנים ומארגן המשחק שלך</th><td data-label="מה הוא רואה">השם שלך ותשובת ההגעה שלך</td></tr>
         <tr><th scope="row">מארגן של משחק פתוח שביקשת להצטרף אליו</th><td data-label="מה הוא רואה">שם, תמונה, עיר, ההודעה שלך, מספר משחקים, אחוז הגעה, עם מי שיחקת. טלפון רק אם בחרת</td></tr>
         <tr><th scope="row">כל המשתמשים</th><td data-label="מה הוא רואה">משחק פתוח: מגרש, שעה, כמה חסרים, השם הפרטי של המארגן והערתו. בלי טלפונים</td></tr>
         <tr><th scope="row">מנהל מגרש מחובר ל-STADIUM</th><td data-label="מה הוא רואה">שם, טלפון, פרטי ההזמנה וכרטיס הלקוח שלך אצלו</td></tr>
         <tr><th scope="row">בעל מגרש שלא מחובר</th><td data-label="מה הוא רואה">כלום, חוץ ממספרים בלי שמות</td></tr>
-        <tr><th scope="row">הורה ומנהל בית הספר</th><td data-label="מה הוא רואה">פרטי הילד שנרשם</td></tr>
+        <tr><th scope="row">הורה, מנהל בית הספר והמאמן</th><td data-label="מה הוא רואה">פרטי הילד שנרשם</td></tr>
         <tr><th scope="row">צוות STADIUM</th><td data-label="מה הוא רואה">דיווחים, ומידע נוסף רק כשצריך לתקן תקלה או לטפל בפנייה</td></tr>
       </tbody>
     </table>
@@ -105,7 +134,7 @@
 
   <div class="card">
     <h2>איפה המידע נשמר ואיך הוא מאובטח</h2>
-    <p>המידע נשמר בשרתי Firebase של Google באירופה. חוק הפרטיות הישראלי מתיר לשמור מידע במדינות האיחוד האירופי. Google ו-Apple עשויות לעבד חלק מהמידע גם במדינות אחרות, לפי תנאי הפרטיות שלהן.</p>
+    <p>המידע נשמר בשרתי Firebase של Google באירופה, ותמונות נשמרות בשרתים שלה בארצות הברית. חוק הפרטיות הישראלי מתיר לשמור מידע במדינות האיחוד האירופי. Google ו-Apple עשויות לעבד חלק מהמידע גם במדינות אחרות, לפי תנאי הפרטיות שלהן.</p>
     <p>כך אנחנו שומרים על המידע:</p>
     <ul>
       <li>כל התקשורת מוצפנת (HTTPS).</li>
@@ -145,7 +174,7 @@
 
   <div class="card">
     <h2>ילדים</h2>
-    <p>חשבון פותחים רק מגיל 18. פרטי ילדים נכנסים רק כשהורה רושם אותם לקבוצת אימון, והם גלויים רק להורה ולמנהל בית הספר.</p>
+    <p>חשבון פותחים רק מגיל 18. פרטי ילדים נכנסים רק כשהורה רושם אותם לקבוצת אימון, והם גלויים רק להורה, למנהל בית הספר ולמאמן הקבוצה.</p>
   </div>
 
   <div class="card">
@@ -171,8 +200,8 @@
   <div class="card en" lang="en">
     <h2>Privacy policy (English summary)</h2>
     <p>This policy covers the STADIUM app (Stadium IL on the App Store) and website. Shady Mansour, Israel, is responsible for the data. An account needs your full name, phone, email and a password. City, date of birth, gender and a photo are optional. We also keep your games and bookings, open-game requests and attendance, reports and blocks, children's details a parent enters for school sign-up, a customer card at connected courts, and a device token for notifications.</p>
-    <p>Data is used only to run the service. We don't sell it, use it for advertising, or collect your location, contacts or card details. Players in your game see your first name; the organizer sees your name, phone and email; the organizer of an open game you ask to join sees your profile and your message, and your phone only if you choose. The manager of a connected court sees your booking and customer card. The owner of a court that isn't connected sees only numbers, without names.</p>
-    <p>Google (Firebase and Gmail) and Apple provide the technology. Data is stored on Google Firebase servers in Europe. Requests and messages for open games are deleted about two weeks after the game.</p>
+    <p>Data is used only to run the service. We don't sell it, use it for advertising, or collect your location, contacts or card details. The players and the organizer of your game see your name and whether you're coming; the organizer of an open game you ask to join sees your profile and your message, and your phone only if you choose. The manager of a connected court sees your booking and customer card. The owner of a court that isn't connected sees only numbers, without names.</p>
+    <p>Google (Firebase and Gmail) and Apple provide the technology. Data is stored on Google Firebase servers in Europe; photos are stored on its servers in the United States. A child's details are visible only to the parent, the school's manager and the group's coach. Requests and messages for open games are deleted about two weeks after the game.</p>
     <p>Delete your account any time in the app: <b>Profile → Delete my account</b>, or by email. Past bookings and reports you sent stay without your name or phone. You can ask to see, correct or delete your data at <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a>; we answer within 30 days. You can also complain to the Israeli Privacy Protection Authority. Accounts are for people aged 18 and over.</p>
     <p>This is a summary. The Hebrew text above is the full version.</p>
     <p class="muted">Last updated: January 1, 2027</p>

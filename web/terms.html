@@ -34,6 +34,36 @@
       tbody th { color:var(--text); font-weight:700; }
       td::before { content:attr(data-label) ": "; color:var(--muted); }
     }
+    ol { padding-inline-start:24px; margin:6px 0; }
+    li { margin-bottom:6px; }
+    ul.links { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:4px 20px; }
+    table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+    th, td { text-align:start; vertical-align:top; padding:8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    /* Phones: each row is a block, with the column's name before its value. */
+    @media (max-width:600px) {
+      thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      table, tbody, tr, th, td { display:block; }
+      tr { padding:8px 0; border-bottom:1px solid var(--border); }
+      th, td { padding:1px 0; border:0; }
+      tbody th { color:var(--text); font-weight:700; }
+      td::before { content:attr(data-label) ": "; color:var(--muted); }
+    }
+    ol { padding-inline-start:24px; margin:6px 0; }
+    li { margin-bottom:6px; }
+    ul.links { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:4px 20px; }
+    table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+    th, td { text-align:start; vertical-align:top; padding:8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    /* Phones: each row is a block, with the column's name before its value. */
+    @media (max-width:600px) {
+      thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      table, tbody, tr, th, td { display:block; }
+      tr { padding:8px 0; border-bottom:1px solid var(--border); }
+      th, td { padding:1px 0; border:0; }
+      tbody th { color:var(--text); font-weight:700; }
+      td::before { content:attr(data-label) ": "; color:var(--muted); }
+    }
   </style>
 </head>
 <body>
@@ -109,7 +139,7 @@
     <h2>7. שמות מגרשים ובקשות הסרה</h2>
     <ol>
       <li>שמות של מגרשים ומתקני ספורט מופיעים בשירות רק כדי ששחקנים יוכלו לזהות את המקום שבו הם משחקים.</li>
-      <li>הופעת שם של מגרש אינה מעידה על שותפות, המלצה או קשר עסקי כלשהו, אלא אם המגרש מסומן "מחובר".</li>
+      <li>הופעת שם של מגרש אינה מעידה על שותפות, המלצה או קשר עסקי כלשהו, אלא אם המגרש מחובר לשירות. מגרש שאינו מחובר מסומן "לא מחובר".</li>
       <li>בעל מגרש שמבקש להסיר את המגרש שלו מהשירות, או לתקן מידע עליו, יכול לפנות דרך הכפתור "בעל המגרש? צרו קשר" או במייל. המפעיל יסיר או יתקן את המידע תוך 48 שעות מקבלת הפנייה.</li>
       <li>משתמש שמוצא מידע שגוי על מגרש מתבקש לדווח עליו באפליקציה או במייל.</li>
     </ol>
@@ -150,7 +180,7 @@
     <p>STADIUM is an app and website for organizing sports games with friends, run by Shady Mansour. It is for people aged 18 and over; children's details are entered only by a parent. Using it means you accept these terms and the <a href="privacy.html">privacy policy</a>.</p>
     <p>We don't run courts. A court marked "not connected" has no business relationship with us: a game you organize there doesn't reserve the court, and you arrange the court directly with the court itself. At a connected court, whose owner agreed in writing, a booking is with the court's owner, under their prices, hours and cancellation terms.</p>
     <p>STADIUM is free for players and takes no money. Payments are made directly between the players, the organizer and the court. Behave respectfully: we may remove content and suspend accounts that break these terms. Sport carries a risk of injury and you play at your own responsibility.</p>
-    <p>Court names appear only so players can recognize the place. A court's owner can ask us to remove or correct it with the "Own this court? Contact us" button or by email, and we do so within 48 hours. Israeli law applies, in the courts of the Northern District. Questions: <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a>.</p>
+    <p>Court names appear only so players can recognize the place; a court that isn't connected to the service is marked "not connected". A court's owner can ask us to remove or correct it with the "Own this court? Contact us" button or by email, and we do so within 48 hours. Israeli law applies, in the courts of the Northern District. Questions: <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a>.</p>
     <p>This is a summary. The Hebrew text above is the full version.</p>
   </div>
 
