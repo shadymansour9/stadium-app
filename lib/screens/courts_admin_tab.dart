@@ -19,6 +19,17 @@ import 'app_contact_config_screen.dart';
 import 'court_settings_screen.dart';
 import '../widgets/design/design.dart';
 
+/// What is still booked at a venue about to be hidden; empty when nothing is.
+String hiddenVenueWarning(int games, int weekly) {
+  if (games == 0 && weekly == 0) return '';
+  final what = [
+    if (games > 0) games == 1 ? tr('משחק עתידי אחד', '1 upcoming game') : tr('$games משחקים עתידיים', '$games upcoming games'),
+    if (weekly > 0) weekly == 1 ? tr('שעה קבועה אחת', '1 weekly slot') : tr('$weekly שעות קבועות', '$weekly weekly slots'),
+  ].join(tr(' ועוד ', ' and '));
+  return tr('שים לב: יש כאן $what. הם יישארו, ומי שרשום אליהם ימשיך לראות אותם.',
+      'Note: there is $what here. They stay, and the people in them still see them.');
+}
+
 class CourtsAdminTab extends StatefulWidget {
   const CourtsAdminTab({super.key});
   @override State<CourtsAdminTab> createState() => _CourtsAdminTabState();
@@ -225,6 +236,50 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
     }
   }
 
+  /// Hides a venue from every player, or shows it again (venues/{id}.active).
+  /// Nothing is deleted: courts, admins and bookings stay. Before hiding, says
+  /// what is still booked there.
+  Future<void> _setHidden(Map<String, dynamic> venue, bool hide, List<Map<String, dynamic>>? bookings) async {
+    final name = '${venue['name'] ?? ''}';
+    final ids = (venue['stadiumIds'] as List).cast<String>();
+    try {
+      var text = tr('השחקנים יראו את המקום שוב באפליקציה ובאתר.', 'Players will see the place again, in the app and on the website.');
+      if (hide) {
+        // Without the bookings we can't say what's there, so don't guess.
+        if (bookings == null) {
+          _toast(tr('ההזמנות עוד נטענות. נסה שוב בעוד רגע.', 'Bookings are still loading. Try again in a moment.'), error: true);
+          return;
+        }
+        final now = DateTime.now();
+        final idByName = courtIdsByName();
+        final games = bookings.where((b) => ids.contains(isOwnGame(b) ? b['placeId'] : bookingCourtId(b, idByName))
+            && bookingDateIsUpcoming(b['date'] as String?, now)).length;
+        var weekly = 0;
+        for (final id in ids) {
+          final snap = await FirebaseFirestore.instance.collection('recurring_blocks').where('stadiumId', isEqualTo: id).get()
+              .timeout(const Duration(seconds: 15));
+          weekly += snap.docs.where((d) => (d.data()['active'] ?? true) == true && nextFixedDates(d.data(), count: 1).isNotEmpty).length;
+        }
+        text = [
+          hiddenVenueWarning(games, weekly),
+          tr('המקום ייעלם לכל השחקנים, באפליקציה ובאתר. שום דבר לא נמחק.',
+              'The place disappears for every player, in the app and on the website. Nothing is deleted.'),
+        ].where((s) => s.isNotEmpty).join('\n\n');
+      }
+      if (!mounted) return;
+      final ok = await confirmAction(context, semanticsId: 'venue_hidden_confirm', danger: hide,
+        title: hide ? tr('להסתיר את $name?', 'Hide $name?') : tr('להציג את $name?', 'Show $name?'),
+        text: text, yes: hide ? tr('הסתר', 'Hide') : tr('הצג', 'Show'));
+      if (!ok || !mounted) return;
+      await FirebaseFirestore.instance.collection('venues').doc(venue['id'] as String)
+          .set({'active': !hide}, SetOptions(merge: true));
+      await _reload();
+      _toast(hide ? tr('$name מוסתר', '$name is hidden') : tr('$name מוצג', '$name is shown'));
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+  }
+
   Future<void> _setOwnPhotos(Map<String, dynamic> court, bool on) async {
     try {
       await _courtsCol.doc(court['id'] as String).set({'ownPhotos': on}, SetOptions(merge: true));
@@ -419,6 +474,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
         final month = DateTime.now().month;
         final monthCount = <String, int>{};
         final allBookings = <Map<String, dynamic>>[];
+        final everyGame = [for (final d in bookSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) d.data()];
         final idByName = courtIdsByName();
         for (final d in bookSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
           final b = d.data();
@@ -442,11 +498,21 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
               await _reload();
             },
           )),
-          for (final v in venues) ...[
+          // Hidden places stay here, at the end, so they can be shown again.
+          for (final (v, isHidden) in [for (final v in venues) (v, false), for (final v in hiddenVenues) (v, true)]) ...[
             const SizedBox(height: AppSpace.section),
             SectionHeader(title: v['name'] as String, subtitle: '${isHebrew ? v['region'] : v['regionEn'] ?? v['region']}'),
             const SizedBox(height: AppSpace.item),
             RowGroup(children: [SwitchRow(
+              semanticsId: 'venue_hidden_switch_${v['id']}',
+              icon: Icons.visibility_off_outlined,
+              value: isHidden,
+              title: tr('מוסתר', 'Hidden'),
+              subtitle: isHidden
+                  ? tr('השחקנים לא רואים את המקום', "Players don't see the place")
+                  : tr('כבוי: השחקנים רואים את המקום', 'Off: players see the place'),
+              onChanged: (val) => _setHidden(v, val, bookSnap.hasData ? everyGame : null),
+            ), SwitchRow(
               semanticsId: 'venue_connected_switch_${v['id']}',
               icon: Icons.handshake_outlined,
               value: venueConnected(v),

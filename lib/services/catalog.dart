@@ -32,17 +32,20 @@ Map<String, dynamic>? venueForStadium(String stadiumId) {
 // or booking; players organize their own game there (organize_game_screen).
 bool venueConnected(Map<String, dynamic>? venue) => venue?['connected'] == true;
 
-/// The venue of a court, removed courts included.
-Map<String, dynamic>? _venueOfCourt(String courtId) {
+/// The venue of a court, removed courts and hidden venues included.
+Map<String, dynamic>? venueOfCourt(String courtId) {
   final v = venueForStadium(courtId);
   if (v != null) return v;
+  for (final h in hiddenVenues) {
+    if ((h['stadiumIds'] as List).contains(courtId)) return h;
+  }
   for (final c in hiddenCourts) {
     if (c['id'] == courtId) return venueById('${c['venueId'] ?? ''}');
   }
   return null;
 }
 
-bool courtConnected(Map<String, dynamic>? court) => venueConnected(_venueOfCourt('${court?['id'] ?? ''}'));
+bool courtConnected(Map<String, dynamic>? court) => venueConnected(venueOfCourt('${court?['id'] ?? ''}'));
 
 /// The court a booking is at: the one that was booked, or the place the
 /// organizer picked for their own game ([isOwnGame]).
@@ -61,7 +64,7 @@ bool isOwnGame(Map<String, dynamic> b) => b['ownGame'] == true;
 /// older booking / fixed slot at a venue that isn't connected.
 bool bookingNotWithCourt(Map<String, dynamic> b) {
   if (isOwnGame(b)) return true;
-  final venue = _venueOfCourt(bookingPlaceId(b));
+  final venue = venueOfCourt(bookingPlaceId(b));
   return venue != null && !venueConnected(venue);
 }
 
@@ -80,8 +83,12 @@ bool courtBookable(Map<String, dynamic> court) => courtConnected(court) && court
 /// promises booking; it's about organizing your own game.
 bool get bookingOn => venues.any(venueConnected) && allStadiums.any(courtBookable);
 
-/// Players see the court: bookable, or listed as a place only.
-bool courtShown(Map<String, dynamic> court) => !courtConnected(court) || courtIsReady(court);
+/// The owner hid the court's venue (venues/{id}.active == false).
+bool courtVenueHidden(Map<String, dynamic>? court) => hiddenVenues.any((v) => (v['stadiumIds'] as List).contains(court?['id']));
+
+/// Players see the court: bookable, or listed as a place only. Never one
+/// whose venue is hidden, also not from its direct link.
+bool courtShown(Map<String, dynamic> court) => !courtVenueHidden(court) && (!courtConnected(court) || courtIsReady(court));
 
 /// A court whose admin hasn't set a price yet can't be booked.
 bool courtIsReady(Map<String, dynamic> court) => court['pricePerHour'] is num || court['price'] is num;
@@ -99,6 +106,14 @@ bool venueIsReady(Map<String, dynamic> venue) {
 
 Map<String, dynamic>? venueById(String id) {
   try { return venues.firstWhere((v) => v['id'] == id); } catch (_) { return null; }
+}
+
+/// For the venue's own admins, who keep managing it while it's hidden.
+Map<String, dynamic>? managedVenueById(String id) {
+  for (final v in [...venues, ...hiddenVenues]) {
+    if (v['id'] == id) return v;
+  }
+  return null;
 }
 
 // ==================== SPORTS (padel / tennis) ====================
@@ -239,6 +254,10 @@ List<Map<String, dynamic>>? _baseVenues;
 /// stay reserved (see [courtNameTaken]).
 final List<Map<String, dynamic>> hiddenCourts = [];
 
+/// Venues the owner hid with the "מוסתר" switch. Players don't see them;
+/// their courts, admins and bookings stay as they are.
+final List<Map<String, dynamic>> hiddenVenues = [];
+
 /// True when another court, a removed one included, already has [name]
 /// (case and outer spaces ignored). Names stay unique: players, bookings
 /// and reports tell courts apart by name. [exceptId] is the court being
@@ -357,6 +376,9 @@ void applyCatalog(List<Map<String, dynamic>> venueDocs, List<Map<String, dynamic
   venues
     ..clear()
     ..addAll(clubs.values.where((v) => v['active'] != false && (v['stadiumIds'] as List).isNotEmpty));
+  hiddenVenues
+    ..clear()
+    ..addAll(clubs.values.where((v) => v['active'] == false && (v['stadiumIds'] as List).isNotEmpty));
   hiddenCourts
     ..clear()
     ..addAll(hidden);

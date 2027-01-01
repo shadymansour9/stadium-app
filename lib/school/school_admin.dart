@@ -890,7 +890,7 @@ class _SchoolGroupEditScreenState extends State<SchoolGroupEditScreen> {
   bool get _isNew => widget.id == null;
 
   List<Map<String, dynamic>> get _courts {
-    final ids = ((venueById(widget.venueId)?['stadiumIds'] as List?) ?? const []).cast<String>();
+    final ids = ((managedVenueById(widget.venueId)?['stadiumIds'] as List?) ?? const []).cast<String>();
     return allStadiums.where((s) => ids.contains(s['id'])).toList();
   }
 

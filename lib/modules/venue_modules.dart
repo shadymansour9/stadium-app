@@ -125,9 +125,9 @@ class VenueMoreView extends StatelessWidget {
               tr('מאמנים, קבוצות, הרשמות ונוכחות', 'Coaches, groups, sign-ups and attendance'),
               () => navigateTo(context, StatefulBuilder(builder: (ctx, setPage) => Scaffold(
                 appBar: schoolAppBar(tr('בית ספר', 'School'), 'more_school_screen'),
-                body: venueById(venue!['id'] as String)?['hasTraining'] == true
-                    ? SchoolAdminView(court: court, venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); })
-                    : SchoolOffView(venue: venueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); }),
+                body: managedVenueById(venue!['id'] as String)?['hasTraining'] == true
+                    ? SchoolAdminView(court: court, venue: managedVenueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); })
+                    : SchoolOffView(venue: managedVenueById(venue!['id'] as String)!, onChanged: () { onChanged(); setPage(() {}); }),
               )))),
           // A players' court the owner linked to this venue: its history.
           if (venue != null && kPlayerGamesOn)

@@ -82,7 +82,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
       if (_clubId == _newClub) {
         final clubName = _clubNameCtrl.text.trim();
         // One place per real club: no second copy under the same name.
-        final same = venues.where((v) =>
+        final same = [...venues, ...hiddenVenues].where((v) =>
             normalizeVenueName((v['name'] as String?) ?? '') == normalizeVenueName(clubName)).toList();
         if (same.isNotEmpty) {
           setState(() {
