@@ -19,6 +19,7 @@ import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
 import '../widgets/push_prompt_banner.dart';
 import 'attendance.dart';
+import 'game_clock.dart';
 import 'match_open.dart';
 import 'match_picks.dart';
 import 'match_pitch.dart';
@@ -57,6 +58,7 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
   late final String _uid = FirebaseAuth.instance.currentUser?.uid ?? '';
   // Kept across rebuilds, so a new snapshot of one doesn't restart the other.
   late final _booking = _ref.snapshots();
+  late final _votes = _ref.collection('votes').snapshots();
   /// Your own friend pick (only you can read it).
   late final _pick = _uid.isEmpty ? Stream<String?>.value(null) : pickStream(_ref, _uid);
   /// The organizer's: players asking to join, through the server.
@@ -121,13 +123,14 @@ class _MatchRoomScreenState extends State<MatchRoomScreen> {
           builder: (ctx, rs) => room(votes, rs.hasError ? const [] : rs.data),
         );
         // The votes matter once the game is over (and only players see them).
-        if (!(bookingRoster(b).containsKey(uid) && bookingOver(b, DateTime.now()))) return view(const {});
-        return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: ref.collection('votes').snapshots(),
+        // The same widgets before and after, so the room keeps its place when
+        // the game ends while it's open (GameClock redraws it then).
+        return GameClock(booking: b, builder: (ctx, now) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: bookingRoster(b).containsKey(uid) && bookingOver(b, now) ? _votes : null,
           builder: (ctx, vs) => view({
             for (final d in vs.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) d.id: '${d.data()['for']}',
           }),
-        );
+        ));
       },
     );
   }

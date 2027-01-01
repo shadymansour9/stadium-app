@@ -199,6 +199,34 @@ test("the year ends: a game on 1/1 is next year", () => {
   assert.strictEqual(notify.dueSoon(b, il(2027, 1, 1, 8, 0)), true);
 });
 
+// ---------- after the game: the MVP vote ----------
+
+test("MVP: everyone who was coming, the organizer too, and nobody else", () => {
+  const pushes = notify.mvpPushes(game(), "bk1");
+  assert.deepStrictEqual(uids(pushes), YES);
+  assert.deepStrictEqual(pushes[0].msg, {title: "מי היה ה-MVP?", body: "הצביעו בחדר המשחק", tag: "mvp-bk1", link: LINK});
+  assert.deepStrictEqual(notify.mvpPushes(game({playerIds: ["o"], attending: {o: "yes"}}), "bk1"), [], "nobody to vote for");
+  assert.deepStrictEqual(notify.mvpPushes(game({noShow: true}), "bk1"), [], "nobody came");
+  assert.deepStrictEqual(uids(notify.mvpPushes(game({userId: "manual", playerIds: ["y1", "y2"], attending: {y1: "yes", y2: "yes"}}), "bk1")), ["y1", "y2"]);
+});
+
+test("MVP: one run, 15 minutes after the end (by its length, past midnight too)", () => {
+  const runs = [];
+  for (let t = il(2026, 12, 22, 0, 0).getTime(); t < il(2027, 1, 3, 0, 0).getTime(); t += 15 * 60e3) runs.push(new Date(t));
+  const runOf = (b) => {
+    const due = runs.filter((at) => notify.dueMvp(b, at));
+    assert.strictEqual(due.length, 1, `${b.date} ${b.time}`);
+    return due[0].getTime();
+  };
+  assert.strictEqual(runOf(game({durationMinutes: 90})), il(2026, 12, 23, 21, 45).getTime());
+  assert.strictEqual(runOf(game()), il(2026, 12, 23, 22, 15).getTime(), "no length: two hours, as in the app");
+  assert.strictEqual(runOf(game({time: "20:10 - 21:40", durationMinutes: 90})), il(2026, 12, 23, 22, 0).getTime());
+  assert.strictEqual(runOf(game({date: "1/1", time: "22:00 - 00:00", durationMinutes: 120, createdAt: "2027-01-01T15:23:19"})),
+    il(2027, 1, 2, 0, 15).getTime());
+  assert.strictEqual(runOf(game({date: "31/12", time: "23:00 - 00:30", durationMinutes: 90})), il(2027, 1, 1, 0, 45).getTime());
+  assert.strictEqual(notify.dueMvp(game({time: "?"}), il(2026, 12, 23, 22, 15)), false);
+});
+
 // ---------- quiet hours ----------
 
 test("quiet hours are 23:00 - 08:00 in Israel, summer and winter", () => {
@@ -276,7 +304,7 @@ test("the same lineup as the match room (test/fixtures/lineup_cases.json)", () =
 });
 
 test("every push opens the game's room", () => {
-  for (const pushes of [notify.lineupPushes(drawn(), "bk1", DAY), notify.eveningPushes(drawn(), "bk1", DAY), notify.soonPushes(drawn(), "bk1")]) {
+  for (const pushes of [notify.lineupPushes(drawn(), "bk1", DAY), notify.eveningPushes(drawn(), "bk1", DAY), notify.soonPushes(drawn(), "bk1"), notify.mvpPushes(game(), "bk1")]) {
     for (const {msg} of pushes) assert.strictEqual(msg.link, LINK);
   }
   assert.strictEqual(notify.linkOf("a b"), "https://stadium-d5b5f.web.app/?join=a%20b");
