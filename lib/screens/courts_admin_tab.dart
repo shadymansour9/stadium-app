@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../home/match_open.dart' show confirmAction;
 import '../theme/colors.dart';
 import '../services/booking_logic.dart';
+import '../services/court_photos.dart';
 import '../services/catalog.dart';
 import '../services/errors.dart';
 import '../services/export_service.dart';
@@ -200,6 +202,38 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
     }
   }
 
+  /// Only the app's owner turns a venue on, once its owner agreed. Asked
+  /// first: it opens (or closes) booking for everyone.
+  Future<void> _setConnected(Map<String, dynamic> venue, bool on) async {
+    final name = '${venue['name'] ?? ''}';
+    final ok = await confirmAction(context, semanticsId: 'venue_connected_confirm', danger: !on,
+      title: on ? tr('לחבר את $name?', 'Connect $name?') : tr('לנתק את $name?', 'Disconnect $name?'),
+      text: on
+          ? tr('רק אחרי שבעל המקום הסכים. השחקנים יראו מחירים ושעות פנויות ויוכלו להזמין.',
+              'Only after the venue\'s owner agreed. Players will see prices and free times, and can book.')
+          : tr('השחקנים לא יראו מחירים ולא יוכלו להזמין. הזמנות קיימות יישארו, עם הסימון "לא הוזמן מול המגרש".',
+              'Players won\'t see prices or book. Existing bookings stay, marked "Not booked with the court".'),
+      yes: on ? tr('חבר', 'Connect') : tr('נתק', 'Disconnect'));
+    if (!ok || !mounted) return;
+    try {
+      await FirebaseFirestore.instance.collection('venues').doc(venue['id'] as String)
+          .set({'connected': on}, SetOptions(merge: true));
+      await _reload();
+      _toast(on ? tr('$name מחובר', '$name is connected') : tr('$name לא מחובר', '$name is not connected'));
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+  }
+
+  Future<void> _setOwnPhotos(Map<String, dynamic> court, bool on) async {
+    try {
+      await _courtsCol.doc(court['id'] as String).set({'ownPhotos': on}, SetOptions(merge: true));
+      await _reload();
+    } catch (e) {
+      if (mounted) showAppError(context, e);
+    }
+  }
+
   void _openSchedule(Map<String, dynamic> court) {
     navigateTo(context, Scaffold(
       appBar: AdminAppBar(title: Text(court['name'] as String)),
@@ -223,6 +257,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
     final id = court['id'] as String;
     final sport = sportOf(court);
     final ready = courtIsReady(court);
+    final connected = courtConnected(court);
     final details = [
       sportLabel(sport),
       if (court['pricePerHour'] != null) tr('₪${court['pricePerHour']} לשעה', '₪${court['pricePerHour']} an hour'),
@@ -248,7 +283,11 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
           identifier: 'court_status_$id',
           container: true,
           child: Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
-            StatusBadge(
+            if (!connected) ...[
+              StatusBadge(label: notConnectedTag, tone: StatusTone.neutral),
+              // The place page is about finding the court.
+              if (!courtHasLocation(court)) StatusBadge(label: tr('חסרה כתובת', 'No address'), tone: StatusTone.warning),
+            ] else StatusBadge(
               label: ready ? tr('מחיר נקבע', 'Price set') : tr('המנהל עוד לא קבע מחיר', 'No price yet'),
               tone: ready ? StatusTone.accent : StatusTone.warning,
               icon: ready ? Icons.check_rounded : null,
@@ -260,7 +299,20 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
         const SizedBox(height: AppSpace.s12),
         const Divider(height: 1),
         const SizedBox(height: AppSpace.s12),
-        Semantics(
+        if (!connected) Semantics(
+          identifier: 'court_own_photos_$id',
+          container: true,
+          child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('התמונה שלי', 'My own photo'), style: t.bodyStrong),
+              Text(courtThumb(court) == null ? tr('אין תמונה למגרש. השחקנים רואים ציור של מגרש', 'The court has no photo. Players see a drawn pitch')
+                  : court['ownPhotos'] == true ? tr('השחקנים רואים את התמונה', 'Players see the photo')
+                  : tr('כבוי: השחקנים רואים ציור של מגרש', 'Off: players see a drawn pitch'), style: t.label),
+            ])),
+            const SizedBox(width: AppSpace.s8),
+            Switch(value: court['ownPhotos'] == true, onChanged: (v) => _setOwnPhotos(court, v)),
+          ]),
+        ) else Semantics(
           identifier: 'court_open_booking_$id',
           container: true,
           child: Row(children: [
@@ -275,7 +327,8 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
         ),
         const SizedBox(height: AppSpace.s12),
         Text(tr('מנהלי המגרש', 'Court admins'), style: t.label),
-        if (admins.isEmpty) Text(tr('עוד אין מנהל', 'No admin yet'), style: t.body.copyWith(color: c.warning)),
+        if (admins.isEmpty) Text(tr('עוד אין מנהל', 'No admin yet'),
+          style: t.body.copyWith(color: connected ? c.warning : c.textSecondary)),
         for (final email in admins)
           Row(children: [
             Expanded(child: Text(email, style: t.body, textDirection: TextDirection.ltr, textAlign: isHebrew ? TextAlign.right : TextAlign.left,
@@ -369,6 +422,8 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
         final idByName = courtIdsByName();
         for (final d in bookSnap.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[]) {
           final b = d.data();
+          // Players' own games aren't the venues' bookings: not counted, not exported.
+          if (isOwnGame(b)) continue;
           allBookings.add(b);
           final parts = ((b['date'] as String?) ?? '').split('/');
           if (parts.length >= 2 && int.tryParse(parts[1]) == month) {
@@ -392,12 +447,23 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
             SectionHeader(title: v['name'] as String, subtitle: '${isHebrew ? v['region'] : v['regionEn'] ?? v['region']}'),
             const SizedBox(height: AppSpace.item),
             RowGroup(children: [SwitchRow(
+              semanticsId: 'venue_connected_switch_${v['id']}',
+              icon: Icons.handshake_outlined,
+              value: venueConnected(v),
+              title: tr('מחובר ל-STADIUM', 'Connected to STADIUM'),
+              subtitle: venueConnected(v)
+                  ? tr('השחקנים רואים מחירים ושעות ומזמינים באפליקציה', 'Players see prices and times, and book in the app')
+                  : tr('השחקנים רואים רק שם, כתובת וניווט. אין מחירים ואין הזמנות', 'Players see only the name, address and navigation. No prices, no booking'),
+              onChanged: (val) => _setConnected(v, val),
+            ), SwitchRow(
               semanticsId: 'venue_school_switch_${v['id']}',
               icon: Icons.school_outlined,
               value: v['hasTraining'] == true,
               title: tr('יש בית ספר לילדים', 'Has a kids school'),
-              subtitle: tr('המקום יופיע בלשונית "בית ספר" ומנהל המגרש יוכל לפתוח קבוצות',
-                  'Shows in the School tab; the court admin can open groups'),
+              subtitle: venueConnected(v)
+                  ? tr('המקום יופיע בלשונית "בית ספר" ומנהל המגרש יוכל לפתוח קבוצות',
+                      'Shows in the School tab; the court admin can open groups')
+                  : tr('יופיע להורים רק כשהמקום מחובר', 'Parents see it only once the place is connected'),
               onChanged: (val) async {
                 try {
                   await FirebaseFirestore.instance.collection('venues').doc(v['id'] as String)

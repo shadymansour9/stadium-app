@@ -9,8 +9,25 @@ import '../theme/colors.dart';
 import 'lang.dart';
 
 // ==================== AUTH HELPERS ====================
-/// The privacy policy page (web/privacy.html), on whichever site is open.
-String privacyUrl() => '${kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app'}/privacy.html';
+/// Where a court's owner asks to remove, correct or connect it
+/// (web/terms.html, section 7).
+const String kOwnerContactEmail = 'mansourshady69@gmail.com';
+
+/// An email to us with the court's name in the subject. Encoded by hand:
+/// Uri's queryParameters would show "+" for spaces in some mail apps.
+Uri courtOwnerMail(String courtName) => Uri.parse(
+    'mailto:$kOwnerContactEmail?subject=${Uri.encodeComponent(tr('בעל המגרש: $courtName', 'Court owner: $courtName'))}');
+
+/// Opens that email; with no mail app, copies the address and says so.
+Future<void> mailAboutCourt(BuildContext context, String courtName) async {
+  if (await launchOutside(courtOwnerMail(courtName))) return;
+  await Clipboard.setData(const ClipboardData(text: kOwnerContactEmail));
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(tr('לא נמצאה אפליקציית מייל. הכתובת הועתקה: \u2066$kOwnerContactEmail\u2069',
+          'No mail app found. The address was copied: $kOwnerContactEmail'))));
+  }
+}
 
 // ==================== FETCH PHONE ====================
 Future<String> fetchPhone(String? userId) async {

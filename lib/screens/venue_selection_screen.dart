@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../games/games_logic.dart';
 import '../services/auth_service.dart';
 import '../services/catalog.dart';
 import '../services/court_photos.dart';
@@ -16,9 +15,10 @@ import '../widgets/design/design.dart';
 import '../widgets/next_game_card.dart';
 import 'login_screen.dart';
 import 'player_shell.dart';
-import '../games/game_create.dart';
+import '../games/organize_game_screen.dart';
 import '../home/home_widgets.dart';
 import '../home/next_game.dart';
+import '../games/games_logic.dart' show splitPrice;
 import '../games/discover_screen.dart' show DiscoverBackend, DiscoverScreen, OpenGamesHomeCard, OpenGamesHomeRow;
 import '../games/open_games.dart' show OpenGameCard, discoverGames;
 
@@ -178,20 +178,25 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 450), curve: AppMotion.curve);
     }
 
+    void onOrganize() => openOrganizeGame(context);
+    // Places that aren't connected can't be booked: with no other, Home is
+    // about organizing your own game instead of finding a court.
+    final booking = bookingOn;
+
     void onFindGame() => navigateTo(context, DiscoverScreen(city: openCity));
 
-    Widget page({String? line, Widget? gameCard}) => HomeLayout(
+    Widget page({String? line, Widget? gameCard, bool organizeInCard = false}) => HomeLayout(
       scroll: _scroll,
       header: HomeHeader(actions: [_bell(), const PlayerMenuButton(button: HeaderCircle(icon: Icons.menu_rounded))]),
       greeting: homeGreeting(DateTime.now().hour, firstName),
-      line: line ?? tr('מצא מגרש והזמן בכמה שניות', 'Find a court and book in seconds'),
+      line: line ?? tr('מארגנים משחק עם החברים', 'Organize a game with friends'),
       cards: [
         if (isGuestUser) GuestCard(onSignIn: () => navigateTo(context, const LoginScreen())),
         if (gameCard != null) gameCard,
         // Groups missing players this week (asking needs an account); with
         // none, the small row under the cards.
         if (openCount > 0) OpenGamesHomeCard(count: openCount, city: openCity),
-        if (kPlayerGamesOn) organizeGameCard(context),
+        if (!organizeInCard && organizeCourts().isNotEmpty) OrganizeGameCard(onOrganize: onOrganize),
         if (user != null && !user.isAnonymous && !user.emailVerified) _verifyCard(user),
         if (!seenWelcome) _welcomeCard(),
       ],
@@ -252,14 +257,16 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
           ? page()
           : NextGameFeed(uid: user.uid, builder: (context, next, retry) => page(
               line: next.loading || next.failed ? null : _gameLine(next.game),
-              gameCard: nextGameCard(context, uid: user.uid, next: next, onFind: onFind, onFindGame: onFindGame, onRetry: retry),
+              gameCard: nextGameCard(context, uid: user.uid, next: next, onFind: onFind, onFindGame: onFindGame, onRetry: retry,
+                onOrganize: booking ? null : onOrganize),
+              organizeInCard: !booking && !next.loading && !next.failed && next.game == null,
             )),
     );
   }
 
   /// The muted line under the greeting.
   String _gameLine(NextGame? game) {
-    if (game == null) return tr('בוא נמצא לך מגרש', "Let's find you a court");
+    if (game == null) return bookingOn ? tr('בוא נמצא לך מגרש', "Let's find you a court") : tr('בוא נארגן לך משחק', "Let's set up a game");
     return switch (daysUntil(game.start, DateTime.now())) {
       <= 0 => tr('יש לך משחק היום', 'You have a game today'),
       1 => tr('יש לך משחק מחר', 'You have a game tomorrow'),
@@ -272,8 +279,10 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
     final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
     final name = isHebrew ? (venue['name'] as String? ?? '') : (venue['nameEn'] as String? ?? venue['name'] as String? ?? '');
     final sport = venueSport(venue);
+    final connected = venueConnected(venue);
     final rates = <int>[
-      for (final s in allStadiums)
+      // Never a price the venue's owner didn't agree to show.
+      if (connected) for (final s in allStadiums)
         if (ids.contains(s['id']) && s['pricePerHour'] is num) (s['pricePerHour'] as num).round(),
     ];
     final lowest = rates.isEmpty ? null : rates.reduce((a, b) => a < b ? a : b);
@@ -294,6 +303,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       name: name,
       place: '${cityLabel(venueCityKey(venue))} · $courts',
       price: lowest,
+      tag: connected ? null : notConnectedTag,
       priceFrom: rates.toSet().length > 1,
       share: share,
       photo: photo == null ? null : courtPhoto(photo),
@@ -352,8 +362,13 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       semanticsId: 'welcome_card',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('איך זה עובד?', 'How it works'), style: context.text.h2),
-        step(1, Icons.place_outlined, tr('בוחרים מקום', 'Pick a place')),
-        step(2, Icons.schedule_rounded, tr('בוחרים שעה ומזמינים', 'Pick a time and book')),
+        if (bookingOn) ...[
+          step(1, Icons.place_outlined, tr('בוחרים מקום', 'Pick a place')),
+          step(2, Icons.schedule_rounded, tr('בוחרים שעה ומזמינים', 'Pick a time and book')),
+        ] else ...[
+          step(1, Icons.place_outlined, tr('סוגרים מגרש מול המגרש עצמו', 'Book a court with the court itself')),
+          step(2, Icons.groups_outlined, tr('מארגנים כאן את המשחק', 'Organize the game here')),
+        ],
         step(3, Icons.send_outlined, tr('שולחים לחברים קישור להצטרפות', 'Send friends a join link')),
         const SizedBox(height: AppSpace.s8),
         Align(

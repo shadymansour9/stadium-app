@@ -9,6 +9,7 @@
 //   soon       two hours before, to everyone coming. Also at night.
 // Every push carries the game's link: a tap opens its match room.
 const {APP_URL} = require("./mail");
+const {NOT_BOOKED} = require("./place");
 
 const YES = "yes";
 const MAYBE = "maybe";
@@ -242,9 +243,10 @@ function lineupPushes(b, bookingId, day, courtMax) {
 /**
  * 20:00 the day before: one push per person in the game. [{uid, msg}].
  * Coming: the time, court and team. Maybe or no answer: asked to answer.
- * Not coming: nothing. The organizer: only the summary.
+ * Not coming: nothing. The organizer: only the summary, and [notBooked] when
+ * nobody booked the court with the court.
  */
-function eveningPushes(b, bookingId, day, courtMax) {
+function eveningPushes(b, bookingId, day, courtMax, notBooked = false) {
   const l = lineupOf(b, courtMax);
   const start = startOf(b);
   const court = b.stadiumName || "";
@@ -257,7 +259,7 @@ function eveningPushes(b, bookingId, day, courtMax) {
     const open = l.noAnswer.length;
     out.push({uid: b.userId, msg: {
       title: `⏰ מחר ${start} · ${count(yes, "1 מגיע", "מגיעים")} · ${open ? count(open, "1 עוד לא ענה", "עוד לא ענו") : "כולם ענו"}`,
-      body: [court, l.maybe.length ? `${l.maybe.length} אולי` : ""].filter(Boolean).join(" · "),
+      body: [court, l.maybe.length ? `${l.maybe.length} אולי` : "", notBooked ? NOT_BOOKED : ""].filter(Boolean).join(" · "),
       tag, link,
     }});
   }

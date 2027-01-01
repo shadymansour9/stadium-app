@@ -9,7 +9,7 @@ import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../services/roles.dart';
 import '../widgets/app_logo.dart';
-import '../widgets/privacy_link.dart';
+import '../widgets/legal_links.dart';
 import 'register_screen.dart';
 import '../widgets/design/design.dart';
 
@@ -163,7 +163,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Text('STADIUM', style: t.display, textAlign: TextAlign.center),
                     const SizedBox(height: AppSpace.s4),
                     Text(
-                      tr('מזמינים מגרש בכמה לחיצות', 'Book a court in a few taps'),
+                      tr('מארגנים משחק עם החברים', 'Organize a game with friends'),
                       style: t.body.copyWith(color: context.colors.textSecondary),
                       textAlign: TextAlign.center,
                     ),
@@ -250,9 +250,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         _quiet(Icons.language_rounded, isHebrew ? 'English' : 'עברית', () => toggleAppLanguage(context)),
                         _quiet(isLightMode ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
                           isLightMode ? tr('מצב כהה', 'Dark mode') : tr('מצב בהיר', 'Light mode'), toggleAppTheme),
-                        privacyLink(context),
                       ],
                     ),
+                    const LegalLinks(),
                   ],
                 ),
               ),

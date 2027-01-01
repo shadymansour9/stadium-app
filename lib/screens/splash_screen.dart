@@ -100,7 +100,7 @@ class _SplashScreenState extends State<SplashScreen> with TickerProviderStateMix
               ),
               const SizedBox(height: 8),
               Text(
-                tr('הזמן את המשחק שלך', 'Book your game'),
+                tr('מארגנים משחק עם החברים', 'Organize a game with friends'),
                 style: uiText.label,
               ),
               const SizedBox(height: 40),

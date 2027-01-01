@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/lang.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/adaptive_grid.dart';
+import '../widgets/booking_widgets.dart' show notBookedBadge;
 import '../widgets/design/design.dart';
 import 'attendance.dart';
 import 'hero_video_band.dart';
@@ -129,6 +130,7 @@ class _NextGameViewState extends State<NextGameView> {
       _ => StatusBadge(label: tr('ממתין לאישור שלך', 'Waiting for you'), tone: StatusTone.warning),
     };
     final venue = (g.booking['stadiumName'] as String?) ?? '';
+    final notBooked = notBookedBadge(g.booking);
 
     return StadiumCard(
       semanticsId: 'next_game_card',
@@ -146,6 +148,7 @@ class _NextGameViewState extends State<NextGameView> {
             const SizedBox(height: AppSpace.s4),
             Text([gameDayLabel(g.start), if (venue.isNotEmpty) venue].join(' · '),
               style: t.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (notBooked != null) ...[const SizedBox(height: AppSpace.s8), notBooked],
           ])),
           const SizedBox(width: AppSpace.s12),
           Semantics(identifier: 'next_game_count', container: true, child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -188,13 +191,15 @@ class _NextGameViewState extends State<NextGameView> {
   }
 }
 
-/// Signed in, no game in the coming week: book a court, or join a game
-/// that's missing players.
+/// Signed in, no game in the coming week: book a court (or organize a game,
+/// when no place takes bookings here), or join a game that's missing players.
 class NoGameCard extends StatelessWidget {
   final VoidCallback onFind;
   /// Opens the games looking for players.
   final VoidCallback onFindGame;
-  const NoGameCard({super.key, required this.onFind, required this.onFindGame});
+  /// Instead of "find a court": no place here can be booked in the app.
+  final VoidCallback? onOrganize;
+  const NoGameCard({super.key, required this.onFind, required this.onFindGame, this.onOrganize});
 
   @override
   Widget build(BuildContext context) => StadiumCard(
@@ -204,14 +209,17 @@ class NoGameCard extends StatelessWidget {
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
           Text(tr('אין לך משחק בשבוע הקרוב', 'No game this week'), style: context.text.h2),
           const SizedBox(height: AppSpace.s4),
-          Text(tr('הזמן מגרש ושלח לחברים קישור להצטרפות.', 'Book a court and send your friends a join link.'),
+          Text(onOrganize == null ? tr('הזמן מגרש ושלח לחברים קישור להצטרפות.', 'Book a court and send your friends a join link.')
+              : tr('ארגן משחק ושלח לחברים קישור להצטרפות.', 'Organize a game and send your friends a join link.'),
             style: context.text.body.copyWith(color: context.colors.textSecondary)),
           const SizedBox(height: AppSpace.s16),
         ]),
         // Side by side; one under the other on a narrow phone or with large
         // text, rather than cut the words.
         ButtonWidth(maxWidth: ButtonWidth.pair, child: ButtonPair(
-          first: PrimaryButton(label: tr('מצא מגרש', 'Find a court'), semanticsId: 'home_find_court', onPressed: onFind),
+          first: onOrganize == null
+              ? PrimaryButton(label: tr('מצא מגרש', 'Find a court'), semanticsId: 'home_find_court', onPressed: onFind)
+              : PrimaryButton(label: tr('ארגן משחק', 'Organize a game'), semanticsId: 'home_organize', onPressed: onOrganize),
           second: SecondaryButton(label: tr('מצא משחק פתוח', 'Find a game'), semanticsId: 'home_find_game', onPressed: onFindGame),
         )),
       ]),
@@ -253,7 +261,7 @@ class GuestCard extends StatelessWidget {
         Expanded(child: Text(tr('אתה גולש כאורח', "You're browsing as a guest"), style: context.text.h2)),
       ]),
       const SizedBox(height: AppSpace.s8),
-      Text(tr('כדי להזמין מגרש ולאשר הגעה למשחקים צריך להתחבר.', 'Sign in to book courts and answer game invites.'),
+      Text(tr('כדי לארגן משחק ולאשר הגעה למשחקים צריך להתחבר.', 'Sign in to organize games and answer game invites.'),
         style: context.text.body.copyWith(color: context.colors.textSecondary)),
       const SizedBox(height: AppSpace.s16),
       ButtonWidth(child: PrimaryButton(label: tr('כניסה / הרשמה', 'Sign in / Register'), semanticsId: 'guest_sign_in', onPressed: onSignIn)),
@@ -262,7 +270,7 @@ class GuestCard extends StatelessWidget {
 }
 
 /// A place in "courts near you": thumbnail at the start, name and place,
-/// the price at the end.
+/// the price at the end (or the tag, for a place that isn't connected).
 class VenueTile extends StatelessWidget {
   final String id;
   final String name;
@@ -274,11 +282,13 @@ class VenueTile extends StatelessWidget {
   final bool priceFrom;
   /// One player's share of a usual booking (0: unknown).
   final int share;
+  /// "לא מחובר", instead of a price.
+  final String? tag;
   /// The cover: a court photo, else the drawn pitch.
   final Widget? photo;
   final VoidCallback onTap;
   const VenueTile({super.key, required this.id, required this.name, required this.place, required this.price,
-    this.priceFrom = false, this.share = 0, this.photo, required this.onTap});
+    this.priceFrom = false, this.share = 0, this.tag, this.photo, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -300,7 +310,9 @@ class VenueTile extends StatelessWidget {
             Text(place, style: t.label, maxLines: 1, overflow: TextOverflow.ellipsis),
             const Spacer(),
             Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(child: share > 0
+              if (tag != null)
+                Semantics(identifier: 'venue_tag_$id', container: true, child: StatusBadge(label: tag!, tone: StatusTone.neutral))
+              else Expanded(child: share > 0
                   ? Text(tr('כ-₪$share לשחקן', '~₪$share a player'), style: t.label.copyWith(color: c.accentText),
                       maxLines: 1, overflow: TextOverflow.ellipsis)
                   : const SizedBox.shrink()),

@@ -24,8 +24,66 @@ Map<String, dynamic>? venueForStadium(String stadiumId) {
   return null;
 }
 
-/// A court the owner opened but whose admin hasn't set a price yet is not
-/// shown to players.
+// ==================== CONNECTED TO STADIUM ====================
+// A venue is connected once its owner agreed to take bookings through the
+// app. Only the app's owner turns it on (venues/{id}.connected); missing
+// means not connected. A venue that isn't connected is still listed, but
+// only as a place: name, city, address and navigation. No price, free hours
+// or booking; players organize their own game there (organize_game_screen).
+bool venueConnected(Map<String, dynamic>? venue) => venue?['connected'] == true;
+
+/// The venue of a court, removed courts included.
+Map<String, dynamic>? _venueOfCourt(String courtId) {
+  final v = venueForStadium(courtId);
+  if (v != null) return v;
+  for (final c in hiddenCourts) {
+    if (c['id'] == courtId) return venueById('${c['venueId'] ?? ''}');
+  }
+  return null;
+}
+
+bool courtConnected(Map<String, dynamic>? court) => venueConnected(_venueOfCourt('${court?['id'] ?? ''}'));
+
+/// The court a booking is at: the one that was booked, or the place the
+/// organizer picked for their own game ([isOwnGame]).
+String bookingPlaceId(Map<String, dynamic> b) {
+  final id = '${b['stadiumId'] ?? ''}';
+  return id.isNotEmpty ? id : '${b['placeId'] ?? ''}';
+}
+
+Map<String, dynamic>? bookingCourt(Map<String, dynamic> b) => stadiumById(bookingPlaceId(b));
+
+/// A game a player organized at a court that isn't connected: it's theirs,
+/// the court doesn't know about it.
+bool isOwnGame(Map<String, dynamic> b) => b['ownGame'] == true;
+
+/// Nobody booked this court through the venue: the player's own game, or an
+/// older booking / fixed slot at a venue that isn't connected.
+bool bookingNotWithCourt(Map<String, dynamic> b) {
+  if (isOwnGame(b)) return true;
+  final venue = _venueOfCourt(bookingPlaceId(b));
+  return venue != null && !venueConnected(venue);
+}
+
+/// The price to show with a booking: none when it isn't with the court.
+int shownAmount(Map<String, dynamic> b) => bookingNotWithCourt(b) ? 0 : bookingAmount(b);
+
+String get notConnectedNote => tr('המגרש לא מחובר ל-STADIUM. את המגרש סוגרים מול המגרש עצמו.',
+    "This court isn't connected to STADIUM. Book the court with the court itself.");
+String get notConnectedTag => tr('לא מחובר', 'Not connected');
+String get notBookedLabel => tr('לא הוזמן מול המגרש', 'Not booked with the court');
+
+/// Players can book here: a connected venue, and the court has a price.
+bool courtBookable(Map<String, dynamic> court) => courtConnected(court) && courtIsReady(court);
+
+/// Some court here can be booked in the app. Until then nothing on Home
+/// promises booking; it's about organizing your own game.
+bool get bookingOn => venues.any(venueConnected) && allStadiums.any(courtBookable);
+
+/// Players see the court: bookable, or listed as a place only.
+bool courtShown(Map<String, dynamic> court) => !courtConnected(court) || courtIsReady(court);
+
+/// A court whose admin hasn't set a price yet can't be booked.
 bool courtIsReady(Map<String, dynamic> court) => court['pricePerHour'] is num || court['price'] is num;
 
 /// A court in its trial period (the owner's switch, 2026-12-14): a booking
@@ -33,10 +91,10 @@ bool courtIsReady(Map<String, dynamic> court) => court['pricePerHour'] is num ||
 /// blocks no one. Several groups may book the same time; the admin sees all.
 bool courtOpenBooking(Map<String, dynamic>? court) => court?['openBooking'] == true;
 
-/// Venues players can see: at least one court with a price.
+/// Venues players can see: at least one court to show (see [courtShown]).
 bool venueIsReady(Map<String, dynamic> venue) {
   final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
-  return allStadiums.any((s) => ids.contains(s['id']) && courtIsReady(s));
+  return allStadiums.any((s) => ids.contains(s['id']) && courtShown(s));
 }
 
 Map<String, dynamic>? venueById(String id) {
@@ -206,6 +264,8 @@ Map<String, String> courtIdsByName() => {
 /// without one, the court that has its name today.
 String? bookingCourtId(Map<String, dynamic> b, Map<String, String> idByName) {
   final id = '${b['stadiumId'] ?? ''}';
+  // A player's own game isn't the court's booking.
+  if (isOwnGame(b)) return null;
   return id.isNotEmpty ? id : idByName['${b['stadiumName'] ?? ''}'];
 }
 
@@ -217,7 +277,7 @@ List<Map<String, dynamic>> courtBookings(
     Map<String, Map<String, dynamic>> byId, Map<String, Map<String, dynamic>> byName) => [
   ...byId.values,
   for (final e in byName.entries)
-    if (!byId.containsKey(e.key) && '${e.value['stadiumId'] ?? ''}'.isEmpty) e.value,
+    if (!byId.containsKey(e.key) && !isOwnGame(e.value) && '${e.value['stadiumId'] ?? ''}'.isEmpty) e.value,
 ];
 
 /// Merges the `venues` and `stadiums` collections over the code-defined lists.

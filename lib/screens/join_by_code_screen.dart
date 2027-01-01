@@ -16,6 +16,7 @@ import '../games/discover_screen.dart';
 import '../games/open_games.dart' show openProblemText;
 import '../home/attendance.dart' show kWaitMax;
 import '../home/match_room.dart';
+import '../widgets/booking_widgets.dart' show notBookedBadge;
 import '../widgets/design/design.dart';
 import 'join_invite_screen.dart' show inviteCount, inviteFull, inviteLimit, inviteWaitIds;
 
@@ -146,6 +147,7 @@ class _JoinByCodeScreenState extends State<JoinByCodeScreen> {
             const SizedBox(height: AppSpace.s4),
             Text('${b['day']} ${b['date']} · \u2066${b['time']}\u2069', style: t.body.tabular),
             Text('${tr('מארגן', 'Organizer')}: ${b['userName'] ?? ''}', style: t.label),
+            if (notBookedBadge(b) != null) ...[const SizedBox(height: AppSpace.s8), notBookedBadge(b)!],
             const SizedBox(height: AppSpace.s12),
             Semantics(identifier: 'join_players_count', container: true,
               child: Text('${tr('שחקנים', 'Players')}: ${inviteCount(b)}/${inviteLimit(b)}'

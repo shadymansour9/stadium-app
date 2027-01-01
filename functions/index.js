@@ -56,6 +56,7 @@ const store = require("./store");
 const games = require("./games");
 const booking = require("./booking");
 const notify = require("./notify");
+const {placeIdOf, notWithCourt, courtsById: courtsByIdIn, NOT_BOOKED} = require("./place");
 const teams = require("./teams");
 const joins = require("./joins");
 const openGames = require("./open_games");
@@ -152,14 +153,8 @@ async function usersByUid(uids) {
   return users;
 }
 
-async function courtsById(ids) {
-  const courts = {};
-  for (const id of new Set(ids.filter(Boolean))) {
-    const c = await admin.firestore().collection("stadiums").doc(id).get();
-    if (c.exists) courts[id] = c.data();
-  }
-  return courts;
-}
+/** Courts by id, each with `connected` (place.js). */
+const courtsById = (ids) => courtsByIdIn(admin.firestore(), ids);
 
 /** Everyone with an account in a game: the booker and players who joined. */
 const uidsOf = (b) => [...new Set([b.userId, ...(b.playerIds || [])])]
@@ -175,13 +170,13 @@ const firstName = (u) => (u.displayName || "").trim().split(/\s+/)[0];
 async function remindBookings(transport, bookings, day) {
   if (!bookings.length) return 0;
   const users = await usersByUid(bookings.flatMap(uidsOf));
-  const courts = await courtsById(bookings.map((b) => b.stadiumId));
+  const courts = await courtsById(bookings.map(placeIdOf));
   let sent = 0;
   for (const b of bookings) {
     for (const uid of notify.eveningEmailUids(b)) {
       const u = users[uid];
       if (!u || !u.email) continue; // guests and unknown accounts
-      const {subject, html} = reminderEmail({name: firstName(u), booking: b, day, court: courts[b.stadiumId], when: "tomorrow"});
+      const {subject, html} = reminderEmail({name: firstName(u), booking: b, day, court: courts[placeIdOf(b)], when: "tomorrow"});
       try {
         await sendMail(transport, {to: u.email, subject, html});
         sent++;
@@ -189,7 +184,7 @@ async function remindBookings(transport, bookings, day) {
         logger.error("reminder mail failed", {booking: b.id, uid, error: String(e)});
       }
     }
-    for (const {uid, msg} of notify.eveningPushes(b, b.id, day, (courts[b.stadiumId] || {}).maxPlayers)) {
+    for (const {uid, msg} of notify.eveningPushes(b, b.id, day, (courts[placeIdOf(b)] || {}).maxPlayers, notWithCourt(b, courts[placeIdOf(b)]))) {
       await push([uid], msg);
     }
     await admin.firestore().collection("bookings").doc(b.id)
@@ -300,7 +295,8 @@ exports.gameReminders = onSchedule(
         const slot = {fixed: true, time: fixedTime(f), stadiumName: f.stadiumName || "", sport: (courts[f.stadiumId] || {}).type};
         await push([f.userId], {
           title: `⏰ מחר ${slot.time} · ${slot.stadiumName}`,
-          body: "השעה הקבועה שלך. לא מגיעים? פנו את התאריך ב\"ההזמנות שלי\".",
+          body: notWithCourt(f, courts[f.stadiumId]) ? `השעה הקבועה שלך · ${NOT_BOOKED}`
+            : "השעה הקבועה שלך. לא מגיעים? פנו את התאריך ב\"ההזמנות שלי\".",
           tag: `fixed-${f.id}-${day.key}`,
         });
         const {subject, html} = reminderEmail({name: firstName(u), booking: slot, day, court: courts[f.stadiumId]});
@@ -350,6 +346,9 @@ exports.nightLineups = onSchedule(
  */
 async function notifyWaitlist(transport, {stadiumId, dateKey, time, skipUids = []}) {
   if (!stadiumId || !dateKey) return 0;
+  // A venue that isn't connected can't be booked: nobody is told "book now".
+  const court = (await courtsById([stadiumId]))[stadiumId];
+  const bookable = !court || court.connected;
   const snap = await admin.firestore().collection("waitlist")
     .where("stadiumId", "==", stadiumId).where("date", "==", dateKey).get();
   const entries = snap.docs.filter((d) => timesOverlap(d.data().time, time));
@@ -360,6 +359,10 @@ async function notifyWaitlist(transport, {stadiumId, dateKey, time, skipUids = [
   for (const d of entries) {
     const e = d.data();
     const u = users[e.userId];
+    if (!bookable) {
+      await d.ref.delete().catch(() => {});
+      continue;
+    }
     if (!skipUids.includes(e.userId)) {
       await push([e.userId], {
         title: `🔔 התפנה! ${day.key} ${e.time}`,
@@ -404,11 +407,12 @@ exports.onBookingCancelled = onDocumentDeleted(
     const day = dayOfKey(b.date);
     const transport = mailer();
     const users = await usersByUid(uidsOf(b));
+    const court = (await courtsById([placeIdOf(b)]))[placeIdOf(b)];
     let sent = 0;
     for (const uid of uidsOf(b)) {
       const u = users[uid];
       if (!u || !u.email) continue;
-      const {subject, html} = cancelEmail({to: "player", name: firstName(u), booking: b, day});
+      const {subject, html} = cancelEmail({to: "player", name: firstName(u), booking: b, day, court});
       await sendMail(transport, {to: u.email, subject, html})
         .then(() => sent++)
         .catch((e) => logger.error("cancel mail failed", {uid, error: String(e)}));
@@ -423,7 +427,7 @@ exports.onBookingCancelled = onDocumentDeleted(
     logger.info("cancel mails", {booking: event.params.bookingId, players: uidsOf(b).length, admins: adminEmails.length, sent});
     await push(uidsOf(b), {
       title: `❌ המשחק בוטל · ${day.key} ${b.time}`,
-      body: `${b.stadiumName}. רוצים לשחק? אפשר להזמין שעה אחרת.`,
+      body: notWithCourt(b, court) ? `${b.stadiumName}` : `${b.stadiumName}. רוצים לשחק? אפשר להזמין שעה אחרת.`,
       tag: `cancel-${event.params.bookingId}`,
       link: notify.linkOf(event.params.bookingId),
     });
@@ -444,6 +448,9 @@ exports.onFixedDateFreed = onDocumentUpdated(
     const was = new Set(before.skipDates || []);
     const freed = (after.skipDates || []).filter((k) => !was.has(k));
     if (!freed.length) return;
+    // Not connected: nobody can book the time, so there's no news for the court.
+    const court = (await courtsById([after.stadiumId]))[after.stadiumId];
+    if (court && !court.connected) return;
     const emails = await courtAdminEmails(after.stadiumId);
     const transport = mailer();
     const slot = {fixed: true, time: fixedTime(after), stadiumName: after.stadiumName || "", reason: after.reason || ""};
@@ -619,7 +626,7 @@ exports.onBookingCreated = onDocumentCreated(
     async email(b, day) {
       const u = (await usersByUid([b.userId]))[b.userId];
       if (!u || !u.email || !day) return;
-      const court = (await courtsById([b.stadiumId]))[b.stadiumId];
+      const court = (await courtsById([placeIdOf(b)]))[placeIdOf(b)];
       const {subject, html} = confirmEmail({name: firstName(u), booking: b, day, court});
       await sendMail(mailer(), {to: u.email, subject, html});
       logger.info("booking confirmation sent", {booking: id});

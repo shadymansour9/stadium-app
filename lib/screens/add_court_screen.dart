@@ -25,6 +25,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
   final _cityEnCtrl = TextEditingController();
   final _courtNameCtrl = TextEditingController();
   final _adminCtrl = TextEditingController();
+  final _addressCtrl = TextEditingController();
   String _clubId = _newClub;
   String _sport = kSportFootball;
   bool _saving = false;
@@ -32,7 +33,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
 
   @override
   void dispose() {
-    for (final c in [_clubNameCtrl, _cityHeCtrl, _cityEnCtrl, _courtNameCtrl, _adminCtrl]) {
+    for (final c in [_clubNameCtrl, _cityHeCtrl, _cityEnCtrl, _courtNameCtrl, _adminCtrl, _addressCtrl]) {
       c.dispose();
     }
     super.dispose();
@@ -51,6 +52,10 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
       }
     }
   }
+
+  /// The admin is needed only where players book: a connected club. A new
+  /// club always starts not connected.
+  bool get _connected => _clubId != _newClub && venueConnected(venueById(_clubId));
 
   String? _required(String? v) => (v ?? '').trim().isEmpty ? tr('שדה חובה', 'Required') : null;
 
@@ -103,6 +108,8 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
           'color': 'green',
           'emoji': isRacketSport(_sport) ? '🎾' : '🏟️',
           'hasTraining': false,
+          // Until its owner agrees (the switch in the courts screen).
+          'connected': false,
           'active': true,
           'createdAt': DateTime.now().toIso8601String(),
         });
@@ -115,6 +122,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
         // Price, hours and booking length are set by the court admin
         // (court settings). Until a price is set players don't see the court.
         'location': cityHe,
+        'address': _addressCtrl.text.trim(),
         'openTime': '08:00',
         'closeTime': '23:00',
         'slotMinutes': sportDefaults[_sport]!['defaultSlotMinutes'] as int,
@@ -123,11 +131,14 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
         'active': true,
         'createdAt': DateTime.now().toIso8601String(),
       });
-      batch.set(
-        db.collection('court_admins').doc(_adminCtrl.text.trim().toLowerCase()),
-        {'stadiumIds': FieldValue.arrayUnion([courtRef.id])},
-        SetOptions(merge: true),
-      );
+      final admin = _adminCtrl.text.trim().toLowerCase();
+      if (admin.isNotEmpty) {
+        batch.set(
+          db.collection('court_admins').doc(admin),
+          {'stadiumIds': FieldValue.arrayUnion([courtRef.id])},
+          SetOptions(merge: true),
+        );
+      }
       await batch.commit().timeout(const Duration(seconds: 15));
       await loadCatalog();
       if (!mounted) return;
@@ -180,15 +191,29 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
         )),
         gap,
         AppTextField(
+          controller: _addressCtrl,
+          label: tr('כתובת', 'Address'),
+          hint: tr('למשל: פאולוס השישי 12, נצרת', 'e.g. 12 Main St, Nazareth'),
+          prefixIcon: Icons.place_outlined,
+          semanticsId: 'add_court_address',
+          validator: _required,
+        ),
+        gap,
+        AppTextField(
           controller: _adminCtrl,
-          label: tr('מייל האדמין של המגרש', "The court admin's email"),
+          semanticsId: 'add_court_admin',
+          label: _connected ? tr('מייל האדמין של המגרש', "The court admin's email")
+              : tr('מייל האדמין של המגרש (לא חובה)', "The court admin's email (optional)"),
           prefixIcon: Icons.alternate_email_rounded,
           keyboardType: TextInputType.emailAddress,
-          validator: validateAdminEmail,
+          validator: (v) => !_connected && (v ?? '').trim().isEmpty ? null : validateAdminEmail(v),
         ),
         const SizedBox(height: AppSpace.s8),
         Text(
-          tr('מנהל המגרש נכנס עם המייל הזה וקובע בעצמו מחיר, שעות פתיחה ואורך הזמנה. עד אז השחקנים לא רואים את המגרש.',
+          !_connected
+              ? tr('המגרש יופיע כ"לא מחובר": שם, כתובת וניווט, בלי מחירים ובלי הזמנות. כשבעל המקום מסכים, מחברים אותו במסך המגרשים ומוסיפים מנהל.',
+                  'The court shows as "not connected": name, address and navigation, no prices or booking. Once the owner agrees, connect it in the courts screen and add an admin.')
+              : tr('מנהל המגרש נכנס עם המייל הזה וקובע בעצמו מחיר, שעות פתיחה ואורך הזמנה. עד אז השחקנים לא רואים את המגרש.',
              'The court admin signs in with this email and sets the price, hours and booking length. Players see the court only after that.'),
           style: context.text.label,
         ),

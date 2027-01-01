@@ -6,7 +6,7 @@ import '../theme/colors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../widgets/city_field.dart';
-import '../widgets/privacy_link.dart';
+import '../widgets/legal_links.dart';
 import 'player_shell.dart';
 import '../widgets/design/design.dart';
 
@@ -135,7 +135,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         key: _formKey,
         child: PageList(maxWidth: 480, children: [
           Text(
-            tr('הצטרף ל-STADIUM כדי להזמין מגרשים ולהצטרף למשחקים', 'Join STADIUM to book courts and join games'),
+            tr('הצטרף ל-STADIUM כדי לארגן משחק עם החברים', 'Join STADIUM to organize games with friends'),
             style: t.body.copyWith(color: context.colors.textSecondary),
             textAlign: TextAlign.center,
           ),
@@ -195,9 +195,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           const SizedBox(height: AppSpace.s24),
           PrimaryButton(label: tr('צור חשבון', 'Create account'), loading: _loading, onPressed: _register),
           const SizedBox(height: AppSpace.s16),
-          Text(tr('ביצירת חשבון אתה מסכים למדיניות הפרטיות', 'By creating an account you agree to the privacy policy'),
-            textAlign: TextAlign.center, style: t.caption),
-          Center(child: privacyLink(context)),
+          const LegalAgreement(),
         ]),
       )),
     );

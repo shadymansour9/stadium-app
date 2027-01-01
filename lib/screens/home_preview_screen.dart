@@ -62,7 +62,7 @@ class _HomePreviewScreenState extends State<HomePreviewScreen> {
             onTap: () => setState(toggleAppTheme)),
         ]),
         greeting: homeGreeting(19, guest ? '' : tr('יוסי', 'Yossi')),
-        line: guest ? tr('מצא מגרש והזמן בכמה שניות', 'Find a court and book in seconds')
+        line: guest ? tr('מארגנים משחק עם החברים', 'Organize a game with friends')
             : noGame ? tr('בוא נמצא לך מגרש', "Let's find you a court")
             : tr('יש לך משחק השבוע', 'You have a game this week'),
         cards: [

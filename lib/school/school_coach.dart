@@ -189,7 +189,7 @@ class _CoachHomeScreenState extends State<CoachHomeScreen> {
                           ])),
                     ]),
                   const SizedBox(height: AppSpace.s24),
-                  Center(child: GhostButton(semanticsId: 'coach_player_app', label: tr('לאפליקציה הרגילה (הזמנת מגרשים)', 'Regular app (book courts)'), icon: Icons.sports_soccer_rounded, onPressed: () => navigateTo(context, const PlayerShell()))),
+                  Center(child: GhostButton(semanticsId: 'coach_player_app', label: tr('לאפליקציה הרגילה (משחק עם החברים)', 'Regular app (games with friends)'), icon: Icons.sports_soccer_rounded, onPressed: () => navigateTo(context, const PlayerShell()))),
                 ]);
             },
           );

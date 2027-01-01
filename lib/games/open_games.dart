@@ -168,12 +168,16 @@ class OpenGameCard {
   final String stadiumName, venueName, city, sport, date, time, note, organizerId, organizerName, status;
   final DateTime? startAt;
   final int missing, players, maxPlayers;
-  const OpenGameCard({required this.id, this.stadiumName = '', this.venueName = '', this.city = '', this.sport = 'football',
+  /// Where it is, as on the booking ([bookingNotWithCourt]).
+  final String stadiumId, placeId;
+  final bool ownGame;
+  const OpenGameCard({required this.id, this.stadiumId = '', this.placeId = '', this.ownGame = false, this.stadiumName = '', this.venueName = '', this.city = '', this.sport = 'football',
     this.date = '', this.time = '', this.note = '', this.organizerId = '', this.organizerName = '', this.status = 'open',
     this.startAt, this.missing = 0, this.players = 0, this.maxPlayers = 0});
 
   factory OpenGameCard.fromMap(String id, Map<String, dynamic> d) => OpenGameCard(
     id: id,
+    stadiumId: '${d['stadiumId'] ?? ''}', placeId: '${d['placeId'] ?? ''}', ownGame: d['ownGame'] == true,
     stadiumName: '${d['stadiumName'] ?? ''}', venueName: '${d['venueName'] ?? ''}', city: '${d['city'] ?? ''}',
     sport: openSportKey('${d['sport'] ?? ''}'), date: '${d['date'] ?? ''}', time: '${d['time'] ?? ''}', note: '${d['note'] ?? ''}',
     organizerId: '${d['organizerId'] ?? ''}', organizerName: '${d['organizerName'] ?? ''}', status: '${d['status'] ?? ''}',

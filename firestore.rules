@@ -42,6 +42,17 @@ service cloud.firestore {
         && stadiumId in get(/databases/$(database)/documents/court_admins/$(request.auth.token.email)).data.stadiumIds;
     }
 
+    // A venue takes bookings in the app only once its owner agreed: the
+    // app's owner turns on venues/{id}.connected. Missing = not connected.
+    // (An unknown court or venue: not connected either.)
+    function courtVenueConnected(stadiumId) {
+      let court = get(/databases/$(database)/documents/stadiums/$(stadiumId)).data;
+      return get(/databases/$(database)/documents/venues/$(court.venueId)).data.get('connected', false) == true;
+    }
+    function courtConnected(stadiumId) {
+      return stadiumId is string && stadiumId != '' && courtVenueConnected(stadiumId);
+    }
+
     // 1) USERS - each user reads/writes only their own profile.
     // Counted by the server: noShows (court admins mark "didn't show up"),
     // openNoShows (open games: an organizer's "didn't come" marks),
@@ -164,6 +175,24 @@ service cloud.firestore {
       return !('joinToken' in d) || (d.joinToken is string && d.joinToken.size() >= 20 && d.joinToken.size() <= 64);
     }
 
+    // A player's own game at a court that isn't connected ("ארגן משחק"). The
+    // court is only where it is (placeId): with an empty stadiumId its
+    // admins don't see the game and no time is taken. Never a price, and an
+    // id that can't be a court's time slot.
+    function ownGameOk(d, bookingId) {
+      return d.get('ownGame', false) == true
+        && d.get('stadiumId', null) == ''
+        && d.get('placeId', null) is string && d.placeId != ''
+        && get(/databases/$(database)/documents/stadiums/$(d.placeId)).data.get('active', true) != false
+        && !courtVenueConnected(d.placeId)
+        && !d.keys().hasAny(['price', 'priceAmount', 'payMethod', 'isManual', 'isDemo'])
+        && d.get('maxPlayers', 0) is int && d.maxPlayers >= 2 && d.maxPlayers <= 30
+        && bookingId.matches('^[A-Za-z0-9]{20}$');
+    }
+    function notOwnGame(d) {
+      return d.get('ownGame', false) != true && !('placeId' in d);
+    }
+
     // 2) BOOKINGS - signed-in users see availability; players join through
     // the server (see noOneAdded above).
     // Full bookings (names, phones, payment): only the booker, the players in
@@ -186,12 +215,17 @@ service cloud.firestore {
         && request.resource.data.get('playerIds', []).hasOnly([request.auth.uid])
         && !request.resource.data.keys().hasAny(bookingServerFields().removeAll(['joinToken']))
         && joinTokenOk(request.resource.data)
+        && (notOwnGame(request.resource.data) || ownGameOk(request.resource.data, bookingId))
         && (isAdmin() || managesStadium(request.resource.data.get('stadiumId', ''))
             || (request.resource.data.get('userId', '') == request.auth.uid
                 && request.resource.data.get('paymentStatus', 'unpaid') == 'unpaid'
                 && !('paidAmount' in request.resource.data)
                 && !('noShow' in request.resource.data)
-                && notBlockedForNoShows()));
+                // Players book only where the venue is connected; elsewhere
+                // they organize their own game.
+                && (ownGameOk(request.resource.data, bookingId)
+                    || (notOwnGame(request.resource.data) && courtConnected(request.resource.data.get('stadiumId', ''))
+                        && notBlockedForNoShows()))));
       allow update: if isMember() && teamsOk(resource.data) && drawFieldsOk() && noOneAdded()
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(bookingServerFields()) && (
         // The booker runs the game, but answers "coming?" only for themselves.
@@ -202,6 +236,8 @@ service cloud.firestore {
         || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['players', 'playerIds', 'roster', 'attending'])
             && ownEntryOnly('roster') && ownEntryOnly('attending') && attendingOk() && removedOnlySelf() && comebackOk())
       ) && (isAdmin() || (withinMaxPlayersOnUpdate() && maxPlayersUnchanged()))
+        // Where it is never changes (a game can't be moved onto a court).
+        && (isAdmin() || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['stadiumId', 'placeId', 'ownGame']))
         // Paid / not paid is the court admin's call, not the player's.
         && (isAdmin() || managesStadium(resource.data.get('stadiumId', ''))
             || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['paymentStatus', 'paidAt', 'paidAmount', 'paidBy', 'noShow']));
@@ -258,6 +294,7 @@ service cloud.firestore {
 
     match /venues/{venueId} {
       allow read:  if isSignedIn();
+      // `connected` (bookings in the app) is the owner's alone.
       allow write: if isOwner();
       // The venue's admin turns its kids school on or off.
       allow update: if managesVenue(venueId)
@@ -322,7 +359,8 @@ service cloud.firestore {
     match /waitlist/{entryId} {
       allow read:   if isMember() && resource.data.userId == request.auth.uid;
       allow create: if isMember() && request.resource.data.userId == request.auth.uid
-        && entryId.matches(request.auth.uid + '_.*');
+        && entryId.matches(request.auth.uid + '_.*')
+        && courtConnected(request.resource.data.get('stadiumId', ''));
       allow delete: if isMember() && resource.data.userId == request.auth.uid;
     }
 
@@ -341,7 +379,8 @@ service cloud.firestore {
       );
       allow create: if isMember()
         && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'pending';
+        && request.resource.data.status == 'pending'
+        && courtConnected(request.resource.data.get('stadiumId', ''));
       allow update: if isAdmin() || managesStadium(resource.data.get('stadiumId', ''));
       allow delete: if isMember() && (
         resource.data.userId == request.auth.uid || isAdmin()

@@ -74,7 +74,7 @@ PlayerStats playerStats(String uid, Iterable<PlayedGame> games, {String? withUid
       mvp++;
     }
     final saved = (b['sport'] as String?) ?? '';
-    final sport = saved.isNotEmpty ? saved : sportOf(stadiumById((b['stadiumId'] as String?) ?? ''));
+    final sport = saved.isNotEmpty ? saved : sportOf(bookingCourt(b));
     sports[sport] = (sports[sport] ?? 0) + 1;
     final venue = ((b['stadiumName'] as String?) ?? '').trim();
     if (venue.isNotEmpty) venues[venue] = (venues[venue] ?? 0) + 1;

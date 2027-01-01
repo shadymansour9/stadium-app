@@ -7,7 +7,6 @@ import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../services/push_service.dart';
 import '../widgets/guest_gate.dart';
-import 'booking_screen.dart';
 import 'join_by_code_screen.dart';
 import 'my_bookings_screen.dart';
 import 'profile_screen.dart';
@@ -97,12 +96,12 @@ void openPlayerTab(BuildContext context, int tab) {
   navigateTo(context, pages[tab]);
 }
 
-/// Venue card -> straight to the times of its first court; the booking
-/// screen switches between the venue's courts.
+/// Venue card -> its first court: straight to the times, or the place page
+/// when the venue isn't connected. Both switch between the venue's courts.
 void openVenueBooking(BuildContext context, Map<String, dynamic> venue) {
   final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
   final courts = [
-    for (final id in ids) ...allStadiums.where((s) => s['id'] == id && courtIsReady(s)),
+    for (final id in ids) ...allStadiums.where((s) => s['id'] == id && courtShown(s)),
   ];
   if (courts.isEmpty) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -110,5 +109,5 @@ void openVenueBooking(BuildContext context, Map<String, dynamic> venue) {
     ));
     return;
   }
-  navigateTo(context, BookingScreen(stadium: courts.first, courts: courts));
+  navigateTo(context, courtPage(courts.first));
 }

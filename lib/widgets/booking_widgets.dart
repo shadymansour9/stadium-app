@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/catalog.dart' show bookingNotWithCourt, isOwnGame, notBookedLabel;
 import '../services/lang.dart';
 import 'design/design.dart';
 
@@ -15,6 +16,13 @@ SlotState slotStateFor({required String status, required bool selected, required
   if (status != 'available') return SlotState.booked;
   return selected ? SlotState.selected : SlotState.free;
 }
+
+/// "לא הוזמן מול המגרש" on a game nobody booked with the court: the player's
+/// own game, or an older booking / fixed slot (in warning: whoever made it
+/// may think the court is taken for them). Null when it was booked.
+Widget? notBookedBadge(Map<String, dynamic> b) => !bookingNotWithCourt(b) ? null
+    : Semantics(identifier: 'not_booked_label', container: true, child: StatusBadge(label: notBookedLabel,
+        tone: isOwnGame(b) ? StatusTone.neutral : StatusTone.warning, icon: Icons.info_outline_rounded));
 
 /// "20:00–21:30" (always left to right).
 String slotRange(Map<String, String> slot) => '${slot['start']}–${slot['end']}';
