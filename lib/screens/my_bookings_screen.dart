@@ -130,7 +130,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
     final myName = user?.displayName ?? user?.email ?? '';
     return Scaffold(
       appBar: PlayerAppBar(
-        title: tr('ההזמנות שלי', 'My bookings'),
+        title: tr('המשחקים שלי', 'My games'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(AppSize.button + AppSpace.s16),
           child: Padding(
@@ -139,7 +139,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
               selected: _tab.index,
               onChanged: _tab.animateTo,
               segments: [
-                AppSegment(0, tr('עתידיות', 'Upcoming'), semanticsId: 'bookings_upcoming'),
+                AppSegment(0, tr('קרובים', 'Upcoming'), semanticsId: 'bookings_upcoming'),
                 AppSegment(1, tr('היסטוריה', 'Past'), semanticsId: 'bookings_past'),
               ],
             )),
@@ -154,7 +154,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
           final results = snap.hasData ? snap.data : (waiting ? _memory.value : null);
           if (waiting && results == null) return const PageList(children: [SkeletonList(rows: 3, height: 220, padding: EdgeInsets.zero)]);
           if (results == null) {
-            return EmptyState(icon: Icons.wifi_off_rounded, title: tr('לא הצלחנו לטעון את ההזמנות', "Couldn't load your bookings"),
+            return EmptyState(icon: Icons.wifi_off_rounded, title: tr('לא הצלחנו לטעון את המשחקים', "Couldn't load your games"),
               actionLabel: tr('נסה שוב', 'Try again'), onAction: () => setState(_refresh));
           }
           final docs = <String, QueryDocumentSnapshot>{for (final q in results) for (final d in q.docs) d.id: d}.values;
@@ -182,10 +182,10 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
           );
           return TabBarView(controller: _tab, children: [
             page([const MyFixedSlotsCard(), if (kPlayerGamesOn) const MyGamesSection(upcoming: true)], upcoming,
-              EmptyState(icon: Icons.calendar_today_outlined, title: tr('אין הזמנות עתידיות', 'No upcoming bookings'),
+              EmptyState(icon: Icons.calendar_today_outlined, title: tr('אין משחקים קרובים', 'No upcoming games'),
                 subtitle: tr('כאן יופיעו המשחקים שארגנת, הזמנת או שהצטרפת אליהם', 'Games you book, organize or join show up here'))),
             page([if (kPlayerGamesOn) const MyGamesSection(upcoming: false)], past,
-              EmptyState(icon: Icons.history_rounded, title: tr('אין היסטוריה', 'No past bookings')), isPast: true),
+              EmptyState(icon: Icons.history_rounded, title: tr('אין היסטוריה', 'No past games')), isPast: true),
           ]);
         },
       ),

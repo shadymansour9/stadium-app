@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../excel_report.dart';
+import '../israel_cities.dart';
 import 'booking_logic.dart';
 import 'contact_share.dart';
 import 'lang.dart';
@@ -59,6 +60,18 @@ Map<String, dynamic>? bookingCourt(Map<String, dynamic> b) => stadiumById(bookin
 /// A game a player organized at a court that isn't connected: it's theirs,
 /// the court doesn't know about it.
 bool isOwnGame(Map<String, dynamic> b) => b['ownGame'] == true;
+
+/// A player's own game at a place they typed: no court of the app.
+bool isTypedPlace(Map<String, dynamic> b) => isOwnGame(b) && bookingPlaceId(b).isEmpty;
+
+/// What goes next to the place's name: the court's venue, or the city of a
+/// typed place. Empty when there's none, or it's the same as the name.
+String bookingVenueName(Map<String, dynamic> b) {
+  final city = '${b['placeCity'] ?? ''}';
+  final venue = isTypedPlace(b) ? (city.isEmpty ? '' : cityLabel(city))
+      : '${venueForStadium(bookingPlaceId(b))?['name'] ?? ''}'.trim();
+  return venue == '${b['stadiumName'] ?? ''}'.trim() ? '' : venue;
+}
 
 /// Nobody booked this court through the venue: the player's own game, or an
 /// older booking / fixed slot at a venue that isn't connected.
@@ -193,7 +206,8 @@ String cityLabel(String key) {
       return isHebrew ? ((v['region'] as String?) ?? key) : key;
     }
   }
-  return key;
+  // No court there (a city the player typed): from the list of cities.
+  return isHebrew ? (exactCity(key)?.$1 ?? key) : key;
 }
 
 IconData sportIcon(String sport) =>

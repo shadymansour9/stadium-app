@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import '../games/discover_preview.dart';
-import '../games/discover_screen.dart' show DiscoverScreen, OpenGamesHomeCard, OpenGamesHomeRow;
+import '../games/discover_screen.dart' show OpenGamesHomeCard, OpenGamesHomeRow;
+import '../games/organize_game_screen.dart' show OrganizeGameCard;
 import '../home/attendance.dart';
 import '../home/home_widgets.dart';
 import '../home/next_game.dart';
 import '../services/lang.dart';
-import '../services/navigation.dart';
 import '../theme/colors.dart' show toggleAppTheme;
 import '../widgets/design/design.dart';
 
@@ -49,7 +49,7 @@ class _HomePreviewScreenState extends State<HomePreviewScreen> {
     return Scaffold(
       bottomNavigationBar: AppBottomNav(current: _tab, onSelect: (i) => setState(() => _tab = i), items: [
         AppNavItem(0, 'preview_tab_home', Icons.home_outlined, tr('בית', 'Home')),
-        AppNavItem(1, 'preview_tab_bookings', Icons.calendar_month_outlined, tr('ההזמנות שלי', 'My bookings')),
+        AppNavItem(1, 'preview_tab_bookings', Icons.calendar_month_outlined, tr('המשחקים שלי', 'My games')),
         AppNavItem(3, 'preview_tab_join', Icons.group_add_outlined, tr('הצטרף', 'Join')),
         AppNavItem(4, 'preview_tab_profile', Icons.person_outline_rounded, tr('פרופיל', 'Profile')),
       ]),
@@ -62,13 +62,12 @@ class _HomePreviewScreenState extends State<HomePreviewScreen> {
             onTap: () => setState(toggleAppTheme)),
         ]),
         greeting: homeGreeting(19, guest ? '' : tr('יוסי', 'Yossi')),
-        line: guest ? tr('מארגנים משחק עם החברים', 'Organize a game with friends')
-            : noGame ? tr('בוא נמצא לך מגרש', "Let's find you a court")
+        line: guest || noGame ? tr('מארגנים משחק עם החברים', 'Organize a game with friends')
             : tr('יש לך משחק השבוע', 'You have a game this week'),
         cards: [
+          if (guest || noGame) OrganizeGameCard(onOrganize: () {}),
           if (guest) GuestCard(onSignIn: () {})
-          else if (noGame) NoGameCard(onFind: () {}, onFindGame: () => navigateTo(context, DiscoverScreen(backend: discover, city: city)))
-          else NextGameView(
+          else if (!noGame) NextGameView(
             game: game,
             attendance: GameAttendance(coming: _coming, max: 14, mine: _mine),
             now: now,
@@ -79,6 +78,7 @@ class _HomePreviewScreenState extends State<HomePreviewScreen> {
             },
             onOpenRoom: () {},
           ),
+          if (!guest && !noGame) OrganizeGameCard(onOrganize: () {}, main: false),
           if (open) OpenGamesHomeCard(count: 3, city: city, backend: discover),
         ],
         belowCards: open ? null : OpenGamesHomeRow(city: city, backend: PreviewDiscover(empty: true)),

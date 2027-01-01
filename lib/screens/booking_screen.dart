@@ -870,7 +870,7 @@ class _BookingScreenState extends State<BookingScreen> {
         size: 14, color: waiting ? c.warning : c.textDisabled) : null,
       onTap: _booking ? null
           : mine ? () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(tr('זו ההזמנה שלך. היא מופיעה ב"ההזמנות שלי"', "That's your booking. It's in My bookings"))))
+              content: Text(tr('זו ההזמנה שלך. היא מופיעה ב"המשחקים שלי"', "That's your booking. It's in My games"))))
           : status == 'available' ? () => setState(() => _selSlot = _selSlot == i ? null : i)
           : canWait ? () => _toggleWaitlist(label)
           : null,

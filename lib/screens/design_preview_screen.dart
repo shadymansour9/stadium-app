@@ -99,7 +99,7 @@ class _DesignPreviewScreenState extends State<DesignPreviewScreen> {
       bottomNavigationBar: AppBottomNav(current: _tab, onSelect: (i) => setState(() => _tab = i), items: [
         AppNavItem(0, 'preview_tab_home', Icons.home_outlined, tr('בית', 'Home')),
         AppNavItem(1, 'preview_tab_courts', Icons.search_rounded, tr('מגרשים', 'Courts')),
-        AppNavItem(2, 'preview_tab_bookings', Icons.calendar_today_outlined, tr('ההזמנות שלי', 'My bookings')),
+        AppNavItem(2, 'preview_tab_bookings', Icons.calendar_today_outlined, tr('המשחקים שלי', 'My games')),
         AppNavItem(3, 'preview_tab_profile', Icons.person_outline_rounded, tr('פרופיל', 'Profile')),
       ]),
       body: ListView(

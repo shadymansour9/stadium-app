@@ -25,6 +25,7 @@ Map<String, dynamic> bookingSlotOf(Map<String, dynamic> b) => {
   'stadiumName': b['stadiumName'] ?? '',
   'placeId': b['placeId'] ?? '',
   'ownGame': b['ownGame'] == true,
+  if ('${b['placeCity'] ?? ''}'.isNotEmpty) 'placeCity': b['placeCity'],
   'day': b['day'] ?? '',
   'date': b['date'] ?? '',
   'time': b['time'] ?? '',

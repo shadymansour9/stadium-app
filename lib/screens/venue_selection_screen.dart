@@ -19,7 +19,7 @@ import '../games/organize_game_screen.dart';
 import '../home/home_widgets.dart';
 import '../home/next_game.dart';
 import '../games/games_logic.dart' show splitPrice;
-import '../games/discover_screen.dart' show DiscoverBackend, DiscoverScreen, OpenGamesHomeCard, OpenGamesHomeRow;
+import '../games/discover_screen.dart' show DiscoverBackend, OpenGamesHomeCard, OpenGamesHomeRow;
 import '../games/open_games.dart' show OpenGameCard, discoverGames;
 
 // ==================== HOME (player) ====================
@@ -34,7 +34,6 @@ class VenueSelectionScreen extends StatefulWidget {
 }
 
 class _VenueSelectionScreenState extends State<VenueSelectionScreen> with WidgetsBindingObserver {
-  final _courtsKey = GlobalKey();
   final _scroll = ScrollController();
   /// Selected sport filter (null = all). Chips only render when the visible
   /// venues span more than one sport, so football-only sites look unchanged.
@@ -166,37 +165,24 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
     final openCity = showCityFilter ? _cityFilter : null;
     final openCount = discoverGames(_open, now: DateTime.now(), city: openCity, uid: user?.uid ?? '', blocked: _blocked).length;
 
-    void onFind() {
-      // One court to choose from: go straight to booking it. On a wide
-      // screen the list is already in view, so scrolling alone looked like
-      // the button did nothing.
-      if (shownVenues.length == 1) {
-        openVenueBooking(context, shownVenues.first);
-        return;
-      }
-      final c = _courtsKey.currentContext;
-      if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 450), curve: AppMotion.curve);
-    }
-
     void onOrganize() => openOrganizeGame(context);
-    // Places that aren't connected can't be booked: with no other, Home is
-    // about organizing your own game instead of finding a court.
-    final booking = bookingOn;
 
-    void onFindGame() => navigateTo(context, DiscoverScreen(city: openCity));
-
-    Widget page({String? line, Widget? gameCard, bool organizeInCard = false}) => HomeLayout(
+    // Home is about organizing a game: that's the lime button, first on the
+    // page. Only a game coming up goes before it ([gameFirst]): its own
+    // answer is the lime button then.
+    Widget page({String? line, Widget? gameCard, bool gameFirst = false}) => HomeLayout(
       scroll: _scroll,
       header: HomeHeader(actions: [_bell(), const PlayerMenuButton(button: HeaderCircle(icon: Icons.menu_rounded))]),
       greeting: homeGreeting(DateTime.now().hour, firstName),
       line: line ?? tr('מארגנים משחק עם החברים', 'Organize a game with friends'),
       cards: [
+        if (!gameFirst) OrganizeGameCard(onOrganize: onOrganize),
         if (isGuestUser) GuestCard(onSignIn: () => navigateTo(context, const LoginScreen())),
         if (gameCard != null) gameCard,
         // Groups missing players this week (asking needs an account); with
         // none, the small row under the cards.
         if (openCount > 0) OpenGamesHomeCard(count: openCount, city: openCity),
-        if (!organizeInCard && organizeCourts().isNotEmpty) OrganizeGameCard(onOrganize: onOrganize),
+        if (gameFirst) OrganizeGameCard(onOrganize: onOrganize, main: false),
         if (user != null && !user.isAnonymous && !user.emailVerified) _verifyCard(user),
         if (!seenWelcome) _welcomeCard(),
       ],
@@ -230,7 +216,6 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
               onTap: () => _setCity(_cityFilter == c ? null : c),
             ),
       ]) : null,
-      venuesKey: _courtsKey,
       venuesTitle: showCityFilter && _cityFilter != null
           ? tr('מגרשים ב${cityLabel(_cityFilter!)}', 'Courts in ${cityLabel(_cityFilter!)}')
           : tr('מגרשים קרובים', 'Courts near you'),
@@ -257,16 +242,15 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
           ? page()
           : NextGameFeed(uid: user.uid, builder: (context, next, retry) => page(
               line: next.loading || next.failed ? null : _gameLine(next.game),
-              gameCard: nextGameCard(context, uid: user.uid, next: next, onFind: onFind, onFindGame: onFindGame, onRetry: retry,
-                onOrganize: booking ? null : onOrganize),
-              organizeInCard: !booking && !next.loading && !next.failed && next.game == null,
+              gameCard: nextGameCard(context, uid: user.uid, next: next, onRetry: retry),
+              gameFirst: next.loading || next.game != null,
             )),
     );
   }
 
   /// The muted line under the greeting.
   String _gameLine(NextGame? game) {
-    if (game == null) return bookingOn ? tr('בוא נמצא לך מגרש', "Let's find you a court") : tr('בוא נארגן לך משחק', "Let's set up a game");
+    if (game == null) return tr('מארגנים משחק עם החברים', 'Organize a game with friends');
     return switch (daysUntil(game.start, DateTime.now())) {
       <= 0 => tr('יש לך משחק היום', 'You have a game today'),
       1 => tr('יש לך משחק מחר', 'You have a game tomorrow'),
@@ -362,13 +346,8 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       semanticsId: 'welcome_card',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('איך זה עובד?', 'How it works'), style: context.text.h2),
-        if (bookingOn) ...[
-          step(1, Icons.place_outlined, tr('בוחרים מקום', 'Pick a place')),
-          step(2, Icons.schedule_rounded, tr('בוחרים שעה ומזמינים', 'Pick a time and book')),
-        ] else ...[
-          step(1, Icons.place_outlined, tr('סוגרים מגרש מול המגרש עצמו', 'Book a court with the court itself')),
-          step(2, Icons.groups_outlined, tr('מארגנים כאן את המשחק', 'Organize the game here')),
-        ],
+        step(1, Icons.place_outlined, tr('סוגרים מגרש מול המגרש עצמו', 'Book a court with the court itself')),
+        step(2, Icons.groups_outlined, tr('מארגנים כאן את המשחק', 'Organize the game here')),
         step(3, Icons.send_outlined, tr('שולחים לחברים קישור להצטרפות', 'Send friends a join link')),
         const SizedBox(height: AppSpace.s8),
         Align(

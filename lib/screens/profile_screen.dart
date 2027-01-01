@@ -112,7 +112,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   );
                   if (changed == true && mounted) setState(_refresh);
                 }),
-                AppRow(icon: Icons.calendar_month_outlined, title: tr('ההזמנות שלי', 'My bookings'),
+                AppRow(icon: Icons.calendar_month_outlined, title: tr('המשחקים שלי', 'My games'),
                   onTap: () => openPlayerTab(context, 1)),
                 if (anyStoreOpen()) AppRow(icon: Icons.shopping_bag_outlined, title: tr('ההזמנות שלי מהחנות', 'My store orders'),
                   onTap: () => navigateTo(context, const MyStoreOrdersScreen())),

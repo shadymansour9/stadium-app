@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stadium_app/home/attendance.dart';
 import 'package:stadium_app/home/hero_video_band.dart';
+import 'package:stadium_app/games/organize_game_screen.dart' show OrganizeGameCard;
 import 'package:stadium_app/home/home_widgets.dart';
 import 'package:stadium_app/home/next_game.dart';
 import 'package:stadium_app/services/lang.dart';
@@ -244,8 +245,8 @@ void main() {
           child: Directionality(textDirection: TextDirection.rtl, child: Scaffold(body: HomeLayout(
             header: const HomeHeader(),
             greeting: 'ערב טוב, יוסי',
-            line: 'בוא נמצא לך מגרש',
-            cards: [NoGameCard(onFind: () {}, onFindGame: () {})],
+            line: 'מארגנים משחק עם החברים',
+            cards: [OrganizeGameCard(onOrganize: () {})],
             venuesTitle: 'מגרשים קרובים',
           ))),
         ),
@@ -259,12 +260,12 @@ void main() {
       expect(clip.borderRadius, const BorderRadius.vertical(bottom: Radius.circular(AppRadius.lg)));
       final band = tester.getRect(find.byType(HeroVideoBand));
       expect(band.height, heroHeightFor(size.width, size.height));
-      expect(tester.getTopLeft(find.byType(NoGameCard)).dy, greaterThan(band.bottom));
+      expect(tester.getTopLeft(find.byType(OrganizeGameCard)).dy, greaterThan(band.bottom));
       // The hero text lines up with the content column (RTL: right edges).
       expect(tester.getTopRight(find.text('ערב טוב, יוסי')).dx,
-        moreOrLessEquals(tester.getTopRight(find.byType(NoGameCard)).dx, epsilon: 0.5));
+        moreOrLessEquals(tester.getTopRight(find.byType(OrganizeGameCard)).dx, epsilon: 0.5));
       // One short line, clear of the middle of the video.
-      expect(tester.getSize(find.text('בוא נמצא לך מגרש')).height, lessThan(30));
+      expect(tester.getSize(find.text('מארגנים משחק עם החברים')).height, lessThan(30));
     });
   }
 

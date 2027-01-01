@@ -191,41 +191,6 @@ class _NextGameViewState extends State<NextGameView> {
   }
 }
 
-/// Signed in, no game in the coming week: book a court (or organize a game,
-/// when no place takes bookings here), or join a game that's missing players.
-class NoGameCard extends StatelessWidget {
-  final VoidCallback onFind;
-  /// Opens the games looking for players.
-  final VoidCallback onFindGame;
-  /// Instead of "find a court": no place here can be booked in the app.
-  final VoidCallback? onOrganize;
-  const NoGameCard({super.key, required this.onFind, required this.onFindGame, this.onOrganize});
-
-  @override
-  Widget build(BuildContext context) => StadiumCard(
-      semanticsId: 'no_game_card',
-      // Next to a taller card (wide screens), the buttons stay at the bottom.
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-          Text(tr('אין לך משחק בשבוע הקרוב', 'No game this week'), style: context.text.h2),
-          const SizedBox(height: AppSpace.s4),
-          Text(onOrganize == null ? tr('הזמן מגרש ושלח לחברים קישור להצטרפות.', 'Book a court and send your friends a join link.')
-              : tr('ארגן משחק ושלח לחברים קישור להצטרפות.', 'Organize a game and send your friends a join link.'),
-            style: context.text.body.copyWith(color: context.colors.textSecondary)),
-          const SizedBox(height: AppSpace.s16),
-        ]),
-        // Side by side; one under the other on a narrow phone or with large
-        // text, rather than cut the words.
-        ButtonWidth(maxWidth: ButtonWidth.pair, child: ButtonPair(
-          first: onOrganize == null
-              ? PrimaryButton(label: tr('מצא מגרש', 'Find a court'), semanticsId: 'home_find_court', onPressed: onFind)
-              : PrimaryButton(label: tr('ארגן משחק', 'Organize a game'), semanticsId: 'home_organize', onPressed: onOrganize),
-          second: SecondaryButton(label: tr('מצא משחק פתוח', 'Find a game'), semanticsId: 'home_find_game', onPressed: onFindGame),
-        )),
-      ]),
-    );
-}
-
 /// The games didn't load (no connection): Home doesn't know, so it doesn't
 /// say "no game".
 class GamesFailedCard extends StatelessWidget {
@@ -264,7 +229,8 @@ class GuestCard extends StatelessWidget {
       Text(tr('כדי לארגן משחק ולאשר הגעה למשחקים צריך להתחבר.', 'Sign in to organize games and answer game invites.'),
         style: context.text.body.copyWith(color: context.colors.textSecondary)),
       const SizedBox(height: AppSpace.s16),
-      ButtonWidth(child: PrimaryButton(label: tr('כניסה / הרשמה', 'Sign in / Register'), semanticsId: 'guest_sign_in', onPressed: onSignIn)),
+      // Lime is for "organize a game", above it.
+      ButtonWidth(child: SecondaryButton(label: tr('כניסה / הרשמה', 'Sign in / Register'), semanticsId: 'guest_sign_in', onPressed: onSignIn)),
     ]),
   );
 }
@@ -349,13 +315,11 @@ class HomeLayout extends StatelessWidget {
   final String venuesTitle;
   /// Clears the filters ("הכל"); null hides the action.
   final VoidCallback? onSeeAll;
-  /// On the venues title, so "find a court" can scroll to it.
-  final Key? venuesKey;
   final List<Widget> venues;
   /// Instead of / under the list (no courts, nothing matches).
   final Widget? venuesEmpty;
   const HomeLayout({super.key, this.scroll, required this.header, required this.greeting, required this.line,
-    this.cards = const [], this.belowCards, this.filters, required this.venuesTitle, this.onSeeAll, this.venuesKey,
+    this.cards = const [], this.belowCards, this.filters, required this.venuesTitle, this.onSeeAll,
     this.venues = const [], this.venuesEmpty});
 
   static const double maxWidth = AppSize.wide;
@@ -405,8 +369,8 @@ class HomeLayout extends StatelessWidget {
             filters!,
             const SizedBox(height: AppSpace.s24),
           ],
-          KeyedSubtree(key: venuesKey, child: SectionHeader(title: venuesTitle,
-            actionLabel: onSeeAll == null ? null : tr('הכל', 'All'), onAction: onSeeAll)),
+          SectionHeader(title: venuesTitle,
+            actionLabel: onSeeAll == null ? null : tr('הכל', 'All'), onAction: onSeeAll),
           const SizedBox(height: AppSpace.s12),
           Wrap(spacing: AppSpace.item, runSpacing: AppSpace.item, children: [
             for (final v in venues) SizedBox(width: tileW, child: v),
