@@ -171,6 +171,7 @@ void main() {
       phone(tester);
       await tester.pumpWidget(app(const OrganizeGameScreen()));
       expect(find.text('שם המקום'), findsOneWidget);
+      expect(find.text('לא לכתוב כתובת מגורים'), findsOneWidget);
       expect(find.text('בחירת מגרש מהאפליקציה'), findsNothing);
     });
   });

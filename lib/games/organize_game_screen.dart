@@ -262,6 +262,10 @@ class _OrganizeGameScreenState extends State<OrganizeGameScreen> {
         onChanged: (_) { if (_tried) _form.currentState?.validate(); },
         validator: (v) => cleanPlace(v ?? '').length < kPlaceMin ? tr('כתוב איפה משחקים', 'Type where you play') : null,
       ),
+      const SizedBox(height: AppSpace.s8),
+      // Everyone in the game sees it, and every user once the game is open.
+      Semantics(identifier: 'organize_place_hint', container: true, child: Text(
+        tr('לא לכתוב כתובת מגורים', "Don't write a home address"), style: context.text.caption)),
       const SizedBox(height: AppSpace.s16),
       CityField(controller: _city, label: tr('עיר (לא חובה)', 'City (optional)'), english: !isHebrew, identifier: 'organize_city',
         onPicked: (_) { if (_tried) _form.currentState?.validate(); }),

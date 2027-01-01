@@ -346,13 +346,8 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
       semanticsId: 'welcome_card',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tr('איך זה עובד?', 'How it works'), style: context.text.h2),
-        if (bookingOn) ...[
-          step(1, Icons.place_outlined, tr('בוחרים מקום', 'Pick a place')),
-          step(2, Icons.schedule_rounded, tr('בוחרים שעה ומזמינים', 'Pick a time and book')),
-        ] else ...[
-          step(1, Icons.place_outlined, tr('סוגרים מגרש מול המגרש עצמו', 'Book a court with the court itself')),
-          step(2, Icons.groups_outlined, tr('מארגנים כאן את המשחק', 'Organize the game here')),
-        ],
+        step(1, Icons.place_outlined, tr('סוגרים מגרש מול המגרש עצמו', 'Book a court with the court itself')),
+        step(2, Icons.groups_outlined, tr('מארגנים כאן את המשחק', 'Organize the game here')),
         step(3, Icons.send_outlined, tr('שולחים לחברים קישור להצטרפות', 'Send friends a join link')),
         const SizedBox(height: AppSpace.s8),
         Align(
