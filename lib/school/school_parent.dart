@@ -349,6 +349,14 @@ class _SchoolVenueScreenState extends State<SchoolVenueScreen> {
     final venue = venueById(widget.venueId);
     final venueName = isHebrew ? (venue?['name'] as String? ?? '') : (venue?['nameEn'] as String? ?? venue?['name'] as String? ?? '');
     final member = !isGuestUser;
+    // A link to a school at a venue that isn't connected to the app.
+    if (venue != null && !venueConnected(venue)) {
+      return Scaffold(
+        appBar: PlayerAppBar(title: venueName, maxWidth: AppSize.wide),
+        body: EmptyState(icon: Icons.school_outlined, semanticsId: 'school_closed',
+          title: tr('בית הספר לא פתוח באפליקציה', "This school isn't open in the app")),
+      );
+    }
     return Scaffold(
       appBar: PlayerAppBar(title: venueName.isEmpty ? tr('בית ספר', 'School') : venueName, maxWidth: AppSize.wide),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(

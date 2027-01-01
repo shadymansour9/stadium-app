@@ -9,7 +9,7 @@ import '../services/navigation.dart';
 import '../services/push_service.dart';
 import '../services/roles.dart';
 import '../widgets/app_bars.dart';
-import '../widgets/privacy_link.dart';
+import '../widgets/legal_links.dart';
 import 'contact_screen.dart';
 import 'edit_profile_screen.dart';
 import 'player_shell.dart';
@@ -127,12 +127,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ]),
               const SizedBox(height: AppSpace.item),
               RowGroup(children: [
+                for (final (page, icon) in const [(LegalPage.terms, Icons.description_outlined), (LegalPage.privacy, Icons.lock_outline_rounded),
+                    (LegalPage.accessibility, Icons.accessibility_new_rounded)])
+                  AppRow(icon: icon, title: page.label, semanticsId: page.semanticsId, onTap: () => openLegalPage(context, page)),
+              ]),
+              const SizedBox(height: AppSpace.item),
+              RowGroup(children: [
                 AppRow(icon: Icons.logout_rounded, title: tr('יציאה', 'Sign out'), danger: true, onTap: () => signOutUser(context)),
               ]),
               const SizedBox(height: AppSpace.s24),
-              Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, spacing: AppSpace.s16, children: [
-                privacyLink(context),
-                Semantics(
+              Center(child: Semantics(
                   identifier: 'profile_delete_account',
                   button: true,
                   container: true,
@@ -141,8 +145,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: Text(tr('מחק את החשבון שלי', 'Delete my account'),
                       style: context.text.label.copyWith(color: context.colors.danger)),
                   ),
-                ),
-              ]),
+              )),
             ]),
           );
         },

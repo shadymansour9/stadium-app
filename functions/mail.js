@@ -2,6 +2,7 @@
 // Israel time, booking amounts, the Excel file and the email HTML. No Firebase
 // calls here, so test/preview.js can render them from sample data.
 const ExcelJS = require("exceljs");
+const {notWithCourt, isOwnGame, NOT_BOOKED, NOT_CONNECTED_NOTE} = require("./place");
 
 const APP_URL = "https://stadium-d5b5f.web.app";
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -77,6 +78,9 @@ function courtPlace(court, stadiumName) {
   const mapsUrl = c.mapsLink || (query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : "");
   return {address, mapsUrl};
 }
+
+/** Under a game nobody booked with the court: says so, in so many words. */
+const notBookedHtml = `<p style="margin:14px 0;padding:10px 12px;background:#fff7e6;border-radius:8px"><b>${NOT_BOOKED}.</b> ${NOT_CONNECTED_NOTE}</p>`;
 
 const navButton = (url) => (url
   ? `<p style="margin:14px 0"><a href="${esc(url)}" style="display:inline-block;border:1px solid #1a73e8;color:#1a73e8;padding:8px 16px;border-radius:10px;text-decoration:none;font-weight:700">📍 ניווט למגרש</a></p>`
@@ -188,7 +192,11 @@ function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
   const fixed = booking.fixed === true;
   const word = when === "today" ? "היום" : "מחר";
   const headline = fixed ? `${word} יש לך את השעה הקבועה שלך` : `${word} יש לך משחק`;
-  const notComing = fixed
+  const notBooked = notWithCourt(booking, court);
+  const notComing = notBooked
+    ? (fixed ? "לא משחקים הפעם? ב\"ההזמנות שלי\" אפשר לדלג על התאריך."
+      : "לא מגיעים? עדכנו באפליקציה, כדי שמישהו אחר יוכל להיכנס במקומכם.")
+    : fixed
     ? "לא מגיעים הפעם? ב\"ההזמנות שלי\" לוחצים \"לא מגיעים? לפנות תאריך\", כדי שאחרים יוכלו לתפוס את השעה."
     : "לא מגיעים? בטלו או צאו מהמשחק באפליקציה, כדי שאחרים יוכלו לתפוס את השעה.";
   const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
@@ -197,34 +205,38 @@ function reminderEmail({name, booking, day, court, when = "tomorrow"}) {
     <table style="font-size:15px;border-spacing:0 6px">
       ${row("מתי", `<b>יום ${day.dayName} ${day.key} · ${ltr(booking.time)}</b>`)}
       ${row("איפה", `<b>${esc(booking.stadiumName)}</b>${address ? `<br>${address}` : ""}`)}
-      ${booking.bookingCode ? row("קוד הזמנה", `<b>#${esc(booking.bookingCode)}</b>`) : ""}
+      ${booking.bookingCode ? row(isOwnGame(booking) ? "קוד הצטרפות" : "קוד הזמנה", `<b>#${esc(booking.bookingCode)}</b>`) : ""}
       ${(booking.players || []).length ? row("שחקנים", (booking.players || []).length) : ""}
       ${fixed ? row("סוג", "שעה קבועה כל שבוע") : ""}
     </table>
+    ${notBooked ? notBookedHtml : ""}
     ${maps}
     <p style="color:#666">${notComing}</p>
     <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמנות שלי</a></p>`);
   return {subject: `תזכורת: ${word} ${booking.time} · ${booking.stadiumName}`, html};
 }
 
-/** Right after booking: the booking is set. */
+/** Right after booking: the booking is set (or the player's own game is ready). */
 function confirmEmail({name, booking, day, court}) {
   const place = courtPlace(court, booking.stadiumName);
   const address = esc(place.address);
   const maps = navButton(place.mapsUrl);
   const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
+  const own = isOwnGame(booking);
+  const done = own ? "המשחק נוצר" : "ההזמנה נקבעה";
   const html = shell(`
-    <h2 style="margin:0 0 8px">${name ? `${esc(name)}, ` : ""}ההזמנה נקבעה ✅</h2>
+    <h2 style="margin:0 0 8px">${name ? `${esc(name)}, ` : ""}${done} ${own ? "⚽" : "✅"}</h2>
     <table style="font-size:15px;border-spacing:0 6px">
       ${row("מתי", `<b>יום ${day.dayName} ${day.key} · ${ltr(booking.time)}</b>`)}
       ${row("איפה", `<b>${esc(booking.stadiumName)}</b>${address ? `<br>${address}` : ""}`)}
-      ${booking.bookingCode ? row("קוד הזמנה", `<b>#${esc(booking.bookingCode)}</b>`) : ""}
+      ${booking.bookingCode ? row(own ? "קוד הצטרפות" : "קוד הזמנה", `<b>#${esc(booking.bookingCode)}</b>`) : ""}
       ${booking.price ? row("מחיר", ltr(booking.price)) : ""}
     </table>
+    ${own ? notBookedHtml : ""}
     ${maps}
     <p style="color:#666">נשלח לך תזכורת לפני המשחק. שלחו לחברים את הקישור מהאפליקציה כדי שיצטרפו. לא מגיעים? בטלו באפליקציה.</p>
     <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">להזמנות שלי</a></p>`);
-  return {subject: `ההזמנה נקבעה: יום ${day.dayName} ${day.key} ${booking.time} · ${booking.stadiumName}`, html};
+  return {subject: `${done}: יום ${day.dayName} ${day.key} ${booking.time} · ${booking.stadiumName}`, html};
 }
 
 /** "yyyy-MM-dd" of a day from israelDay(). */
@@ -261,9 +273,10 @@ function minutesUntil(time, now = new Date()) {
 /**
  * A cancelled game. [to] is "player" (booker or someone who joined) or
  * "admin" (the court's admin: the time is free again). [fixed] is a weekly
- * fixed slot freed for one date instead of a deleted booking.
+ * fixed slot freed for one date instead of a deleted booking. [court]: as
+ * courtsById() gives it, to know a game that wasn't booked with the court.
  */
-function cancelEmail({to, name, booking, day}) {
+function cancelEmail({to, name, booking, day, court}) {
   const fixed = booking.fixed === true;
   const when = `יום ${day.dayName} ${day.key} · ${ltr(booking.time)}`;
   const row = (label, value) => `<tr><td style="color:#666;padding-left:12px">${label}</td><td>${value}</td></tr>`;
@@ -278,7 +291,9 @@ function cancelEmail({to, name, booking, day}) {
     subject = `${fixed ? "שעה קבועה התפנתה" : "הזמנה בוטלה"}: ${day.key} ${booking.time} · ${booking.stadiumName}`;
   } else {
     headline = `${name ? `היי ${esc(name)}, ` : ""}המשחק בוטל`;
-    text = "אם לא ביטלתם בעצמכם ויש שאלה, אפשר לפנות למגרש. רוצים לשחק בכל זאת? אפשר להזמין שעה אחרת באפליקציה.";
+    text = notWithCourt(booking, court)
+      ? "אם לא ביטלתם בעצמכם ויש שאלה, אפשר לפנות למארגן המשחק. אם סגרתם מגרש, בטלו אותו גם מול המגרש עצמו."
+      : "אם לא ביטלתם בעצמכם ויש שאלה, אפשר לפנות למגרש. רוצים לשחק בכל זאת? אפשר להזמין שעה אחרת באפליקציה.";
     subject = `המשחק בוטל: ${day.key} ${booking.time} · ${booking.stadiumName}`;
   }
   const html = shell(`
@@ -287,10 +302,10 @@ function cancelEmail({to, name, booking, day}) {
       ${row("מתי", `<b>${when}</b>`)}
       ${row("איפה", `<b>${esc(booking.stadiumName)}</b>`)}
       ${to === "admin" && booking.userName ? row("הזמין/ה", `${esc(booking.userName)}${booking.phone ? ` · ${ltr(booking.phone)}` : ""}`) : ""}
-      ${booking.bookingCode ? row("קוד הזמנה", `#${esc(booking.bookingCode)}`) : ""}
+      ${booking.bookingCode ? row(isOwnGame(booking) ? "קוד הצטרפות" : "קוד הזמנה", `#${esc(booking.bookingCode)}`) : ""}
     </table>
     <p style="color:#666">${text}</p>
-    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">${to === "admin" ? "לניהול המגרש" : "להזמנה חדשה"}</a></p>`);
+    <p style="text-align:center;margin-top:18px"><a href="${APP_URL}" style="background:#d4e57a;color:#1a1d21;padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:900">${to === "admin" ? "לניהול המגרש" : notWithCourt(booking, court) ? "לאפליקציה" : "להזמנה חדשה"}</a></p>`);
   return {subject, html};
 }
 

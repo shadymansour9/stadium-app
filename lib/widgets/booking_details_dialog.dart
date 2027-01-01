@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
 import '../services/booking_logic.dart';
+import '../services/catalog.dart';
 import '../services/contact_share.dart';
 import '../services/lang.dart';
 import '../home/price_split.dart';
+import 'booking_widgets.dart' show notBookedBadge;
 import 'design/design.dart';
 
 // ==================== BOOKING DETAILS DIALOG ====================
@@ -23,7 +25,11 @@ void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdm
   final start = bookingStart(b);
   final canCancel = isAdmin && docId != null && start != null && start.isAfter(DateTime.now());
   final type = isHebrew ? (b['bookingType'] as String?) ?? '' : (b['bookingTypeEn'] ?? b['bookingType'] ?? '') as String;
-  final price = '${b['price'] ?? ''}';
+  // The court's admin still sees what was agreed; players don't get a price
+  // for a court that isn't connected.
+  final hidePrice = !isAdmin && bookingNotWithCourt(b);
+  final price = hidePrice ? '' : '${b['price'] ?? ''}';
+  final notBooked = isAdmin ? null : notBookedBadge(b);
 
   showDialog(context: context, builder: (dialog) => AlertDialog(
     title: Text((b['stadiumName'] as String?) ?? ''),
@@ -32,6 +38,10 @@ void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdm
       if (type.isNotEmpty) ...[
         Align(alignment: AlignmentDirectional.centerStart,
           child: StatusBadge(label: type, tone: StatusTone.neutral, icon: iconForType(b['bookingTypeIcon'] as String?))),
+        const SizedBox(height: AppSpace.s12),
+      ],
+      if (notBooked != null) ...[
+        Align(alignment: AlignmentDirectional.centerStart, child: notBooked),
         const SizedBox(height: AppSpace.s12),
       ],
       RowGroup(children: [
@@ -52,7 +62,7 @@ void showBookingDetails(BuildContext context, Map<String,dynamic> b, {bool isAdm
         InfoRow(icon: Icons.tag_rounded, label: tr('קוד','Code'), value: '${b['bookingCode']??''}', ltr: true),
       ]),
       const SizedBox(height: AppSpace.s20),
-      playersFill(have: players.length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b)),
+      playersFill(have: players.length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: hidePrice ? 0 : bookingAmount(b)),
       if (players.isNotEmpty) ...[
         const SizedBox(height: AppSpace.s12),
         Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [

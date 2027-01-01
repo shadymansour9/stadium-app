@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'catalog.dart';
 import '../screens/booking_screen.dart';
 import '../screens/join_invite_screen.dart';
+import '../screens/place_screen.dart';
 import '../games/game_page.dart';
 import '../school/school_parent.dart';
 
@@ -26,7 +27,8 @@ String? pendingCourtId;
 /// Game code from a player game's link (?game=…), opened after sign-in.
 String? pendingGameCode;
 
-/// A court's own booking link: opens straight on its booking page.
+/// A court's own link: opens straight on its page (booking, or the place
+/// only when its venue isn't connected).
 /// Always the website, so it works on any phone without the app.
 String courtBookingLink(String courtId) {
   final origin = kIsWeb ? Uri.base.origin : 'https://stadium-d5b5f.web.app';
@@ -36,10 +38,16 @@ String courtBookingLink(String courtId) {
 Future<void> _openCourtFromLink(NavigatorState nav, String courtId) async {
   if (stadiumById(courtId) == null) await loadCatalog();
   final court = stadiumById(courtId);
-  if (court == null || !courtIsReady(court)) return;
-  final ids = ((venueForStadium(courtId)?['stadiumIds'] as List?) ?? const []).cast<String>();
-  final courts = [for (final id in ids) ...allStadiums.where((c) => c['id'] == id && courtIsReady(c))];
-  nav.push(MaterialPageRoute(builder: (_) => BookingScreen(stadium: court, courts: courts.length > 1 ? courts : null)));
+  if (court == null || !courtShown(court)) return;
+  nav.push(MaterialPageRoute(builder: (_) => courtPage(court)));
+}
+
+/// A court's page with its venue's other courts: booking when the venue is
+/// connected, else only where it is ([PlaceScreen]).
+Widget courtPage(Map<String, dynamic> court) {
+  final ids = ((venueForStadium(court['id'] as String)?['stadiumIds'] as List?) ?? const []).cast<String>();
+  final courts = [for (final id in ids) ...allStadiums.where((c) => c['id'] == id && courtShown(c))];
+  return courtConnected(court) ? BookingScreen(stadium: court, courts: courts) : PlaceScreen(court: court, courts: courts);
 }
 
 /// Shows the booking from a shared link on top of the user's home screen, so

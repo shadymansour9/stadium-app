@@ -261,7 +261,7 @@ Future<void> continueAsGuest(BuildContext context) async {
   openPendingJoin(nav);
 }
 
-/// Runs before booking, joining a game or signing up for a school. Guests
+/// Runs before booking, organizing or joining a game or signing up for a school. Guests
 /// are asked to sign in; accounts with no phone number (e.g. from Google)
 /// are asked to add one. True when the action may go ahead.
 Future<bool> requireAccount(BuildContext context) async {
@@ -272,8 +272,8 @@ Future<bool> requireAccount(BuildContext context) async {
       builder: (ctx) => AlertDialog(
         title: Text(tr('צריך חשבון', 'Account needed')),
         content: Text(
-          tr('כדי להזמין מגרש, להצטרף למשחק או להירשם לבית ספר צריך להתחבר עם שם ומספר טלפון.',
-             'To book a court, join a game or sign up for a school, please sign in with your name and phone number.'),
+          tr('כדי לארגן משחק, להצטרף למשחק או להזמין צריך להתחבר עם שם ומספר טלפון.',
+             'To organize a game, join one or book, please sign in with your name and phone number.'),
         ),
         actions: [
           TextButton(
@@ -364,12 +364,30 @@ Future<void> signInWithGoogle(BuildContext context) => _signInWith(context, 'Goo
 
 Future<void> signInWithApple(BuildContext context) => _signInWith(context, 'Apple', _appleCredential);
 
+String get googleSignInFailedText => tr('ההתחברות עם Google נכשלה. נסה שוב או התחבר עם אימייל',
+    'Google sign-in failed. Try again or sign in with email');
+
+/// Google sign-in failed or was cancelled: never a silent stop.
+void _googleFailed(BuildContext context) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+  duration: const Duration(seconds: 6),
+  content: Semantics(identifier: 'google_failed', container: true, child: Text(googleSignInFailedText)),
+  backgroundColor: colorError,
+));
+
 /// "Continue with Google / Apple". New accounts are asked for their phone
 /// number straight away, since courts are only booked with contact details.
 Future<void> _signInWith(BuildContext context, String brand, Future<UserCredential?> Function() signIn) async {
   try {
     final cred = await signIn();
-    if (cred == null) return; // the person closed the sign-in sheet
+    if (cred == null) {
+      // The person closed the sign-in sheet. Android also says "canceled" when
+      // Google refuses the app itself, so for Google it's always said out loud.
+      if (brand == 'Google') {
+        debugPrint('Google sign-in failed: [canceled]');
+        if (context.mounted) _googleFailed(context);
+      }
+      return;
+    }
     final user = cred.user!;
     final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
     final existing = (await ref.get()).data() ?? {};
@@ -394,6 +412,7 @@ Future<void> _signInWith(BuildContext context, String brand, Future<UserCredenti
     final msg = e is FirebaseException ? (e.message ?? '') : e.toString();
     debugPrint('$brand sign-in failed: [$code] $msg');
     if (!context.mounted) return;
+    if (brand == 'Google') return _googleFailed(context);
     const cancelled = {'popup-closed-by-user', 'cancelled-popup-request', 'web-context-canceled', 'canceled'};
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       duration: const Duration(seconds: 8),

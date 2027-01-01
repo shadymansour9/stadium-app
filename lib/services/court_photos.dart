@@ -25,6 +25,11 @@ const String kPhotoBucket = 'gs://stadium-d5b5f.firebasestorage.app';
   return (list('urls', 'photos'), list('thumbUrls', 'thumbs'));
 }
 
+/// Whether players see the court's photos. At a venue that isn't connected
+/// only when the app's owner marked them as their own ("התמונה שלי"); else
+/// the drawn pitch.
+bool courtPhotosAllowed(Map<String, dynamic> court) => courtConnected(court) || court['ownPhotos'] == true;
+
 /// A court's Home-card thumbnail (URL, else old base64).
 String? courtThumb(Map<String, dynamic> court) {
   final url = (court['thumbUrl'] as String?) ?? '';
@@ -48,7 +53,7 @@ Uint8List? photoBytes(String? b64) {
 String? venueThumb(Map<String, dynamic> venue) {
   final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
   for (final s in allStadiums) {
-    if (ids.contains(s['id']) && courtThumb(s) != null) return courtThumb(s);
+    if (ids.contains(s['id']) && courtPhotosAllowed(s) && courtThumb(s) != null) return courtThumb(s);
   }
   return null;
 }

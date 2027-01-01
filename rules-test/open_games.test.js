@@ -57,6 +57,8 @@ describe("open games and server-only joins", () => {
   beforeEach(async () => {
     await env.clearFirestore();
     await seed({
+      "venues/v1": {name: "Venue 1", connected: true},
+      "stadiums/s1": {name: "Court 1", venueId: "v1"},
       "court_admins/admin1@test.com": {stadiumIds: ["s1"], venueIds: ["v1"]},
       "bookings/g1": game,
       "bookings/g2": uncapped,

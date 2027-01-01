@@ -21,8 +21,8 @@ import '../widgets/design/design.dart';
 // A venue's store page (products with sizes), a cart, the order (asked for
 // here, placed by the server with prices and stock), and "My orders".
 
-/// The venue sells in the app: the store module is live.
-bool storeOpenAt(Map<String, dynamic>? venue) => venueModule(venue, kModStore) == ModuleAccess.full;
+/// The venue sells in the app: it's connected and the store module is live.
+bool storeOpenAt(Map<String, dynamic>? venue) => venueConnected(venue) && venueModule(venue, kModStore) == ModuleAccess.full;
 
 bool anyStoreOpen() => venues.any(storeOpenAt);
 

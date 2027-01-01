@@ -23,6 +23,8 @@ String _firstName(dynamic n) {
 Map<String, dynamic> bookingSlotOf(Map<String, dynamic> b) => {
   'stadiumId': b['stadiumId'] ?? '',
   'stadiumName': b['stadiumName'] ?? '',
+  'placeId': b['placeId'] ?? '',
+  'ownGame': b['ownGame'] == true,
   'day': b['day'] ?? '',
   'date': b['date'] ?? '',
   'time': b['time'] ?? '',

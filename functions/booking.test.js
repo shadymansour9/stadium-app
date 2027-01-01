@@ -3,6 +3,8 @@
 const assert = require("assert");
 const {announced, bookerPush, bookingCreated} = require("./booking");
 const {multicastMessage} = require("./push");
+const {confirmEmail} = require("./mail");
+const {notWithCourt, placeIdOf} = require("./place");
 
 // Tuesday 22 December 2026, noon in Israel (the 23rd is a Wednesday).
 const NOW = new Date(Date.UTC(2026, 11, 22, 10));
@@ -106,6 +108,23 @@ test("a tap opens the push's link: data.link in the app, the page on the web", (
   const long = multicastMessage(["t"], {title: "T", body: "B", tag: "x".repeat(65)});
   assert.strictEqual("headers" in long.apns, false);
   assert.strictEqual(long.android.notification.tag, "x".repeat(65));
+});
+
+test("a player's own game: they hear it's ready and that no court was booked; no court admin does", async () => {
+  const {calls} = await created(booking({ownGame: true, placeId: "arena_1", stadiumId: "", phone: undefined}));
+  assert.deepStrictEqual(calls.map((c) => c[0]), ["email", "push"]);
+  assert.strictEqual(calls[1][2].title, "⚽ המשחק נוצר");
+  assert.ok(calls[1][2].body.endsWith("לא הוזמן מול המגרש"));
+  const mail = confirmEmail({name: "יוסי", booking: booking({ownGame: true, placeId: "arena_1", stadiumId: ""}), day: {dayName: "רביעי", key: "23/12"}, court: null});
+  assert.ok(mail.html.includes("לא הוזמן מול המגרש") && mail.html.includes("את המגרש סוגרים מול המגרש עצמו"));
+});
+
+test("not with the court: own games and venues that aren't connected; an unknown court says nothing", () => {
+  assert.strictEqual(notWithCourt({ownGame: true}, undefined), true);
+  assert.strictEqual(notWithCourt({stadiumId: "a"}, {connected: false}), true);
+  assert.strictEqual(notWithCourt({stadiumId: "a"}, {connected: true}), false);
+  assert.strictEqual(notWithCourt({stadiumId: "a"}, undefined), false);
+  assert.strictEqual(placeIdOf({stadiumId: "", placeId: "p"}), "p");
 });
 
 (async () => {

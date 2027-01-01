@@ -10,6 +10,9 @@
  *   flutter run -d web-server --web-port 8085 --dart-define=EMU=true
  *   http://localhost:8085/?as=player#/design-preview/app/profile
  *
+ * Only "Arena North" is connected (takes bookings). SEED_CONNECTED=none seeds
+ * it as the live app starts: no venue is connected.
+ *
  * Accounts (password "demo1234"): player / admin / coach / new @demo.test
  * and the owner's address, all of them only in the emulator.
  */
@@ -63,9 +66,10 @@ async function main() {
   }
 
   // ---------- venues and courts ----------
+  const on = process.env.SEED_CONNECTED !== 'none';
   const live = {modules: {crm: true, store: true, kids_school: true}, status: 'active', trialEnds: null};
   set('venues/arena', {name: 'ארנה צפון', nameEn: 'Arena North', region: 'חיפה', regionEn: 'Haifa', description: 'מועדון כדורגל בחיפה',
-    descriptionEn: 'Football club in Haifa', color: 'green', emoji: '', hasTraining: true, active: true, license: live, crmBuiltAt: TS(now)});
+    descriptionEn: 'Football club in Haifa', color: 'green', emoji: '', hasTraining: true, active: true, connected: on, license: live, crmBuiltAt: TS(now)});
   set('venues/carmel', {name: 'פאדל הכרמל', nameEn: 'Carmel Padel', region: 'טירת כרמל', regionEn: 'Tirat Carmel', description: 'מועדון פאדל בטירת כרמל',
     descriptionEn: 'Padel club in Tirat Carmel', color: 'green', emoji: '', hasTraining: false, active: true, crmBuiltAt: TS(now),
     license: {modules: {store: true}, status: 'trial', trialEnds: TS(day(5))}});
@@ -78,7 +82,7 @@ async function main() {
   set('stadiums/arena_1', {...court, name: 'מגרש מרכזי', venueId: 'arena', type: 'Football', pricePerHour: 230, price: 345, slotMinutes: 90, maxPlayers: 15,
     address: 'דרך הים 10, חיפה', amenities: ['parking', 'lights', 'turf', 'showers'], payCash: true, payPaybox: true, payboxLink: 'https://payboxapp.page.link/demo'});
   set('stadiums/arena_2', {...court, name: 'מגרש 2', venueId: 'arena', type: 'Football', pricePerHour: 200, price: 300, slotMinutes: 90, maxPlayers: 21, openBooking: true});
-  set('stadiums/carmel_1', {...court, name: 'פאדל 1', venueId: 'carmel', type: 'Padel', pricePerHour: 120, price: 180, slotMinutes: 90, maxPlayers: 4, location: 'טירת כרמל'});
+  set('stadiums/carmel_1', {...court, name: 'פאדל 1', venueId: 'carmel', type: 'Padel', pricePerHour: 120, price: 180, slotMinutes: 90, maxPlayers: 4, location: 'טירת כרמל', address: 'האלון 4, טירת כרמל'});
   set('stadiums/galil_1', {...court, name: 'מגרש הגליל', venueId: 'galil', type: 'Football', slotMinutes: 120, location: 'נצרת'}); // no price yet
   set('stadiums/galil_old', {...court, name: 'מגרש ישן', venueId: 'galil', type: 'Football', active: false, location: 'נצרת'});
   set('court_admins/admin@demo.test', {stadiumIds: ['arena_1', 'arena_2']});
@@ -124,6 +128,14 @@ async function main() {
       k === 3 ? {5: 'no', 6: 'maybe'} : {});
     who.slice(1, 6).forEach((i) => { if (uid(i) !== mvp) set(`bookings/${id}/votes/${uid(i)}`, {for: mvp, at: day(n + 1).toISOString()}); });
   });
+  // The player's own games, at a court that isn't connected.
+  for (const [id, n, who] of [['own1', 3, [0, 2, 5, 6]], ['own0', -2, [0, 1, 2, 3, 4, 5]]]) {
+    const d = day(n);
+    set(`bookings/${id}`, {ownGame: true, placeId: 'galil_1', stadiumId: '', stadiumName: 'מגרש הגליל', userId: 'player', userName: NAMES[0],
+      day: HE[d.getDay()], date: dm(d), time: '20:00 - 21:30', durationMinutes: 90, bookingCode: String(7100 + n), joinToken: `seedtoken${id}seedtoken12`, maxPlayers: 14,
+      players: who.map((i) => NAMES[i]), playerIds: who.map(uid), roster: Object.fromEntries(who.map((i) => [uid(i), NAMES[i]])),
+      attending: Object.fromEntries(who.map((i) => [uid(i), 'yes'])), createdAt: new Date(d.getTime() - 4 * 864e5).toISOString()});
+  }
   // The admin's day.
   book('today1', 'arena_1', 0, '16:30', [1, 3, 5, 6, 7], {paymentStatus: 'paid', paidAmount: 345, payMethod: 'paybox'});
   book('today2', 'arena_1', 0, '18:00', [4, 2, 9, 10], {paymentStatus: 'partial', paidAmount: 150});

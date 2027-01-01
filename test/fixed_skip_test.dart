@@ -13,25 +13,34 @@ void main() {
     expect(later, ['29/11', '6/12']);
   });
 
+  // The court's times read "d/M" dates from today on, so these two tests use
+  // the coming weeks: fixed dates broke when the year changed.
+  final today = DateTime.now();
+  DateTime comingSunday(int week) => DateTime(today.year, today.month, today.day + 7 - today.weekday % 7 + 7 * week);
+  String dm(DateTime d, [int plus = 0]) => fixedDateKey(DateTime(d.year, d.month, d.day + plus));
+
   test('a freed date is free only that week', () {
-    final b = {...block, 'skipDates': ['29/11']};
-    expect(recurringBlockForSlot([b], 's1', '29/11', '20:00 - 21:00'), isFalse);
-    expect(recurringBlockForSlot([b], 's1', '6/12', '20:00 - 21:00'), isTrue);
-    expect(freedFixedForSlot([b], 's1', '29/11', '20:00 - 21:00')?['id'], 'b1');
-    expect(freedFixedForSlot([b], 's1', '6/12', '20:00 - 21:00'), isNull);
+    final first = dm(comingSunday(0)), next = dm(comingSunday(1));
+    final b = {...block, 'skipDates': [first]};
+    expect(recurringBlockForSlot([b], 's1', first, '20:00 - 21:00'), isFalse);
+    expect(recurringBlockForSlot([b], 's1', next, '20:00 - 21:00'), isTrue);
+    expect(freedFixedForSlot([b], 's1', first, '20:00 - 21:00')?['id'], 'b1');
+    expect(freedFixedForSlot([b], 's1', next, '20:00 - 21:00'), isNull);
   });
 
   test('a from-to range on several days closes every slot inside it', () {
-    // Sunday + Wednesday 16:00-20:00, until 6/12/2026.
+    // Sunday + Wednesday 16:00-20:00, until the Sunday after.
+    final sun = comingSunday(0), last = comingSunday(1);
+    String ymd(DateTime d) => '${d.year}-${'${d.month}'.padLeft(2, '0')}-${'${d.day}'.padLeft(2, '0')}';
     final b = <String, dynamic>{'id': 's', 'stadiumId': 's1', 'days': [0, 3], 'startTime': '16:00', 'endTime': '20:00',
-      'until': '2026-12-06', 'active': true};
-    expect(recurringBlockForSlot([b], 's1', '29/11', '16:00 - 17:00'), isTrue);
-    expect(recurringBlockForSlot([b], 's1', '29/11', '19:00 - 20:00'), isTrue);
-    expect(recurringBlockForSlot([b], 's1', '29/11', '20:00 - 21:00'), isFalse);
-    expect(recurringBlockForSlot([b], 's1', '2/12', '18:00 - 20:00'), isTrue);  // Wednesday
-    expect(recurringBlockForSlot([b], 's1', '1/12', '18:00 - 19:00'), isFalse); // Tuesday
-    expect(recurringBlockForSlot([b], 's1', '9/12', '18:00 - 19:00'), isFalse); // after until
-    final dates = nextFixedDates(b, count: 10, now: DateTime(2026, 11, 22, 10)).map(fixedDateKey).toList();
+      'until': ymd(last), 'active': true};
+    expect(recurringBlockForSlot([b], 's1', dm(sun), '16:00 - 17:00'), isTrue);
+    expect(recurringBlockForSlot([b], 's1', dm(sun), '19:00 - 20:00'), isTrue);
+    expect(recurringBlockForSlot([b], 's1', dm(sun), '20:00 - 21:00'), isFalse);
+    expect(recurringBlockForSlot([b], 's1', dm(sun, 3), '18:00 - 20:00'), isTrue);  // Wednesday
+    expect(recurringBlockForSlot([b], 's1', dm(sun, 2), '18:00 - 19:00'), isFalse); // Tuesday
+    expect(recurringBlockForSlot([b], 's1', dm(last, 3), '18:00 - 19:00'), isFalse); // after until
+    final dates = nextFixedDates({...b, 'until': '2026-12-06'}, count: 10, now: DateTime(2026, 11, 22, 10)).map(fixedDateKey).toList();
     expect(dates, ['22/11', '25/11', '29/11', '2/12', '6/12']);
   });
 

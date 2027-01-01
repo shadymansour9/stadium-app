@@ -9,7 +9,7 @@ import '../home/match_room.dart';
 import '../home/next_game.dart' show gameDayLabel, hhmm, missingLabel;
 import '../services/auth_service.dart' show requireAccount;
 import '../services/booking_logic.dart' show bookingDateIsUpcoming;
-import '../services/catalog.dart' show venueForStadium;
+import '../services/catalog.dart' show bookingNotWithCourt, bookingPlaceId, notConnectedNote, venueForStadium;
 import '../services/join_game.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
@@ -283,7 +283,7 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
     final b = _b!;
     final start = reportBookingStart(b, _now);
     final court = '${b['stadiumName'] ?? ''}'.trim();
-    final venue = '${venueForStadium('${b['stadiumId'] ?? ''}')?['name'] ?? ''}'.trim();
+    final venue = '${venueForStadium(bookingPlaceId(b))?['name'] ?? ''}'.trim();
     final organizer = '${b['userName'] ?? ''}'.trim();
     final players = invitePlayers(b);
     final count = inviteCount(b);
@@ -333,6 +333,10 @@ class _JoinInviteScreenState extends State<JoinInviteScreen> {
             ? tr('$waiting בהמתנה', '$waiting waiting')
             : missingLabel(limit - count), style: t.label),
       ])),
+      if (bookingNotWithCourt(b)) ...[
+        const SizedBox(height: AppSpace.s12),
+        AppNotice(semanticsId: 'invite_not_connected', tone: StatusTone.info, text: notConnectedNote),
+      ],
       const SizedBox(height: AppSpace.s24),
       if (_error.isNotEmpty) ...[
         AppNotice(tone: StatusTone.danger, icon: Icons.error_outline_rounded, text: _error),

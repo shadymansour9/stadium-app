@@ -19,81 +19,171 @@
     ul { padding-inline-start:20px; margin:6px 0; }
     a { color:var(--accent); }
     .en { direction:ltr; text-align:left; }
+    ol { padding-inline-start:24px; margin:6px 0; }
+    li { margin-bottom:6px; }
+    ul.links { list-style:none; padding:0; display:flex; flex-wrap:wrap; gap:4px 20px; }
+    table { width:100%; border-collapse:collapse; margin:10px 0; font-size:15px; }
+    th, td { text-align:start; vertical-align:top; padding:8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    /* Phones: each row is a block, with the column's name before its value. */
+    @media (max-width:600px) {
+      thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+      table, tbody, tr, th, td { display:block; }
+      tr { padding:8px 0; border-bottom:1px solid var(--border); }
+      th, td { padding:1px 0; border:0; }
+      tbody th { color:var(--text); font-weight:700; }
+      td::before { content:attr(data-label) ": "; color:var(--muted); }
+    }
   </style>
 </head>
 <body>
 <main>
   <div class="card">
-    <h1>מדיניות פרטיות – Stadium IL</h1>
-    <p class="muted">עודכן לאחרונה: 25 בדצמבר 2026</p>
-    <p>Stadium IL היא אפליקציה ואתר להזמנת מגרשי ספורט ולהרשמה לקבוצות אימון לילדים. במסמך הזה מוסבר אילו פרטים אנחנו שומרים, למה, ומי רואה אותם.</p>
+    <h1>מדיניות פרטיות – STADIUM</h1>
+    <p class="muted">עודכן לאחרונה: 1 בינואר 2027</p>
   </div>
 
   <div class="card">
-    <h2>אילו פרטים נשמרים</h2>
+    <h2>מי אחראי על המידע</h2>
+    <p>המדיניות חלה על אפליקציית STADIUM (ב-App Store: Stadium IL) ל-iOS ול-Android, ועל האתר stadium-d5b5f.web.app. בעל השליטה במידע הוא שאדי מנסור, ישראל. לכל שאלה או בקשה בנושא פרטיות: <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a>.</p>
+    <p>המדיניות נכתבה לפי חוק הגנת הפרטיות, התשמ"א-1981, כולל תיקון 13. היא מסבירה איזה מידע נאסף, למה, למי הוא מועבר ומה הזכויות שלך. היא חלק מתנאי השימוש של STADIUM.</p>
+  </div>
+
+  <div class="card">
+    <h2>איזה מידע נאסף</h2>
+    <p>אין חובה לפי חוק למסור לנו מידע. בלי פרטי החובה אי אפשר לפתוח חשבון. בלי פרטי הרשות השירות עובד כרגיל.</p>
+    <table>
+      <thead><tr><th scope="col">מידע</th><th scope="col">מה בדיוק</th><th scope="col">חובה או רשות</th><th scope="col">לשם מה</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">פרטי חשבון</th><td data-label="מה בדיוק">שם מלא, טלפון, אימייל, סיסמה</td><td data-label="חובה או רשות">חובה לפתיחת חשבון</td><td data-label="לשם מה">כניסה, זיהוי וקשר איתך על משחקים</td></tr>
+        <tr><th scope="row">פרופיל</th><td data-label="מה בדיוק">עיר, תאריך לידה, מין, תמונה</td><td data-label="חובה או רשות">רשות</td><td data-label="לשם מה">הצגת הפרופיל שלך לשחקנים אחרים</td></tr>
+        <tr><th scope="row">כניסה עם Google או Apple</th><td data-label="מה בדיוק">השם והאימייל שהם מעבירים לנו</td><td data-label="חובה או רשות">רשות, יש גם כניסה רגילה</td><td data-label="לשם מה">כניסה מהירה</td></tr>
+        <tr><th scope="row">משחקים והזמנות</th><td data-label="מה בדיוק">מגרש, תאריך, שעה, משתתפים, אמצעי התשלום שבחרת</td><td data-label="חובה או רשות">נוצר כשמשתמשים בשירות</td><td data-label="לשם מה">ניהול המשחק ועדכון המשתתפים</td></tr>
+        <tr><th scope="row">משחקים פתוחים</th><td data-label="מה בדיוק">ההודעה שכתבת, מספר משחקים, אחוז הגעה, סימוני אי-הגעה</td><td data-label="חובה או רשות">נוצר כשמבקשים להצטרף</td><td data-label="לשם מה">אמון בין שחקנים</td></tr>
+        <tr><th scope="row">דיווח וחסימה</th><td data-label="מה בדיוק">סיבת הדיווח וכמה מילים, רשימת החסומים שלך</td><td data-label="חובה או רשות">רשות</td><td data-label="לשם מה">בטיחות ומניעת הטרדות</td></tr>
+        <tr><th scope="row">בית ספר לילדים</th><td data-label="מה בדיוק">שם הילד וגילו, שם ההורה וטלפון</td><td data-label="חובה או רשות">רשות, ההורה ממלא</td><td data-label="לשם מה">רישום לקבוצת אימון</td></tr>
+        <tr><th scope="row">כרטיס לקוח במגרש מחובר</th><td data-label="מה בדיוק">ביקורים, תשלומים, חוב, הערות של מנהל המגרש</td><td data-label="חובה או רשות">נוצר כשמזמינים במגרש מחובר</td><td data-label="לשם מה">ניהול הלקוחות של המגרש</td></tr>
+        <tr><th scope="row">מכשיר</th><td data-label="מה בדיוק">מזהה טכני להתראות</td><td data-label="חובה או רשות">רשות, אפשר לכבות התראות</td><td data-label="לשם מה">שליחת התראות על משחקים</td></tr>
+      </tbody>
+    </table>
+    <p>הסיסמה נשמרת מוצפנת אצל Google, ואנחנו לא רואים אותה. אנחנו לא אוספים מיקום, אנשי קשר או פרטי אשראי. אין באפליקציה כלי פרסום או מעקב.</p>
+  </div>
+
+  <div class="card">
+    <h2>למה משתמשים במידע</h2>
+    <p>המידע משמש רק להפעלת השירות:</p>
     <ul>
-      <li><b>פרטי חשבון:</b> שם, אימייל, טלפון ועיר. תאריך לידה ומין – רק אם בחרת למלא.</li>
-      <li><b>הזמנות:</b> המגרש, התאריך, השעה, המחיר, אמצעי התשלום שבחרת, ומי הצטרף למשחק.</li>
-      <li><b>בית ספר לילדים:</b> כשהורה רושם ילד – שם הילד, גילו, שם ההורה וטלפון.</li>
-      <li><b>התראות:</b> מזהה טכני של המכשיר כדי לשלוח הודעות על הזמנות.</li>
+      <li>לפתוח ולנהל את החשבון שלך.</li>
+      <li>לארגן משחקים, לצרף שחקנים ולעדכן אותם בשינויים.</li>
+      <li>לשלוח התראות ומיילים על משחקים והזמנות שלך.</li>
+      <li>לשמור על בטיחות: לטפל בדיווחים, לחסום ולהשעות.</li>
+      <li>לספור כמה משחקים ושחקנים היו בכל מגרש. אלה מספרים בלבד, בלי שמות, ואנחנו עשויים להציג אותם לבעל המגרש.</li>
+      <li>לעמוד בדרישות החוק ולטפל בתלונות.</li>
     </ul>
-    <p>אנחנו לא שומרים פרטי אשראי. תשלום ב-PayBox מתבצע באפליקציית PayBox עצמה.</p>
+    <p>אנחנו לא מוכרים מידע, לא משתמשים בו לפרסום ולא בונים ממנו פרופיל שיווקי.</p>
   </div>
 
   <div class="card">
-    <h2>למה ומי רואה</h2>
+    <h2>מי רואה את המידע</h2>
+    <p>כל אחד רואה רק מה שצריך לו כדי שהמשחק יקרה.</p>
+    <table>
+      <thead><tr><th scope="col">מי</th><th scope="col">מה הוא רואה</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">שחקנים במשחק שלך</th><td data-label="מה הוא רואה">השם הפרטי שלך</td></tr>
+        <tr><th scope="row">מארגן המשחק</th><td data-label="מה הוא רואה">שם, טלפון ואימייל, לתזכורות ולעדכונים על המשחק</td></tr>
+        <tr><th scope="row">מארגן של משחק פתוח שביקשת להצטרף אליו</th><td data-label="מה הוא רואה">שם, תמונה, עיר, ההודעה שלך, מספר משחקים, אחוז הגעה, עם מי שיחקת. טלפון רק אם בחרת</td></tr>
+        <tr><th scope="row">כל המשתמשים</th><td data-label="מה הוא רואה">משחק פתוח: מגרש, שעה, כמה חסרים, השם הפרטי של המארגן והערתו. בלי טלפונים</td></tr>
+        <tr><th scope="row">מנהל מגרש מחובר ל-STADIUM</th><td data-label="מה הוא רואה">שם, טלפון, פרטי ההזמנה וכרטיס הלקוח שלך אצלו</td></tr>
+        <tr><th scope="row">בעל מגרש שלא מחובר</th><td data-label="מה הוא רואה">כלום, חוץ ממספרים בלי שמות</td></tr>
+        <tr><th scope="row">הורה ומנהל בית הספר</th><td data-label="מה הוא רואה">פרטי הילד שנרשם</td></tr>
+        <tr><th scope="row">צוות STADIUM</th><td data-label="מה הוא רואה">דיווחים, ומידע נוסף רק כשצריך לתקן תקלה או לטפל בפנייה</td></tr>
+      </tbody>
+    </table>
+    <p><b>ספקי שירות.</b> Google מספקת לנו את מערכת החשבונות, מסד הנתונים, שמירת התמונות, ההתראות ושליחת המיילים (Firebase ו-Gmail). Apple מספקת את הכניסה עם Apple ואת ההתראות ב-iPhone. הם מעבדים את המידע עבורנו ולא לצרכים שלהם.</p>
+    <p><b>רשויות.</b> נמסור מידע לרשות רק כשהחוק או צו של בית משפט מחייבים אותנו.</p>
+  </div>
+
+  <div class="card">
+    <h2>איפה המידע נשמר ואיך הוא מאובטח</h2>
+    <p>המידע נשמר בשרתי Firebase של Google באירופה. חוק הפרטיות הישראלי מתיר לשמור מידע במדינות האיחוד האירופי. Google ו-Apple עשויות לעבד חלק מהמידע גם במדינות אחרות, לפי תנאי הפרטיות שלהן.</p>
+    <p>כך אנחנו שומרים על המידע:</p>
     <ul>
-      <li>הפרטים משמשים רק כדי להזמין מגרש, לנהל את ההזמנה וליצור איתך קשר לגביה.</li>
-      <li><b>מנהל המגרש</b> שהזמנת אצלו רואה את שמך, הטלפון שלך ופרטי ההזמנה, כדי לנהל את המגרש ולהתקשר אליך במידת הצורך.</li>
-      <li><b>חברים שמצטרפים</b> למשחק שלך רואים את שמות השחקנים בהזמנה.</li>
-      <li>אנחנו <b>לא מוכרים</b> פרטים ולא מעבירים אותם לפרסום.</li>
+      <li>כל התקשורת מוצפנת (HTTPS).</li>
+      <li>כללי גישה במסד הנתונים קובעים מי רואה מה, כמו בטבלה למעלה.</li>
+      <li>גישת ניהול לכל המידע יש רק לבעל השליטה.</li>
+      <li>אנחנו לא שומרים סיסמאות ופרטי אשראי.</li>
     </ul>
+    <p>אם תהיה דליפת מידע חמורה, נודיע לרשות להגנת הפרטיות, ולמשתמשים שנפגעו כשצריך.</p>
   </div>
 
   <div class="card">
-    <h2>משחקים שמארגנים שחקנים</h2>
-    <p>כשנרשמים למשחק, השם הפרטי שלך גלוי למשתתפי המשחק. הטלפון והמייל גלויים רק למארגן, ומשמשים לתזכורות ולעדכונים על המשחק. אנחנו סופרים כמה משחקים ושחקנים היו בכל מגרש (מספרים בלבד, בלי שמות), ועשויים להציג את המספרים האלה לבעל המגרש. האפליקציה לא מחזיקה כסף: התשלום עובר ישירות בינך לבין המארגן.</p>
+    <h2>כמה זמן שומרים ומחיקת חשבון</h2>
+    <p>החשבון נשמר עד שתמחק אותו. בקשות הצטרפות והודעות למשחקים פתוחים נמחקות כשבועיים אחרי המשחק, או מיד אם המשחק בוטל.</p>
+    <p>אפשר למחוק את החשבון בכל רגע באפליקציה: <b>פרופיל ← מחק את החשבון שלי</b>, או במייל אלינו.</p>
+    <table>
+      <thead><tr><th scope="col">מה קורה במחיקה</th><th scope="col">מידע</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">נמחק</th><td data-label="מידע">פרטי החשבון, התמונה, הזמנות עתידיות, הרשמות לבית הספר, התראות, בקשות הצטרפות ורשימת החסומים</td></tr>
+        <tr><th scope="row">מוסר</th><td data-label="מידע">השם שלך ממשחקים שהצטרפת אליהם</td></tr>
+        <tr><th scope="row">נשאר בלי שם וטלפון</th><td data-label="מידע">הזמנות שכבר התקיימו (להנהלת החשבונות של המגרש), דיווחים ששלחת</td></tr>
+      </tbody>
+    </table>
+    <p>המחיקה מיידית ולא ניתנת לביטול.</p>
   </div>
 
   <div class="card">
-    <h2>משחקים פתוחים</h2>
-    <p>כשמארגן פותח משחק לשחקנים נוספים, המשחק מופיע ב"משחקים שמחפשים שחקנים" עם המגרש, השעה, כמה שחקנים חסרים, השם הפרטי של המארגן וההערה שכתב – בלי מספרי טלפון. כשמבקשים להצטרף, המארגן רואה את השם, התמונה והעיר שלך, ההודעה שכתבת, כמה משחקים שיחקת באפליקציה, אחוז ההגעה שלך (כולל פעמים שלא הגעת) ועם מי מהמגיעים שיחקת. הטלפון שלך מוצג למארגן רק אם בחרת בכך. אחרי המשחק המארגן יכול לסמן שלא הגעת: זה מוריד את אחוז ההגעה, ושני סימונים כאלה במשחקים פתוחים בתוך 30 יום חוסמים בקשות חדשות ל-14 יום. הבקשות וההודעות נמחקות כשבועיים אחרי המשחק, או מיד אם המשחק בוטל.</p>
-  </div>
-
-  <div class="card">
-    <h2>דיווח וחסימה</h2>
-    <p>אפשר לדווח על שחקן או לחסום אותו. דיווח (סיבה וכמה מילים) מגיע רק לצוות האפליקציה, והשחקן לא יודע מי דיווח. אנחנו עשויים להשעות שחקן ממשחקים פתוחים ל-30 יום. רשימת החסימות שלך גלויה רק לך.</p>
-  </div>
-
-  <div class="card">
-    <h2>איפה המידע נשמר</h2>
-    <p>המידע נשמר בשירותי Firebase של Google (שרתים באירופה), שמספקים לנו את מערכת החשבונות ומסד הנתונים. כניסה עם Google מתבצעת דרך Google, וכניסה עם Apple מתבצעת דרך Apple.</p>
+    <h2>הזכויות שלך</h2>
+    <p>נענה לכל בקשה תוך 30 יום. שולחים ל-<a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a> מהאימייל של החשבון, כדי שנוכל לוודא שזה אתה.</p>
+    <ul>
+      <li><b>עיון:</b> לקבל עותק של המידע ששמור עליך (סעיף 13 לחוק).</li>
+      <li><b>תיקון:</b> לתקן מידע לא נכון. רוב הפרטים אפשר לשנות לבד בעריכת הפרופיל.</li>
+      <li><b>מחיקה:</b> למחוק את החשבון ואת המידע, כמו בסעיף הקודם.</li>
+      <li><b>הסרה מדיוור:</b> להפסיק לקבל הודעות שיווק, אם נשלח כאלה בעתיד.</li>
+    </ul>
+    <p>אם לא קיבלת מענה או שאתה לא מרוצה ממנו, אפשר להתלונן לרשות להגנת הפרטיות.</p>
   </div>
 
   <div class="card">
     <h2>ילדים</h2>
-    <p>חשבון פותחים רק מבוגרים. פרטי ילדים נכנסים רק כשהורה רושם אותם לקבוצת אימון, והם גלויים להורה ולמנהל המגרש של אותו בית ספר בלבד.</p>
+    <p>חשבון פותחים רק מגיל 18. פרטי ילדים נכנסים רק כשהורה רושם אותם לקבוצת אימון, והם גלויים רק להורה ולמנהל בית הספר.</p>
   </div>
 
   <div class="card">
-    <h2>מחיקת החשבון</h2>
-    <p>אפשר למחוק את החשבון בכל רגע מתוך האפליקציה: <b>פרופיל ← מחק את החשבון שלי</b>. המחיקה מוחקת את פרטי החשבון, את ההזמנות העתידיות שלך, את ההרשמות לבית הספר ואת ההתראות, ומסירה אותך ממשחקים שהצטרפת אליהם, וגם את הבקשות שלך להצטרף למשחקים ואת רשימת החסימות. דיווחים שנשלחו נשמרים אצלנו בלי שמך. אפשר גם לבקש מחיקה באימייל (בהמשך).</p>
-    <p class="muted">הזמנות שכבר התקיימו נשארות אצל המגרש לצורכי הנהלת חשבונות, בלי השם והטלפון שלך.</p>
+    <h2>הודעות שיווק</h2>
+    <p>נשלח הודעות שיווק רק אם הסכמת לכך מראש ובמפורש. בכל הודעה כזו תהיה דרך פשוטה להסיר את עצמך. הודעות על משחקים והזמנות שלך אינן שיווק.</p>
+  </div>
+
+  <div class="card">
+    <h2>עוגיות ואחסון בדפדפן</h2>
+    <p>האתר והאפליקציה שומרים במכשיר רק הגדרות, כמו שפה וחיבור לחשבון. אין עוגיות של פרסום או מעקב.</p>
+  </div>
+
+  <div class="card">
+    <h2>שינויים במדיניות</h2>
+    <p>נעדכן את המדיניות בעמוד הזה ואת תאריך העדכון בראשו. על שינוי מהותי נודיע באפליקציה לפני שהוא נכנס לתוקף.</p>
   </div>
 
   <div class="card">
     <h2>יצירת קשר</h2>
-    <p>שאלות על פרטיות או בקשה לעיין במידע, לתקן או למחוק: <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a></p>
+    <p>שאדי מנסור, בעל השליטה במידע: <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a></p>
   </div>
 
-  <div class="card en">
-    <h2>Privacy Policy (English summary)</h2>
-    <p>Stadium IL lets players book sports courts and parents register kids for training groups. We store your name, email, phone and city (date of birth and gender only if you add them), your bookings (court, date, time, price, chosen payment method, players), kids' details a parent enters for school sign-up, and a device token for notifications. We do not store card details; PayBox payments happen in the PayBox app.</p>
-    <p>Data is used only to run bookings. The court manager you book with sees your name, phone and booking; friends who join see the players' names. We never sell data or use it for advertising. Data is stored in Google Firebase (servers in Europe). Signing in with Google goes through Google, and signing in with Apple goes through Apple.</p>
-    <p>Accounts are for adults; children's details are entered only by a parent. Delete your account any time in the app: <b>Profile → Delete my account</b>, or email <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a>. Past bookings stay with the court for its accounts, without your name or phone.</p>
-    <p>Games players organize: when you sign up, your first name is visible to the other players; your phone and email only to the organizer, for reminders and updates about the game. We count games and players per court (numbers only, no names) and may show those numbers to the court's owner. The app never holds money: you pay the organizer directly.</p>
-    <p>Open games: an organizer can list a game that is missing players, showing the court, time, how many are missing, their first name and a note, never phone numbers. If you ask to join, the organizer sees your name, photo, city, message, games played, attendance and teammates in common, and your phone only if you choose; requests are deleted about two weeks after the game. You can report or block a player: reports go only to the app's team, and the player isn't told who reported.</p>
-    <p class="muted">Last updated: December 25, 2026</p>
+  <div class="card en" lang="en">
+    <h2>Privacy policy (English summary)</h2>
+    <p>This policy covers the STADIUM app (Stadium IL on the App Store) and website. Shady Mansour, Israel, is responsible for the data. An account needs your full name, phone, email and a password. City, date of birth, gender and a photo are optional. We also keep your games and bookings, open-game requests and attendance, reports and blocks, children's details a parent enters for school sign-up, a customer card at connected courts, and a device token for notifications.</p>
+    <p>Data is used only to run the service. We don't sell it, use it for advertising, or collect your location, contacts or card details. Players in your game see your first name; the organizer sees your name, phone and email; the organizer of an open game you ask to join sees your profile and your message, and your phone only if you choose. The manager of a connected court sees your booking and customer card. The owner of a court that isn't connected sees only numbers, without names.</p>
+    <p>Google (Firebase and Gmail) and Apple provide the technology. Data is stored on Google Firebase servers in Europe. Requests and messages for open games are deleted about two weeks after the game.</p>
+    <p>Delete your account any time in the app: <b>Profile → Delete my account</b>, or by email. Past bookings and reports you sent stay without your name or phone. You can ask to see, correct or delete your data at <a href="mailto:mansourshady69@gmail.com">mansourshady69@gmail.com</a>; we answer within 30 days. You can also complain to the Israeli Privacy Protection Authority. Accounts are for people aged 18 and over.</p>
+    <p>This is a summary. The Hebrew text above is the full version.</p>
+    <p class="muted">Last updated: January 1, 2027</p>
+  </div>
+
+  <div class="card">
+    <ul class="links">
+      <li><a href="/">לאתר STADIUM</a></li>
+      <li><a href="terms.html">תנאי שימוש</a></li>
+      <li><a href="accessibility.html">הצהרת נגישות</a></li>
+    </ul>
   </div>
 </main>
 </body>

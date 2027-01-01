@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../games/games_logic.dart' show mvpTally;
 import '../games/open_games.dart';
 import '../games/safety.dart';
+import '../services/auth_service.dart' show isGuestUser;
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
@@ -13,8 +14,10 @@ import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/server_calls.dart' as server;
 import '../widgets/booking_share_panel.dart';
+import '../widgets/booking_widgets.dart' show notBookedBadge;
 import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
+import '../widgets/push_prompt_banner.dart';
 import 'attendance.dart';
 import 'match_open.dart';
 import 'match_picks.dart';
@@ -221,7 +224,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
 
   bool get _racket {
     final saved = (_b['sport'] as String?) ?? '';
-    return isRacketSport(saved.isNotEmpty ? saved : sportOf(stadiumById((_b['stadiumId'] as String?) ?? '')));
+    return isRacketSport(saved.isNotEmpty ? saved : sportOf(bookingCourt(_b)));
   }
 
   Future<void> _try(Future<void> Function() save) async {
@@ -499,7 +502,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   /// To the group on WhatsApp: who's coming, or (two full teams drawn) the
   /// lineup as shown. [button] places the share sheet on an iPad.
   Future<void> _toWhatsApp(BuildContext button) async {
-    final court = stadiumById((_b['stadiumId'] as String?) ?? '');
+    final court = bookingCourt(_b);
     final venue = '${venueById('${court?['venueId'] ?? ''}')?['name'] ?? ''}';
     final list = attendanceText(_b, link: bookingInviteLink(widget.bookingId, _b), venue: venue);
     final lineup = lineupText(_b, venue: venue, racket: _racket);
@@ -622,6 +625,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final over = bookingOver(_b, now);
     final playing = start != null && !over && !now.isBefore(start);
     final place = '${_b['stadiumName'] ?? ''}';
+    final notWithCourt = bookingNotWithCourt(_b);
     return StadiumCard(
       semanticsId: 'match_header',
       child: Row(children: [
@@ -630,12 +634,14 @@ class _MatchRoomViewState extends State<MatchRoomView> {
           const SizedBox(height: AppSpace.s4),
           Text([if (start != null) gameDayLabel(start), if (place.isNotEmpty) place].join(' · '),
             style: t.label, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (notWithCourt) ...[const SizedBox(height: AppSpace.s8), notBookedBadge(_b)!],
         ])),
         const SizedBox(width: AppSpace.s12),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           if (over) StatusBadge(label: tr('המשחק נגמר', 'Game over'), tone: StatusTone.neutral)
           else if (playing) StatusBadge(label: tr('משחקים עכשיו', 'Playing now'))
-          else StatusBadge(label: [tr('מאושר', 'Confirmed'), if (start != null) whenLabel(daysUntil(start, now))].join(' · ')),
+          // Nobody confirmed the court: only when it is.
+          else if (start != null || !notWithCourt) StatusBadge(label: [if (!notWithCourt) tr('מאושר', 'Confirmed'), if (start != null) whenLabel(daysUntil(start, now))].join(' · ')),
           if (code.isNotEmpty) ...[
             const SizedBox(height: AppSpace.s4),
             Semantics(identifier: 'room_code', button: true, container: true, child: InkWell(
@@ -671,7 +677,13 @@ class _MatchRoomViewState extends State<MatchRoomView> {
   /// Three teams of this size don't fit in the game: said out loud instead
   /// of quietly leaving players out. The limit itself is the court owner's.
   Widget _limitNote(int max) {
-    final court = stadiumById((_b['stadiumId'] as String?) ?? '');
+    // The organizer's own number, not a limit of the court.
+    if (isOwnGame(_b)) {
+      return AppNotice(semanticsId: 'room_limit_note',
+        text: tr('המשחק נקבע ל-$max שחקנים, אז שלוש קבוצות בגודל הזה לא ייכנסו.',
+            'This game is set for $max players, so three teams of this size won\'t fit.'));
+    }
+    final court = bookingCourt(_b);
     final raised = court != null && courtMaxPlayers(court) > max;
     return AppNotice(
       semanticsId: 'room_limit_note',
@@ -867,7 +879,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(over ? tr('מי אישר הגעה', 'Who said yes') : tr('מי מגיע?', "Who's coming?"), style: t.h2),
         const SizedBox(height: AppSpace.s12),
-        playersFill(have: l.coming.length, max: bookingMaxPlayers(_b), amount: bookingAmount(_b), over: over, waiting: waitNames.length),
+        playersFill(have: l.coming.length, max: bookingMaxPlayers(_b), amount: shownAmount(_b), over: over, waiting: waitNames.length),
         // Once drawn, everyone coming is on the pitch or the bench above.
         if (!l.drawn && l.coming.isNotEmpty) row('answers_yes', tr('מגיעים', 'Coming'), l.coming),
         if (l.maybe.isNotEmpty) row('answers_maybe', tr('אולי', 'Maybe'), l.maybe),
@@ -981,7 +993,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     // While the vote is open, the result waits until you voted yourself.
     final showMvp = over && widget.votes.isNotEmpty && (!open || widget.votes.containsKey(_uid));
     final mvp = showMvp ? mvpTally(widget.votes).winners : const <String>[];
-    final court = stadiumById((_b['stadiumId'] as String?) ?? '');
+    final court = bookingCourt(_b);
     final joined = widget.joined && !_joinedClosed && !over ? joinedNote(_b, _uid, racket: _racket) : null;
     final openGame = _isBooker ? widget.open : null;
     final requests = [for (final r in widget.requests ?? const <JoinRequest>[]) if (!widget.blocked.contains(r.uid)) r];
@@ -1013,6 +1025,12 @@ class _MatchRoomViewState extends State<MatchRoomView> {
                 const SizedBox(height: AppSpace.s12),
               ],
               _header(now),
+              if (bookingNotWithCourt(_b) && !over) ...[
+                const SizedBox(height: AppSpace.s12),
+                AppNotice(semanticsId: 'room_not_connected', tone: StatusTone.info, text: notConnectedNote),
+              ],
+              // There's no "booking done" window here, so reminders are offered in the room.
+              if (isOwnGame(_b) && amIn && !over && !isGuestUser) const PushPromptBanner(),
               if (waiting > 0 && !over) ...[
                 const SizedBox(height: AppSpace.s16),
                 _waitCard(waiting),

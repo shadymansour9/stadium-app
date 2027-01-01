@@ -4,21 +4,29 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/colors.dart';
 import '../services/booking_logic.dart';
+import '../services/catalog.dart' show bookingNotWithCourt;
 import '../services/errors.dart';
 import '../services/lang.dart';
+import 'booking_widgets.dart' show notBookedBadge;
 import 'design/design.dart';
 
 /// Picks the dates a fixed slot is free once (court admin or the player it
 /// belongs to). A date someone already booked can't be taken back.
 Future<void> showFixedSkipDialog(BuildContext context, String blockId, Map<String, dynamic> block) async {
   final dates = nextFixedDates(block);
+  // Nobody can book there: skipping a date only stops its reminders.
+  final notWithCourt = bookingNotWithCourt(block);
   final before = fixedSkipDates(block).toSet();
   final chosen = await showDialog<Set<String>>(context: context, builder: (dctx) {
     final sel = {...before};
     return StatefulBuilder(builder: (dctx, setD) => AlertDialog(
-      title: Text(tr('לא מגיעים? לפנות את השעה', 'Not coming? Free the slot')),
+      title: Text(notWithCourt ? tr('לא משחקים? לדלג על תאריך', 'Not playing? Skip a date')
+          : tr('לא מגיעים? לפנות את השעה', 'Not coming? Free the slot')),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(tr('בתאריך שתסמן, השעות \u200E${fixedTimeLabel(block)}\u200F יהיו פנויות וכל אחד יוכל להזמין. בשבוע שאחרי הן חוזרות להיות קבועות.',
+        Text(notWithCourt
+            ? tr('בתאריך שתסמן לא תקבל תזכורת. את המגרש עצמו מבטלים מול המגרש.',
+                'No reminder on the dates you mark. Cancel the court itself with the court.')
+            : tr('בתאריך שתסמן, השעות \u200E${fixedTimeLabel(block)}\u200F יהיו פנויות וכל אחד יוכל להזמין. בשבוע שאחרי הן חוזרות להיות קבועות.',
             'On the dates you mark, ${fixedTimeLabel(block)} is free for anyone to book. The week after, it is fixed again.'),
           style: uiText.label),
         const SizedBox(height: AppSpace.s16),
@@ -93,6 +101,7 @@ class MyFixedSlotsCard extends StatelessWidget {
 
   Widget _slot(BuildContext context, String id, Map<String, dynamic> b) {
     final next = nextFixedDates(b, count: 1).first;
+    final notBooked = notBookedBadge(b);
     final freed = fixedSkipDates(b).toSet();
     final upcomingFreed = nextFixedDates(b, count: 26).map(fixedDateKey).where(freed.contains).toList();
     final nextFree = freed.contains(fixedDateKey(next));
@@ -105,13 +114,16 @@ class MyFixedSlotsCard extends StatelessWidget {
         Text((b['stadiumName'] as String?) ?? '', style: t.bodyStrong),
         Text('${fixedDaysLabel(b)} · \u200E${fixedTimeLabel(b)}', style: t.label.tabular),
         Text(nextFree
-              ? tr('ב-${fixedDateKey(next)} פינית את השעה לאחרים', 'On ${fixedDateKey(next)} you freed it for others')
+              ? notBooked != null ? tr('ב-${fixedDateKey(next)} לא משחקים', 'Not playing on ${fixedDateKey(next)}') : tr('ב-${fixedDateKey(next)} פינית את השעה לאחרים', 'On ${fixedDateKey(next)} you freed it for others')
               : tr('הבא: ${hebrewWeekday(next.weekday, isHebrew)} ${fixedDateKey(next)}', 'Next: ${hebrewWeekday(next.weekday, isHebrew)} ${fixedDateKey(next)}'),
           style: t.label.copyWith(color: nextFree ? c.warning : c.textPrimary)),
         if (upcomingFreed.isNotEmpty && !(upcomingFreed.length == 1 && nextFree))
-          Text(tr('פנוי לאחרים: ${upcomingFreed.join(', ')}', 'Free for others: ${upcomingFreed.join(', ')}'), style: t.label),
+          Text(notBooked != null ? tr('לא משחקים: ${upcomingFreed.join(', ')}', 'Not playing: ${upcomingFreed.join(', ')}')
+              : tr('פנוי לאחרים: ${upcomingFreed.join(', ')}', 'Free for others: ${upcomingFreed.join(', ')}'), style: t.label),
+        if (notBooked != null) ...[const SizedBox(height: AppSpace.s8), notBooked],
         const SizedBox(height: AppSpace.s12),
-        CompactButton(label: tr('לא מגיעים? לפנות תאריך', 'Not coming? Free a date'), icon: Icons.event_busy_outlined,
+        CompactButton(label: notBooked != null ? tr('לא משחקים? לדלג על תאריך', 'Not playing? Skip a date')
+            : tr('לא מגיעים? לפנות תאריך', 'Not coming? Free a date'), icon: Icons.event_busy_outlined,
           semanticsId: 'my_fixed_skip_$id', onPressed: () => showFixedSkipDialog(context, id, b)),
       ]),
     ));

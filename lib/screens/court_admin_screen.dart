@@ -34,7 +34,7 @@ class _CourtSetupBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     final t = context.text;
-    final ready = courtIsReady(court);
+    final ready = !courtConnected(court) || courtIsReady(court);
     final price = (court['pricePerHour'] as num?)?.round();
     final summary = [
       if (price != null) tr('₪$price לשעה', '₪$price an hour'),
@@ -170,7 +170,10 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
     final venue = venueForStadium(id);
     if (_tab == 'school' || _tab == 'reports') _tab = 'more';
 
-    final ready = courtIsReady(court);
+    // Not connected: players see no price here and can't book, so a missing
+    // price is no problem and there's no booking link to send.
+    final connected = courtConnected(court);
+    final ready = !connected || courtIsReady(court);
     final setup = _CourtSetupBar(court: court, onSaved: () => loadCatalog().then((_) { if (mounted) setState(() {}); }));
 
     final Widget body;
@@ -192,7 +195,16 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
       default:
         body = CourtBookingsView(key: ValueKey('today_$id'), court: court, onOpenRequests: () => setState(() => _tab = 'requests'),
           // They scroll away with the page, so the bookings get the screen.
-          header: [if (ready) ...[setup, const SizedBox(height: AppSpace.item), _CourtLinkBar(court: court), const SizedBox(height: AppSpace.item)]]);
+          header: [if (ready) ...[
+            if (!connected) ...[
+              AppNotice(semanticsId: 'admin_not_connected', tone: StatusTone.info,
+                text: tr('המגרש לא מחובר ל-STADIUM. השחקנים לא רואים מחירים ושעות ולא יכולים להזמין. לחיבור, פנה לבעל המערכת.',
+                    "This court isn't connected to STADIUM. Players don't see prices or times and can't book. To connect it, contact the app owner.")),
+              const SizedBox(height: AppSpace.item),
+            ],
+            setup, const SizedBox(height: AppSpace.item),
+            if (connected) ...[_CourtLinkBar(court: court), const SizedBox(height: AppSpace.item)],
+          ]]);
     }
 
     return Scaffold(

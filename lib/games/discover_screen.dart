@@ -13,6 +13,7 @@ import '../services/lang.dart';
 import '../services/navigation.dart';
 import '../services/server_calls.dart' as server;
 import '../widgets/adaptive_grid.dart';
+import '../widgets/booking_widgets.dart' show notBookedBadge;
 import '../widgets/design/design.dart';
 import 'open_games.dart';
 
@@ -324,6 +325,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final start = g.startAt!;
     final place = [g.stadiumName, if (g.venueName.isNotEmpty && g.venueName != g.stadiumName) g.venueName, if (g.city.isNotEmpty) cityLabel(g.city)];
     final status = asked?.status;
+    final notBooked = notBookedBadge({'stadiumId': g.stadiumId, 'placeId': g.placeId, 'ownGame': g.ownGame});
     return StadiumCard(
       semanticsId: 'open_game_${g.id}',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -332,6 +334,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             Text(hhmm(start), style: t.display.tabular, textDirection: TextDirection.ltr),
             const SizedBox(height: AppSpace.s4),
             Text([gameDayLabel(start), ...place].join(' · '), style: t.label, maxLines: 2, overflow: TextOverflow.ellipsis),
+            if (notBooked != null) ...[const SizedBox(height: AppSpace.s8), notBooked],
           ])),
           const SizedBox(width: AppSpace.s12),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [

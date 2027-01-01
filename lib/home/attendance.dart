@@ -32,7 +32,7 @@ Map<String, String> bookingAttendance(Map<String, dynamic> b) =>
 
 /// Most players in the game: the booking's own number, else the court's.
 int bookingMaxPlayers(Map<String, dynamic> b) =>
-    (b['maxPlayers'] as num?)?.toInt() ?? courtMaxPlayers(stadiumById((b['stadiumId'] as String?) ?? ''));
+    (b['maxPlayers'] as num?)?.toInt() ?? courtMaxPlayers(bookingCourt(b));
 
 // ---------- the waiting list ----------
 // A full game takes up to [kWaitMax] more on a waiting list, in sign-up

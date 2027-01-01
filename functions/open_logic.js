@@ -313,6 +313,9 @@ function openCard(b, {city = "", venueName = "", now}) {
   return {
     stadiumId: b.stadiumId || "",
     stadiumName: b.stadiumName || "",
+    // A player's own game: the app says the court wasn't booked.
+    placeId: b.placeId || "",
+    ownGame: b.ownGame === true,
     venueName,
     city,
     sport: b.sport || "football",

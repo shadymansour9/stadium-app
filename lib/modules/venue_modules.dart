@@ -154,8 +154,9 @@ class VenueMoreView extends StatelessWidget {
   }
 }
 
-/// The venue runs its kids school for parents (its admin turned it on; free).
-bool schoolOpenAt(Map<String, dynamic> venue) => venue['hasTraining'] == true;
+/// The venue is connected and runs its kids school for parents (its admin
+/// turned it on; free).
+bool schoolOpenAt(Map<String, dynamic> venue) => venueConnected(venue) && venue['hasTraining'] == true;
 
 /// Some school has a group open for sign-up (checked by checkSchoolGroups):
 /// without one there's nothing for parents yet, so no School tab.

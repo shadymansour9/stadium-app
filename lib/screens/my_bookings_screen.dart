@@ -13,6 +13,7 @@ import '../services/navigation.dart';
 import '../widgets/app_bars.dart';
 import '../widgets/booking_details_dialog.dart';
 import '../widgets/booking_share_panel.dart';
+import '../widgets/booking_widgets.dart' show notBookedBadge;
 import '../widgets/my_fixed_slots_card.dart';
 import '../widgets/next_game_card.dart';
 import '../games/game_page.dart';
@@ -51,13 +52,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
     ]).timeout(const Duration(seconds: 20));
   }
 
-  Future<void> _cancelBooking(String docId) async {
+  Future<void> _cancelBooking(String docId, {bool own = false}) async {
     try {
       await FirebaseFirestore.instance.collection('bookings').doc(docId).delete();
       if (!mounted) return;
       setState(_refresh);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('ההזמנה בוטלה', 'Booking cancelled')),
+        content: Text(own ? tr('המשחק בוטל', 'Game cancelled') : tr('ההזמנה בוטלה', 'Booking cancelled')),
         duration: const Duration(seconds: 2),
       ));
     } catch (e) {
@@ -182,7 +183,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
           return TabBarView(controller: _tab, children: [
             page([const MyFixedSlotsCard(), if (kPlayerGamesOn) const MyGamesSection(upcoming: true)], upcoming,
               EmptyState(icon: Icons.calendar_today_outlined, title: tr('אין הזמנות עתידיות', 'No upcoming bookings'),
-                subtitle: tr('כאן יופיעו המשחקים שהזמנת או שהצטרפת אליהם', 'Games you book or join show up here'))),
+                subtitle: tr('כאן יופיעו המשחקים שארגנת, הזמנת או שהצטרפת אליהם', 'Games you book, organize or join show up here'))),
             page([if (kPlayerGamesOn) const MyGamesSection(upcoming: false)], past,
               EmptyState(icon: Icons.history_rounded, title: tr('אין היסטוריה', 'No past bookings')), isPast: true),
           ]);
@@ -213,8 +214,13 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
     final code = '${b['bookingCode'] ?? ''}';
     final canCancel = !isPast && (start == null || start.difference(DateTime.now()).inHours >= 3);
     final mvp = isPast && mvpOpen(b, DateTime.now());
+    // Not with the court: no price and nothing to pay it, only the length.
+    final notBooked = notBookedBadge(b);
+    final own = isOwnGame(b);
     // "₪200 · שעתיים" rather than the stored "₪200/2h".
-    final price = b['durationMinutes'] is int
+    final price = notBooked != null
+        ? (b['durationMinutes'] is int ? slotLengthLabel(b['durationMinutes'] as int) : '')
+        : b['durationMinutes'] is int
         ? '₪${bookingAmount(b)} · ${slotLengthLabel(b['durationMinutes'] as int)}'
         : (b['price'] ?? '').toString();
     return StadiumCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -226,6 +232,7 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
             style: t.bodyStrong.copyWith(color: isPast ? c.textSecondary : null)),
           Text('\u2066${b['time'] ?? ''}\u2069', style: t.label.tabular.copyWith(color: isPast ? null : c.textPrimary)),
           if (price.isNotEmpty) Text(price, style: t.label.tabular),
+          if (notBooked != null && !isPast) ...[const SizedBox(height: AppSpace.s8), notBooked],
         ])),
         const SizedBox(width: AppSpace.s8),
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -248,10 +255,10 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
         const SizedBox(height: AppSpace.s12),
         if (isPast) Text('${players.length}/${b['maxPlayers'] ?? 15} ${tr('שחקנים', 'players')}', style: t.label.tabular)
         // Who holds a spot: "not coming" doesn't.
-        else playersFill(have: bookingOnList(b).length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: bookingAmount(b),
+        else playersFill(have: bookingOnList(b).length, max: (b['maxPlayers'] as num?)?.toInt() ?? 15, amount: shownAmount(b),
           waiting: bookingWaitIds(b).length),
       ],
-      if (isOrg && b['payMethod'] != null) ..._payment(id, b, isPast),
+      if (isOrg && b['payMethod'] != null && notBooked == null) ..._payment(id, b, isPast),
       const SizedBox(height: AppSpace.s16),
       if (!isPast || mvp) ...[
         SecondaryButton(
@@ -290,12 +297,15 @@ class _MyBookingsScreenState extends State<MyBookingsScreen> with SingleTickerPr
             style: TextButton.styleFrom(foregroundColor: c.danger),
             onPressed: () async {
               if (!isOrg) return _leaveGame(id, myName);
-              if (await _sure(tr('ביטול הזמנה?', 'Cancel booking?'), tr('זה יבטל את ההזמנה לכל השחקנים.', 'This cancels it for all the players.'),
-                  tr('בטל הזמנה', 'Cancel booking'))) {
-                await _cancelBooking(id);
+              if (await _sure(own ? tr('לבטל את המשחק?', 'Cancel the game?') : tr('ביטול הזמנה?', 'Cancel booking?'),
+                  own ? tr('המשחק יבוטל לכל השחקנים. אם סגרת מגרש, בטל אותו גם מול המגרש.',
+                          'This cancels the game for all the players. If you took a court, cancel it with the court too.')
+                      : tr('זה יבטל את ההזמנה לכל השחקנים.', 'This cancels it for all the players.'),
+                  own ? tr('בטל משחק', 'Cancel game') : tr('בטל הזמנה', 'Cancel booking'))) {
+                await _cancelBooking(id, own: own);
               }
             },
-            child: Text(isOrg ? tr('בטל הזמנה', 'Cancel booking') : tr('עזוב משחק', 'Leave game'), style: t.label.copyWith(color: c.danger))),
+            child: Text(isOrg ? (own ? tr('בטל משחק', 'Cancel game') : tr('בטל הזמנה', 'Cancel booking')) : tr('עזוב משחק', 'Leave game'), style: t.label.copyWith(color: c.danger))),
       ],
     ]));
   }

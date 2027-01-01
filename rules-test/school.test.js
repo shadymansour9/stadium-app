@@ -535,6 +535,7 @@ describe("match room (a booking's players)", () => {
   });
 
   it("a new booking can't start with made-up teams", async () => {
+    await seed({"venues/v1": {name: "V1", connected: true}, "stadiums/s1": {name: "S1", venueId: "v1"}});
     const booking = {userId: "parent0", playerIds: ["parent0"], players: ["Dana"], stadiumId: "s1", date: "6/12", time: "18:00 - 20:00", maxPlayers: 15};
     await assertSucceeds(parent(0).doc("bookings/n1").set(booking));
     await assertFails(parent(0).doc("bookings/n2").set({...booking, teamSize: 9}));

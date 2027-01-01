@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -17,6 +18,8 @@ FirebaseOptions emulatorOptions(FirebaseOptions live) => live.copyWith(projectId
 Future<void> connectEmulators({required String ownerEmail}) async {
   await FirebaseAuth.instance.useAuthEmulator('127.0.0.1', 9199);
   FirebaseFirestore.instance.useFirestoreEmulator('127.0.0.1', 8080);
+  // Answers only when the functions emulator runs too (joining, open games).
+  FirebaseFunctions.instanceFor(region: 'europe-west1').useFunctionsEmulator('127.0.0.1', 5001);
   final as = Uri.base.queryParameters['as'];
   if (as == null) return;
   await FirebaseAuth.instance.signOut();
