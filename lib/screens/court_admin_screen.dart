@@ -167,7 +167,7 @@ class _CourtAdminScreenState extends State<CourtAdminScreen> {
     final id = court['id'] as String;
     final name = court['name'] as String;
     final price = (court['price'] as num?)?.round() ?? 0;
-    final venue = venueForStadium(id);
+    final venue = venueOfCourt(id);
     if (_tab == 'school' || _tab == 'reports') _tab = 'more';
 
     // Not connected: players see no price here and can't book, so a missing
