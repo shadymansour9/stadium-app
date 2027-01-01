@@ -8,7 +8,9 @@
 //                                   tomorrow's fixed slots get a reminder too.
 //   on cancel   onBookingCancelled / onFixedDateFreed - players and the court admin hear about it.
 //   every 15 min sameDayReminders - two hours before a game, a push to everyone
-//                                   coming (the only one that also goes at night).
+//                                   coming, and a quarter of an hour after its
+//                                   end, a push to vote for the MVP (the only
+//                                   ones that also go at night).
 //   on a draw   onBookingUpdated  - the organizer drew the teams: everyone coming
 //                                   hears their team (notify.js). Drawn 23:00-08:00:
 //   08:00       nightLineups        sent at 08:00 instead. With friend picks the
@@ -313,12 +315,16 @@ exports.gameReminders = onSchedule(
 
 // Two hours before a game, to everyone who said "coming". Runs every 15
 // minutes; each run takes the games starting 1:45-2:00 after its scheduled
-// time, so each game is in exactly one run. Goes out at night too.
+// time, so each game is in exactly one run. The same runs take the games that
+// ended 15-30 minutes before, for the MVP vote. Both go out at night too.
 exports.sameDayReminders = onSchedule(
   {schedule: "*/15 * * * *", timeZone: "Asia/Jerusalem"},
   async (event) => {
     const at = new Date(event.scheduleTime || Date.now());
-    const due = (await bookingsOn([israelDay(0, at).key, israelDay(1, at).key])).filter((b) => notify.dueSoon(b, at));
+    // Yesterday's too: a game that ended after midnight.
+    const near = await bookingsOn([israelDay(-1, at).key, israelDay(0, at).key, israelDay(1, at).key]);
+    const due = near.filter((b) => notify.dueSoon(b, at));
+    const over = near.filter((b) => notify.dueMvp(b, at));
     let pushes = 0;
     for (const b of due) {
       for (const {uid, msg} of notify.soonPushes(b, b.id)) {
@@ -327,6 +333,14 @@ exports.sameDayReminders = onSchedule(
       }
     }
     if (due.length) logger.info("two-hours-before reminders", {games: due.length, pushes});
+    let votes = 0;
+    for (const b of over) {
+      for (const {uid, msg} of notify.mvpPushes(b, b.id)) {
+        await push([uid], msg);
+        votes++;
+      }
+    }
+    if (over.length) logger.info("mvp pushes", {games: over.length, pushes: votes});
   });
 
 // Lineups drawn between 23:00 and 08:00 wait for this run.

@@ -7,6 +7,9 @@
 //              team; maybe / no answer -> asked to answer; not coming ->
 //              nothing; the organizer -> a summary of the answers.
 //   soon       two hours before, to everyone coming. Also at night.
+//   mvp        a quarter of an hour after the end, to everyone who was coming:
+//              vote for the MVP in the match room. Also at night (most games
+//              end late).
 // Every push carries the game's link: a tap opens its match room.
 const {APP_URL} = require("./mail");
 const {NOT_BOOKED} = require("./place");
@@ -127,7 +130,7 @@ function israelTime(y, m, d, hour, minute) {
   return new Date(guess - offset);
 }
 
-/** 23:00 - 08:00 in Israel: only the two-hours-before reminder goes out. */
+/** 23:00 - 08:00 in Israel: only the two-hours-before reminder and the MVP vote go out. */
 function isQuiet(date) {
   const {hour} = israelParts(date);
   return hour >= QUIET_FROM || hour < QUIET_TO;
@@ -217,6 +220,26 @@ function dueSoon(b, at) {
   return minutes > SOON_EARLY && minutes <= SOON_LATE;
 }
 
+/** The MVP push, in the same runs: each game is in exactly one of them. */
+const MVP_FROM = 15;
+const MVP_TO = 30;
+
+/** When the game ends: as in the app (bookingEnd), two hours when it has no length. */
+function endsAt(b, now) {
+  const start = startsAt(b, now);
+  if (!start) return null;
+  const minutes = typeof b.durationMinutes === "number" ? b.durationMinutes : 120;
+  return new Date(start.getTime() + minutes * 60000);
+}
+
+/** Due in the run scheduled at [at]: ended [15, 30) minutes ago. */
+function dueMvp(b, at) {
+  const end = endsAt(b, at);
+  if (!end) return false;
+  const minutes = (at - end) / 60000;
+  return minutes >= MVP_FROM && minutes < MVP_TO;
+}
+
 // ---------- the messages ----------
 const linkOf = (bookingId) => `${APP_URL}/?join=${encodeURIComponent(bookingId)}`;
 const isAccount = (u) => typeof u === "string" && u && u !== "manual";
@@ -301,8 +324,24 @@ function soonPushes(b, bookingId, courtMax) {
   });
 }
 
+/**
+ * After the game, to everyone who was coming (the organizer too). The room
+ * offers the vote when there are two players or more; nobody is asked about
+ * a game the court marked as a no-show.
+ */
+function mvpPushes(b, bookingId) {
+  const l = lineupOf(b);
+  if (l.order.length < 2 || b.noShow === true) return [];
+  return l.coming.filter(isAccount).map((uid) => ({uid, msg: {
+    title: "מי היה ה-MVP?",
+    body: "הצביעו בחדר המשחק",
+    tag: `mvp-${bookingId}`,
+    link: linkOf(bookingId),
+  }}));
+}
+
 module.exports = {
   lineupOf, placeOf, teamSizeOf, rosterOf, PLACE_LINE,
-  israelParts, israelTime, isQuiet, startsAt, drawTime, newDraw, lineupNow, drawnLastNight, dueSoon,
-  linkOf, lineupPushes, eveningPushes, eveningEmailUids, soonPushes,
+  israelParts, israelTime, isQuiet, startsAt, drawTime, newDraw, lineupNow, drawnLastNight, dueSoon, endsAt, dueMvp,
+  linkOf, lineupPushes, eveningPushes, eveningEmailUids, soonPushes, mvpPushes,
 };

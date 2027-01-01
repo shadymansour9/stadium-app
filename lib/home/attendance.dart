@@ -77,11 +77,14 @@ List<String> movedUpWaiting(Map<String, dynamic> b) {
   return [for (final id in bookingRoster(b).keys) if (moved.contains(id) && !att.containsKey(id)) id];
 }
 
+/// When the game ends, or null when its time can't be read.
+DateTime? bookingEnd(Map<String, dynamic> b) =>
+    bookingStart(b)?.add(Duration(minutes: (b['durationMinutes'] as int?) ?? 120));
+
 /// The game is over.
 bool bookingOver(Map<String, dynamic> b, DateTime now) {
-  final start = bookingStart(b);
-  if (start == null) return false;
-  return now.isAfter(start.add(Duration(minutes: (b['durationMinutes'] as int?) ?? 120)));
+  final end = bookingEnd(b);
+  return end != null && now.isAfter(end);
 }
 
 /// The MVP vote runs for three days from the game.
