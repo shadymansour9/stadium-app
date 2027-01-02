@@ -15,7 +15,7 @@ import '../widgets/design/design.dart';
 import '../widgets/next_game_card.dart';
 import 'login_screen.dart';
 import 'player_shell.dart';
-import '../games/organize_game_screen.dart';
+import '../games/organize_game.dart';
 import '../home/home_widgets.dart';
 import '../home/next_game.dart';
 import '../games/games_logic.dart' show splitPrice;
@@ -65,7 +65,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
   Future<void> _pickStartCity() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final cities = {for (final v in venues.where(venueIsReady)) venueCityKey(v)};
+      final cities = {for (final v in venues.where(venueIsReady)) if (!everyCityVenue(v)) venueCityKey(v)};
       if (prefs.containsKey('homeCity')) {
         final saved = prefs.getString('homeCity') ?? '';
         if (mounted) setState(() => _cityFilter = cities.contains(saved) ? saved : null);
@@ -139,18 +139,20 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
 
   @override
   Widget build(BuildContext context) {
-    final readyVenues = venues.where(venueIsReady).toList();
+    // The public court first: it's for every city.
+    final ready = venues.where(venueIsReady).toList();
+    final readyVenues = [...ready.where(everyCityVenue), ...ready.where((v) => !everyCityVenue(v))];
     final allSports = <String>{for (final v in readyVenues) ...sportsOfVenue(v)};
     final showSportFilter = allSports.length > 1;
     final allCities = <String>[];
     for (final v in readyVenues) {
       final c = venueCityKey(v);
-      if (!allCities.contains(c)) allCities.add(c);
+      if (!everyCityVenue(v) && !allCities.contains(c)) allCities.add(c);
     }
     final showCityFilter = allCities.length > 1;
     final shownVenues = readyVenues.where((v) {
       if (showSportFilter && _sportFilter != null && !sportsOfVenue(v).contains(_sportFilter)) return false;
-      if (showCityFilter && _cityFilter != null && venueCityKey(v) != _cityFilter) return false;
+      if (showCityFilter && _cityFilter != null && venueCityKey(v) != _cityFilter && !everyCityVenue(v)) return false;
       return true;
     }).toList();
     final filtered = (showSportFilter && _sportFilter != null) || (showCityFilter && _cityFilter != null);
@@ -165,7 +167,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
     final openCity = showCityFilter ? _cityFilter : null;
     final openCount = discoverGames(_open, now: DateTime.now(), city: openCity, uid: user?.uid ?? '', blocked: _blocked).length;
 
-    void onOrganize() => openOrganizeGame(context);
+    void onOrganize() => pickCourtToOrganize(context, city: openCity, open: (v) => openVenueBooking(context, v));
 
     // Home is about organizing a game: that's the lime button, first on the
     // page. Only a game coming up goes before it ([gameFirst]): its own
@@ -261,7 +263,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
   Widget _venueTile(Map<String, dynamic> venue) {
     final id = venue['id'] as String;
     final ids = (venue['stadiumIds'] as List? ?? const []).cast<String>();
-    final name = isHebrew ? (venue['name'] as String? ?? '') : (venue['nameEn'] as String? ?? venue['name'] as String? ?? '');
+    final name = venueDisplayName(venue);
     final sport = venueSport(venue);
     final connected = venueConnected(venue);
     final rates = <int>[
@@ -285,7 +287,7 @@ class _VenueSelectionScreenState extends State<VenueSelectionScreen> with Widget
     return VenueTile(
       id: id,
       name: name,
-      place: '${cityLabel(venueCityKey(venue))} · $courts',
+      place: '${cityLabel(venueCityKey(venue))} · ${everyCityVenue(venue) ? sportLabel(sport) : courts}',
       price: lowest,
       tag: connected ? null : notConnectedTag,
       priceFrom: rates.toSet().length > 1,

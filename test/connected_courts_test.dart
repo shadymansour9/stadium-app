@@ -7,9 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:stadium_app/games/organize_game_screen.dart';
+import 'package:stadium_app/games/organize_game.dart';
 import 'package:stadium_app/screens/place_screen.dart';
-import 'package:stadium_app/services/booking_logic.dart' show bookingSlotOf;
 import 'package:stadium_app/services/catalog.dart';
 import 'package:stadium_app/services/contact_share.dart';
 import 'package:stadium_app/services/court_photos.dart';
@@ -84,8 +83,6 @@ void main() {
     Map<String, dynamic> game(Map<String, dynamic> court) => ownGameData(uid: 'u', name: 'דנה לוי', court: court,
       start: DateTime(2027, 1, 5, 23, 0), minutes: 90, maxPlayers: 14, code: '1234', token: 't', now: DateTime(2027, 1, 1));
 
-    test('only at courts that are not connected', () => expect(organizeCourts().map((c) => c['id']), ['off1', 'old1']));
-
     test('the game: no court id, no price, past midnight', () {
       final g = game(off);
       expect((g['ownGame'], g['stadiumId'], g['placeId'], g['time'], g['date']), (true, '', 'off1', '23:00 - 00:30', '5/1'));
@@ -95,84 +92,121 @@ void main() {
       expect(bookingNotWithCourt(g), isTrue);
     });
 
-    Map<String, dynamic> typed(String place, {String city = '', String sport = kSportFootball}) => ownGameData(uid: 'u', name: 'דנה לוי',
-      place: place, city: city, sport: sport,
-      start: DateTime(2027, 1, 5, 20, 0), minutes: 90, maxPlayers: 14, code: '1234', token: 't', now: DateTime(2027, 1, 1));
+    test('the times: every full hour still ahead, two hours each', () {
+      List<String> at(DateTime now) => [for (final s in organizeTimes(DateTime(2027, 1, 5), now)) '${s['start']}-${s['end']}'];
+      final all = at(DateTime(2027, 1, 4));
+      expect((all.length, all.first, all.last), (18, '06:00-08:00', '23:00-01:00'));
+      expect(all, containsAll(['19:00-21:00', '21:00-23:00', '22:00-00:00']));
+      expect(at(DateTime(2027, 1, 5, 20, 0)), ['21:00-23:00', '22:00-00:00', '23:00-01:00']);
+      expect(at(DateTime(2027, 1, 5, 23, 0)), isEmpty);
+    });
+  });
 
-    test('at a place the player typed: its name, its city, no court', () {
-      final g = typed('  המגרש   ליד\nבית הספר\u200f ', city: 'Haifa');
-      expect((g['placeId'], g['stadiumId'], g['stadiumName'], g['placeCity']), ('', '', 'המגרש ליד בית הספר', 'Haifa'));
-      expect(isTypedPlace(g), isTrue);
-      expect(bookingCourt(g), isNull);
-      expect(bookingNotWithCourt(g), isTrue);
-      expect(bookingVenueName(g), 'חיפה'); // no venue there: from the list of cities
-      expect(bookingSlotOf(g)['placeCity'], 'Haifa');
-      isHebrew = false;
-      expect(bookingVenueName(g), 'Haifa');
+  group('the public court', () {
+    final public = <String, dynamic>{'id': 'p1', 'name': 'מגרש ציבורי', 'openTime': '06:00', 'closeTime': '00:00', 'slotMinutes': 120};
+    setUp(() {
+      allStadiums.add(public);
+      venues.add({'id': 'p', 'name': 'מגרש ציבורי', 'nameEn': 'Public court', 'region': 'כל הערים', 'regionEn': kEveryCity, 'stadiumIds': ['p1']});
     });
 
-    test('no city, another sport; the city is not said twice', () {
-      expect(typed('גן').containsKey('placeCity'), isFalse);
-      expect(bookingVenueName(typed('גן')), '');
-      expect(bookingSlotOf(typed('גן')).containsKey('placeCity'), isFalse);
-      expect(typed('גן').containsKey('sport'), isFalse);
-      expect(typed('גן', sport: kSportTennis)['sport'], kSportTennis);
-      expect(bookingVenueName(typed('חיפה', city: 'Haifa')), '');
-      expect(isTypedPlace(game(off)), isFalse);
-      expect(bookingVenueName(game(off)), 'לא מחובר');
+    test('first in the list, then the city on Home', () {
+      expect(organizeVenues(city: 'נצרת').map((v) => v['id']), ['p', 'off', 'old', 'on']);
+      expect(cityLabel(kEveryCity), 'כל הערים');
     });
 
-    Future<void> create(WidgetTester tester) async {
-      FocusManager.instance.primaryFocus?.unfocus(); // else the page scrolls back to the field
-      await tester.pumpAndSettle();
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -900));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('צור משחק'));
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('the form asks for the place, and for a city from the list', (tester) async {
-      tester.view..physicalSize = const Size(320, 568)..devicePixelRatio = 1; // the place scrolls away
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(app(const OrganizeGameScreen()));
-      await create(tester);
-      expect(find.text('כתוב איפה משחקים').hitTestable(), findsOneWidget);
-      await tester.enterText(find.byType(EditableText).first, 'הגן');
-      await tester.pumpAndSettle();
-      expect(find.text('כתוב איפה משחקים'), findsNothing);
-      await tester.enterText(find.byType(EditableText).at(1), 'קיקה');
-      await create(tester);
-      expect(find.text('בחר עיר מהרשימה שנפתחת').hitTestable(), findsOneWidget);
-    });
-
-    testWidgets('the sport sets the length and the players; a court from the app and back', (tester) async {
+    testWidgets('its page: no address, no owner to write to, and no price', (tester) async {
       phone(tester);
-      await tester.pumpWidget(app(const OrganizeGameScreen()));
-      expect(find.text('15 שחקנים'), findsOneWidget);
-      await tester.tap(find.text('טניס'));
-      await tester.pumpAndSettle();
-      expect(find.text('4 שחקנים'), findsOneWidget);
-      await tester.tap(find.text('בחירת מגרש מהאפליקציה'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('מגרש ב'));
-      await tester.pumpAndSettle();
-      expect(find.text('שם המקום'), findsNothing);
-      expect(find.text('במה משחקים?'), findsNothing);
-      expect(find.text('15 שחקנים'), findsOneWidget);
-      await tester.tap(find.text('מגרש ב'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('מקום אחר'));
-      await tester.pumpAndSettle();
-      expect(find.text('שם המקום'), findsOneWidget);
+      await tester.pumpWidget(app(PlaceScreen(court: public, now: DateTime(2027, 1, 5, 9))));
+      expect(find.text('כל הערים · כדורגל'), findsOneWidget);
+      expect(find.text('לא מחובר'), findsOneWidget);
+      expect(find.text('Waze'), findsNothing);
+      expect(find.text('בעל המגרש? צרו קשר'), findsNothing);
+      expect(find.textContaining('₪'), findsNothing);
     });
 
-    testWidgets('no courts to pick: only the typed place', (tester) async {
-      allStadiums.clear();
+    Widget home(List<String> opened) => app(Scaffold(body: Builder(builder: (context) => TextButton(
+      onPressed: () => pickCourtToOrganize(context, open: (v) => opened.add('${v['id']}')), child: const Text('go')))));
+
+    testWidgets('Home: the list, and the picked one opens', (tester) async {
       phone(tester);
-      await tester.pumpWidget(app(const OrganizeGameScreen()));
-      expect(find.text('שם המקום'), findsOneWidget);
-      expect(find.text('לא לכתוב כתובת מגורים'), findsOneWidget);
-      expect(find.text('בחירת מגרש מהאפליקציה'), findsNothing);
+      final opened = <String>[];
+      await tester.pumpWidget(home(opened));
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(find.text('איפה משחקים?'), findsOneWidget);
+      expect(find.byType(AppRow), findsNWidgets(4));
+      await tester.tap(find.text('מגרש ציבורי'));
+      await tester.pumpAndSettle();
+      expect(opened, ['p']);
+    });
+
+    testWidgets('Home: a single place opens at once', (tester) async {
+      venues.removeWhere((v) => v['id'] != 'p');
+      final opened = <String>[];
+      await tester.pumpWidget(home(opened));
+      await tester.tap(find.text('go'));
+      await tester.pumpAndSettle();
+      expect(opened, ['p']);
+      expect(find.text('איפה משחקים?'), findsNothing);
+    });
+  });
+
+  group('organizing on the court page', () {
+    final now = DateTime(2027, 1, 5, 9);
+    final made = <(Object?, DateTime, int, int)>[];
+    setUp(made.clear);
+    Widget page({Object? fails, bool account = true}) => app(PlaceScreen(court: off, now: now, account: (_) async => account,
+      room: (id) => Scaffold(body: Text('room $id')),
+      create: ({required court, required start, required minutes, required maxPlayers}) async {
+        if (fails != null) throw fails;
+        made.add((court['id'], start, minutes, maxPlayers));
+        return 'g1';
+      }));
+    final button = find.widgetWithText(PrimaryButton, 'ארגן משחק');
+
+    testWidgets('a day, an hour, the players, one tap: the match room', (tester) async {
+      phone(tester);
+      await tester.pumpWidget(page());
+      await tester.tap(button); // no hour yet
+      await tester.pumpAndSettle();
+      expect(made, isEmpty);
+      await tester.tap(find.text('7')); // Thursday
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('20:00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.remove_rounded));
+      await tester.pumpAndSettle();
+      expect(find.text('14 שחקנים'), findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(made, [('off1', DateTime(2027, 1, 7, 20), 120, 14)]);
+      expect(find.text('room g1'), findsOneWidget);
+      expect(find.byType(PlaceScreen), findsNothing);
+    });
+
+    testWidgets('a game at these hours already: says which, and stays', (tester) async {
+      phone(tester);
+      await tester.pumpWidget(page(fails: const GameClash({'stadiumName': 'מגרש א', 'date': '5/1', 'time': '19:00 - 21:00'})));
+      await tester.tap(find.text('20:00'));
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('כבר יש לך משחק בשעות האלה'), findsOneWidget);
+      expect(find.textContaining('מגרש א'), findsOneWidget);
+      await tester.tap(find.text('הבנתי'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PlaceScreen), findsOneWidget);
+    });
+
+    testWidgets('a guest is asked to sign in first', (tester) async {
+      phone(tester);
+      await tester.pumpWidget(page(account: false));
+      await tester.tap(find.text('20:00'));
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(made, isEmpty);
+      expect(find.byType(PlaceScreen), findsOneWidget);
     });
   });
 

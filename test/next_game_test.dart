@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:stadium_app/home/attendance.dart';
 import 'package:stadium_app/home/hero_video_band.dart';
-import 'package:stadium_app/games/organize_game_screen.dart' show OrganizeGameCard;
+import 'package:stadium_app/games/organize_game.dart' show OrganizeGameCard;
 import 'package:stadium_app/home/home_widgets.dart';
 import 'package:stadium_app/home/next_game.dart';
 import 'package:stadium_app/services/lang.dart';

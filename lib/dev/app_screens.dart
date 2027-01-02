@@ -31,7 +31,6 @@ import '../screens/register_screen.dart';
 import '../screens/stadium_image_screen.dart';
 import '../screens/super_admin_screen.dart';
 import '../screens/venue_image_screen.dart';
-import '../games/organize_game_screen.dart';
 import '../home/match_room.dart';
 import '../services/catalog.dart';
 import '../services/lang.dart';
@@ -57,7 +56,7 @@ class AppScreenPreview extends StatelessWidget {
       'profile' => const PlayerShell(initialTab: 4),
       'booking' => BookingScreen(stadium: court(), courts: [court(), stadiumById('arena_2')!]),
       'place' => PlaceScreen(court: stadiumById('carmel_1')!, courts: [stadiumById('carmel_1')!]),
-      'organize' => const OrganizeGameScreen(),
+      'public' => PlaceScreen(court: stadiumById('public_1')!),
       'room-own' => const MatchRoomScreen(bookingId: 'own1'),
       'room-own-past' => const MatchRoomScreen(bookingId: 'own0'),
       'room' => const MatchRoomScreen(bookingId: 'next'),

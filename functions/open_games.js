@@ -18,7 +18,7 @@
 //   users/{uid}/join_requests/{id}  the player's own list
 //   users/{uid}.openNoShows, openSuspendedUntil, openBanUntil, openBanReason
 const o = require("./open_logic");
-const {placeIdOf, isTypedPlace} = require("./place");
+const {placeIdOf} = require("./place");
 const {startsAt} = require("./notify");
 const {Refused, caller, playerName} = require("./joins");
 
@@ -117,7 +117,7 @@ async function onBookingOpen(db, id, before, after, now, push) {
     return;
   }
   const info = await courtInfo(db, placeIdOf(after));
-  const card = o.openCard({...after, sport: after.sport || info.sport}, {city: isTypedPlace(after) ? String(after.placeCity || "") : info.city, venueName: info.venueName, now});
+  const card = o.openCard({...after, sport: after.sport || info.sport}, {city: info.city, venueName: info.venueName, now});
   await cardRef.set({...card, updatedAt: stamp(now)});
   // Closed because the game filled up: the requests sent wait for the
   // organizer (a yes puts them on the waiting list), until two hours before.

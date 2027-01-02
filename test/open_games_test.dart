@@ -13,6 +13,7 @@ import 'package:stadium_app/games/open_games.dart';
 import 'package:stadium_app/home/player_stats.dart';
 import 'package:stadium_app/services/app_links.dart';
 import 'package:stadium_app/services/booking_logic.dart';
+import 'package:stadium_app/services/catalog.dart' show kEveryCity;
 import 'package:stadium_app/services/lang.dart';
 
 final _cases = jsonDecode(File('test/fixtures/open_games_cases.json').readAsStringSync()) as Map<String, dynamic>;
@@ -175,6 +176,10 @@ void main() {
 
     test('the cities, yours first', () {
       expect(discoverCities(games, mine: 'Haifa'), ['Haifa', 'Acre']);
+      // A game at the public court: in every city's list, and no city of its own.
+      final public = card('public', DateTime(2026, 12, 25, 20), city: kEveryCity);
+      expect(ids(discoverGames([...games, public], now: now, uid: 'me', city: 'Acre')), containsAll(['acre', 'public']));
+      expect(discoverCities([...games, public]), ['Acre', 'Haifa']);
       expect(discoverCities(games, mine: 'Nazareth'), ['Acre', 'Haifa']);
     });
 

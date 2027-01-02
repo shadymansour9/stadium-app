@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../games/discover_preview.dart';
 import '../games/discover_screen.dart' show OpenGamesHomeCard, OpenGamesHomeRow;
-import '../games/organize_game_screen.dart' show OrganizeGameCard;
+import '../games/organize_game.dart' show OrganizeGameCard;
 import '../home/attendance.dart';
 import '../home/home_widgets.dart';
 import '../home/next_game.dart';

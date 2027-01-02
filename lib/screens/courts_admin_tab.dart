@@ -512,14 +512,15 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
                   ? tr('השחקנים לא רואים את המקום', "Players don't see the place")
                   : tr('כבוי: השחקנים רואים את המקום', 'Off: players see the place'),
               onChanged: (val) => _setHidden(v, val, bookSnap.hasData ? everyGame : null),
-            ), SwitchRow(
+            // The public court has no owner who could agree, and no school.
+            ), if (!everyCityVenue(v)) ...[SwitchRow(
               semanticsId: 'venue_connected_switch_${v['id']}',
               icon: Icons.handshake_outlined,
               value: venueConnected(v),
               title: tr('מחובר ל-STADIUM', 'Connected to STADIUM'),
               subtitle: venueConnected(v)
                   ? tr('השחקנים רואים מחירים ושעות ומזמינים באפליקציה', 'Players see prices and times, and book in the app')
-                  : tr('השחקנים רואים רק שם, כתובת וניווט. אין מחירים ואין הזמנות', 'Players see only the name, address and navigation. No prices, no booking'),
+                  : tr('השחקנים מארגנים שם משחק משלהם. אין מחירים ואין הזמנות', 'Players organize their own games there. No prices, no booking'),
               onChanged: (val) => _setConnected(v, val),
             ), SwitchRow(
               semanticsId: 'venue_school_switch_${v['id']}',
@@ -539,7 +540,7 @@ class _CourtsAdminTabState extends State<CourtsAdminTab> {
                   if (mounted) showAppError(context, e);
                 }
               },
-            )]),
+            )]]),
             const SizedBox(height: AppSpace.item),
             AdaptiveGrid(children: [
               for (final id in (v['stadiumIds'] as List).cast<String>())

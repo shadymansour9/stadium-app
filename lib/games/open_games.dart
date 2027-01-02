@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import '../excel_report.dart' show reportBookingStart;
 import '../home/attendance.dart';
 import '../home/match_teams.dart' show teamSizeOf;
-import '../services/catalog.dart' show isRacketSport, kSportFootball, kSportPadel, kSportTennis;
+import '../services/catalog.dart' show isRacketSport, kEveryCity, kSportFootball, kSportPadel, kSportTennis;
 import '../services/lang.dart';
 
 // ==================== OPEN GAMES ====================
@@ -203,7 +203,7 @@ List<OpenGameCard> discoverGames(Iterable<OpenGameCard> all, {required DateTime 
   final out = [
     for (final g in all)
       if (g.takesRequests(now) && g.startAt!.isBefore(last)
-          && (city == null || g.city == city)
+          && (city == null || g.city == city || g.city == kEveryCity)
           && (day == null || sameDay(g.startAt!, day))
           && (sport == null || openSportKey(g.sport) == openSportKey(sport))
           && g.organizerId != uid && !blocked.contains(g.organizerId))
@@ -214,7 +214,7 @@ List<OpenGameCard> discoverGames(Iterable<OpenGameCard> all, {required DateTime 
 
 /// The cities that have games, the player's own first (for the filter).
 List<String> discoverCities(Iterable<OpenGameCard> games, {String? mine}) {
-  final cities = {for (final g in games) if (g.city.isNotEmpty) g.city}.toList()..sort();
+  final cities = {for (final g in games) if (g.city.isNotEmpty && g.city != kEveryCity) g.city}.toList()..sort();
   if (mine != null && cities.remove(mine)) cities.insert(0, mine);
   return cities;
 }

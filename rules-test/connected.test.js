@@ -127,40 +127,26 @@ describe("venues that aren't connected", () => {
     await assertFails(at(ownGame(), "on1_5-12_18:00"));
   });
 
-  it("a player types the place: one line of 2 to 60 characters, maybe a city", async () => {
+  it("always at a court from the list: no typed place", async () => {
     const db = member("dana");
     let n = 0;
     const at = (more) => db.doc(`bookings/${String(n++).padStart(20, "t")}`).set(ownGame({placeId: "", ...more}));
-    await assertSucceeds(at({stadiumName: "המגרש ליד בית הספר"}));
-    await assertSucceeds(at({stadiumName: "גן", placeCity: "Haifa"}));
-    await assertSucceeds(at({stadiumName: "א".repeat(60)}));
-    for (const stadiumName of [undefined, "", "א", "  ", " גן", "גן ", "שורה\nשורה", "א".repeat(61), 12, ["x"]]) await assertFails(at({stadiumName}));
-    for (const placeCity of ["", 5, "x".repeat(41)]) await assertFails(at({stadiumName: "גן", placeCity}));
-    // The rest as at a court.
-    await assertFails(at({stadiumName: "גן", priceAmount: 300}));
-    await assertFails(at({stadiumName: "גן", maxPlayers: 31}));
-    await assertFails(at({stadiumName: "גן", stadiumId: "off1"}));
-    await assertFails(at({stadiumName: "גן", userId: "avi"}));
-    await assertFails(db.doc("bookings/on1_5-12_18:00").set(ownGame({placeId: "", stadiumName: "גן"})));
-    await assertFails(guest().doc(`bookings/${ID}`).set(ownGame({placeId: "", stadiumName: "גן", userId: "guest1", playerIds: ["guest1"]})));
-    // Not a way to book a court without one.
+    await assertFails(at({stadiumName: "המגרש ליד בית הספר"}));
+    await assertFails(at({stadiumName: "גן", placeCity: "Haifa"}));
     await assertFails(db.doc("bookings/x9").set({...booking(""), placeCity: "Haifa"}));
     await assertFails(db.doc("bookings/on1_6-12_18:00").set({...booking("on1"), placeCity: "Haifa"}));
   });
 
-  it("the typed place stays as it was made; the room works as usual", async () => {
-    const typed = ownGame({placeId: "", stadiumName: "גן", placeCity: "Haifa", playerIds: ["dana", "avi"],
-      players: ["Dana Levi", "Avi"], roster: {dana: "Dana Levi", avi: "Avi"}});
-    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`bookings/${ID}`).set(typed));
-    const mine = member("dana").doc(`bookings/${ID}`);
-    for (const change of [{stadiumName: "x".repeat(500)}, {stadiumName: "גן אחר"}, {placeCity: "Eilat"}, {placeId: "on1"}, {placeCity: FieldValue.delete()}]) {
-      await assertFails(mine.update(change));
+  it("the public court: many groups at the same hour", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc("venues/public").set({name: "מגרש ציבורי", regionEn: "All cities", connected: false});
+      await ctx.firestore().doc("stadiums/public_1").set({name: "מגרש ציבורי", venueId: "public", openBooking: true});
+    });
+    for (const who of ["dana", "avi", "rami"]) {
+      await assertSucceeds(member(who).doc(`bookings/${who.padStart(20, "p")}`).set(ownGame({placeId: "public_1", stadiumName: "מגרש ציבורי",
+        userId: who, userName: who, players: [who], playerIds: [who], roster: {[who]: who}})));
     }
-    await assertSucceeds(member("avi").doc(`bookings/${ID}`).update({"attending.avi": "yes"}));
-    await assertSucceeds(mine.update({teams: {dana: "A", avi: "B"}, teamSize: 5, drawnAt: FieldValue.serverTimestamp()}));
-    await assertFails(member("rami").doc(`bookings/${ID}`).get());
-    await assertFails(google("admin1@test.com", "admin1").doc(`bookings/${ID}`).get());
-    await assertSucceeds(mine.delete());
+    await assertFails(member("dana").doc("bookings/public_1_5-12_18:00").set(booking("public_1")));
   });
 
   it("the public copies: a court's taken times are listed, players' own games open only by id", async () => {
@@ -195,6 +181,8 @@ describe("venues that aren't connected", () => {
     await assertFails(own.update({stadiumId: "on1"}));
     await assertFails(own.update({stadiumId: "off1"}));
     await assertFails(own.update({placeId: "on1"}));
+    await assertFails(own.update({stadiumName: "אצל דנה"}));
+    await assertFails(own.update({placeCity: "Haifa"}));
     await assertFails(own.update({ownGame: false}));
     await assertFails(own.update({ownGame: FieldValue.delete()}));
     await assertFails(google("admin1@test.com", "admin1").doc("bookings/legacy").update({stadiumId: "off1"}));

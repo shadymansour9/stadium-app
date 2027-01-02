@@ -30,7 +30,7 @@ Map<String, dynamic>? venueForStadium(String stadiumId) {
 // app. Only the app's owner turns it on (venues/{id}.connected); missing
 // means not connected. A venue that isn't connected is still listed, but
 // only as a place: name, city, address and navigation. No price, free hours
-// or booking; players organize their own game there (organize_game_screen).
+// or booking; players organize their own game there (place_screen).
 bool venueConnected(Map<String, dynamic>? venue) => venue?['connected'] == true;
 
 /// The venue of a court, removed courts and hidden venues included.
@@ -61,15 +61,10 @@ Map<String, dynamic>? bookingCourt(Map<String, dynamic> b) => stadiumById(bookin
 /// the court doesn't know about it.
 bool isOwnGame(Map<String, dynamic> b) => b['ownGame'] == true;
 
-/// A player's own game at a place they typed: no court of the app.
-bool isTypedPlace(Map<String, dynamic> b) => isOwnGame(b) && bookingPlaceId(b).isEmpty;
-
-/// What goes next to the place's name: the court's venue, or the city of a
-/// typed place. Empty when there's none, or it's the same as the name.
+/// What goes next to the court's name: its venue. Empty when there's none,
+/// or it's the same as the name.
 String bookingVenueName(Map<String, dynamic> b) {
-  final city = '${b['placeCity'] ?? ''}';
-  final venue = isTypedPlace(b) ? (city.isEmpty ? '' : cityLabel(city))
-      : '${venueForStadium(bookingPlaceId(b))?['name'] ?? ''}'.trim();
+  final venue = '${venueForStadium(bookingPlaceId(b))?['name'] ?? ''}'.trim();
   return venue == '${b['stadiumName'] ?? ''}'.trim() ? '' : venue;
 }
 
@@ -199,14 +194,25 @@ String venueSport(Map<String, dynamic> venue) {
 String venueCityKey(Map<String, dynamic> venue) =>
     (venue['regionEn'] as String?) ?? (venue['region'] as String?) ?? 'Nazareth';
 
+/// The public court ("מגרש ציבורי"), for any regular game: its venue has this
+/// for a city. It shows in every city and adds none to the filters, and so do
+/// the open games there.
+const String kEveryCity = 'All cities';
+bool everyCityVenue(Map<String, dynamic>? venue) => venue?['regionEn'] == kEveryCity;
+
+/// The venue's name in the current language.
+String venueDisplayName(Map<String, dynamic> venue) =>
+    '${isHebrew ? venue['name'] ?? '' : venue['nameEn'] ?? venue['name'] ?? ''}';
+
 /// Display name of a city key in the current language.
 String cityLabel(String key) {
+  if (key == kEveryCity) return tr('כל הערים', kEveryCity);
   for (final v in venues) {
     if (venueCityKey(v) == key) {
       return isHebrew ? ((v['region'] as String?) ?? key) : key;
     }
   }
-  // No court there (a city the player typed): from the list of cities.
+  // No court there now (an open game at a hidden venue): from the list of cities.
   return isHebrew ? (exactCity(key)?.$1 ?? key) : key;
 }
 

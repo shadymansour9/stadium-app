@@ -95,17 +95,13 @@ const test = (name, fn) => tests.push([name, fn]);
 
 // ---------- opening ----------
 
-test("a game at a typed place: its name and city on the card, no venue", async () => {
-  await db.doc("bookings/g1").set(game({stadiumId: "", placeId: "", ownGame: true, stadiumName: "הגן", placeCity: "Acre", sport: "Tennis",
-    openGame: {on: true, missing: 2, note: ""}}));
-  const write = async (b) => og.onBookingOpen(db, "g1", null, b, NOW, push);
-  const b = (await db.doc("bookings/g1").get()).data();
-  await write(b);
+test("a game at the public court: its city is every city, as the app reads it", async () => {
+  await db.doc("venues/public").set({name: "מגרש ציבורי", region: "כל הערים", regionEn: "All cities"});
+  await db.doc("stadiums/public_1").set({name: "מגרש ציבורי", venueId: "public", type: "Football"});
+  await db.doc("bookings/g1").set(game({stadiumId: "", placeId: "public_1", ownGame: true, stadiumName: "מגרש ציבורי", openGame: {on: true, missing: 2, note: ""}}));
+  await og.onBookingOpen(db, "g1", null, (await db.doc("bookings/g1").get()).data(), NOW, push);
   const c = (await db.doc("open_games/g1").get()).data();
-  assert.deepStrictEqual([c.status, c.stadiumName, c.city, c.venueName, c.ownGame, c.placeId, c.sport], ["open", "הגן", "Acre", "", true, "", "Tennis"]);
-  delete b.placeCity;
-  await write(b);
-  assert.strictEqual((await db.doc("open_games/g1").get()).data().city, "");
+  assert.deepStrictEqual([c.status, c.stadiumName, c.city, c.ownGame, c.placeId], ["open", "מגרש ציבורי", "All cities", true, "public_1"]);
 });
 
 test("the organizer opens: the public card, no phones, the city of the court", async () => {
