@@ -202,11 +202,13 @@ class _PlaceScreenState extends State<PlaceScreen> {
           child: DateStrip(days: _dates, selected: _day, onSelect: _pickDay)),
         minutesLabel: minutes > 0 ? tr("משחק של $minutes דק'", '$minutes-min game') : '',
         slots: [for (final s in times) _pill(s)],
-        mineLegend: tr('המשחק שלך', 'Your game'),
+        // Never "free": the app doesn't know, and no time is ever taken here.
+        slotsTitle: tr('באיזו שעה?', 'What time?'),
+        legend: false,
         slotsEmpty: times.isNotEmpty ? null : EmptyState(
           semanticsId: 'place_no_times',
           icon: Icons.schedule_rounded,
-          title: tr('אין שעות פנויות היום', 'No more times today'),
+          title: tr('אין עוד שעות היום', 'No more times today'),
           actionLabel: tr('לשעות של מחר', "See tomorrow's times"),
           onAction: () => _pickDay(_day + 1),
         ),

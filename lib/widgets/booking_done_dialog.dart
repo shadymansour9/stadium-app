@@ -38,6 +38,8 @@ class BookingDoneDialog extends StatelessWidget {
       final code = saved('bookingCode', this.code);
       return AlertDialog(
         scrollable: true,
+        // A small phone: narrow margins, so the buttons' words fit.
+        insetPadding: EdgeInsets.symmetric(horizontal: MediaQuery.sizeOf(context).width < 360 ? AppSpace.s16 : 40, vertical: AppSpace.s24),
         title: Semantics(identifier: 'booking_done_dialog', container: true, child: Text(title)),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Container(
@@ -51,7 +53,7 @@ class BookingDoneDialog extends StatelessWidget {
           ...?extras?.call(context, code),
           const SizedBox(height: AppSpace.s20),
           BookingSharePanel(bookingId: bookingId, code: code, token: saved('joinToken', token),
-            onNewLink: () => newJoinLink(bookingId), summary: summary),
+            onNewLink: () => newJoinLink(bookingId), summary: summary, stackLinks: true),
           // Now that a game is set, offer the reminders (not on the home).
           if (prompt && !isGuestUser) const PushPromptBanner(),
         ]),

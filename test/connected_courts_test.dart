@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -14,6 +15,7 @@ import 'package:stadium_app/services/catalog.dart';
 import 'package:stadium_app/services/contact_share.dart';
 import 'package:stadium_app/services/court_photos.dart';
 import 'package:stadium_app/services/lang.dart';
+import 'package:stadium_app/widgets/booking_done_dialog.dart';
 import 'package:stadium_app/widgets/design/design.dart';
 import 'package:stadium_app/widgets/legal_links.dart';
 
@@ -209,6 +211,20 @@ void main() {
       expect(find.byType(PlaceScreen), findsOneWidget);
     });
 
+    testWidgets('a small phone: every word of the window fits', (tester) async {
+      tester.view..physicalSize = const Size(320, 568)..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(app(Scaffold(body: BookingDoneDialog(title: 'המשחק נוצר', court: 'מגרש ציבורי', when: '20:00', bookingId: 'b',
+        code: '4821', token: 't', summary: 's', live: const Stream.empty(), prompt: false))));
+      await tester.pump();
+      for (final s in ['שלח לחברים בוואטסאפ', 'שלח קישור', 'העתק קישור']) {
+        final text = tester.renderObject<RenderParagraph>(find.text(s));
+        expect(text.didExceedMaxLines, isFalse, reason: s);
+        expect(text.size.width, greaterThanOrEqualTo(text.getMaxIntrinsicWidth(double.infinity) - 0.5), reason: s);
+      }
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a guest is asked to sign in first', (tester) async {
       phone(tester);
       await tester.pumpWidget(page(account: false));
@@ -231,6 +247,8 @@ void main() {
       expect(find.text('ארגן משחק'), findsOneWidget);
       expect(find.textContaining('₪'), findsNothing);
       expect(find.textContaining('הזמנה'), findsNothing);
+      expect(find.text('באיזו שעה?'), findsOneWidget);
+      for (final s in ['שעות פנויות', 'פנוי', 'תפוס', 'המשחק שלך']) { expect(find.text(s), findsNothing); }
     });
 
     testWidgets("the owner's button opens an email with the court's name", (tester) async {

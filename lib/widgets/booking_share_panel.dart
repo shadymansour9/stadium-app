@@ -19,9 +19,12 @@ class BookingSharePanel extends StatefulWidget {
   final String token;
   /// A new secret from the server; null hides "קישור חדש".
   final Future<String> Function()? onNewLink;
+  /// The two link buttons one under the other (always on a small phone or
+  /// with large text), so their words fit.
+  final bool stackLinks;
 
   const BookingSharePanel({super.key, required this.bookingId, required this.code, required this.summary,
-    this.token = '', this.onNewLink});
+    this.token = '', this.onNewLink, this.stackLinks = false});
 
   @override
   State<BookingSharePanel> createState() => _BookingSharePanelState();
@@ -88,6 +91,11 @@ class _BookingSharePanelState extends State<BookingSharePanel> {
     final c = context.colors;
     final t = context.text;
     final link = bookingJoinLink(widget.bookingId, token: _token);
+    final stack = widget.stackLinks || MediaQuery.sizeOf(context).width < 360 || MediaQuery.textScalerOf(context).scale(10) > 11;
+    final send = Builder(builder: (button) => SecondaryButton(label: tr('שלח קישור', 'Send link'), icon: Icons.send_outlined, semanticsId: 'share_send_link',
+      onPressed: () => _sendLink(button, link)));
+    final copy = SecondaryButton(label: tr('העתק קישור', 'Copy link'), icon: Icons.link_rounded, semanticsId: 'share_copy_link',
+      onPressed: () => _copy(context, link, tr('הקישור הועתק', 'Link copied')));
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       BrandButton(brand: Brand.whatsapp, label: tr('שלח לחברים בוואטסאפ', 'Send to friends on WhatsApp'), semanticsId: 'share_whatsapp',
         onPressed: () => sendWhatsApp(context,
@@ -107,13 +115,8 @@ class _BookingSharePanelState extends State<BookingSharePanel> {
         ]),
       ),
       const SizedBox(height: AppSpace.s12),
-      Row(children: [
-        Expanded(child: Builder(builder: (button) => SecondaryButton(label: tr('שלח קישור', 'Send link'), icon: Icons.send_outlined, semanticsId: 'share_send_link',
-          onPressed: () => _sendLink(button, link)))),
-        const SizedBox(width: AppSpace.s12),
-        Expanded(child: SecondaryButton(label: tr('העתק קישור', 'Copy link'), icon: Icons.link_rounded, semanticsId: 'share_copy_link',
-          onPressed: () => _copy(context, link, tr('הקישור הועתק', 'Link copied')))),
-      ]),
+      if (stack) ...[send, const SizedBox(height: AppSpace.s12), copy]
+      else Row(children: [Expanded(child: send), const SizedBox(width: AppSpace.s12), Expanded(child: copy)]),
       const SizedBox(height: AppSpace.s20),
       // QR codes need dark modules on white to scan, in either app theme.
       Center(child: Semantics(
