@@ -20,8 +20,8 @@ import '../widgets/design/design.dart';
 // to take bookings through the app: never a price, a booking, the store or
 // the school. Players organize their own game here, as on the booking screen:
 // a day, a start time, how many players, and one tap opens the match room.
-// The times are the court's hours, not what is free: that's between the
-// player and the court, as the note says.
+// The times are every full hour, not what is free: that's between the player
+// and the court, as the note says.
 class PlaceScreen extends StatefulWidget {
   final Map<String, dynamic> court;
   /// All courts of the venue.
@@ -98,7 +98,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
     setState(() => _busy = true);
     try {
       final id = await widget.create(court: _court, start: start,
-        minutes: slotLengthMinutes(slot['start']!, slot['end']!), maxPlayers: _max);
+        minutes: kOrganizeMinutes, maxPlayers: _max);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(tr('המשחק נוצר. עכשיו מזמינים חברים', 'Your game is ready. Now invite your friends'))));
@@ -140,10 +140,8 @@ class _PlaceScreenState extends State<PlaceScreen> {
     final name = venueName.isEmpty ? courtName : venueName;
     final thumb = courtPhotosAllowed(_court) ? courtThumb(_court) : null;
     final many = widget.courts.length > 1;
-    final times = organizeTimes(_court, _dates[_day], _now);
+    final times = organizeTimes(_dates[_day], _now);
     final picked = times.where((s) => s['start'] == _time).firstOrNull;
-    final length = picked ?? times.firstOrNull;
-    final minutes = length == null ? 0 : slotLengthMinutes(length['start']!, length['end']!);
     return Scaffold(
       appBar: AppTopBar(
         title: tr('פרטי המגרש', 'Court details'),
@@ -188,7 +186,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
           child: DateStrip(days: _dates, selected: _day, onSelect: _pickDay)),
         slotsTitle: tr('באיזו שעה?', 'What time?'),
         legend: false,
-        minutesLabel: minutes > 0 ? tr("משחק של $minutes דק'", '$minutes-min game') : '',
+        minutesLabel: tr("משחק של $kOrganizeMinutes דק'", '$kOrganizeMinutes-min game'),
         slots: [for (final s in times) _pill(s)],
         slotsEmpty: times.isNotEmpty ? null : EmptyState(
           semanticsId: 'place_no_times',
