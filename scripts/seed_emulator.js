@@ -76,6 +76,10 @@ async function main() {
   set('venues/galil', {name: 'ספורטק הגליל', nameEn: 'Galil Sports Park', region: 'נצרת', regionEn: 'Nazareth', description: 'מועדון כדורגל בנצרת',
     descriptionEn: 'Football club in Nazareth', color: 'green', emoji: '', hasTraining: false, active: true, crmBuiltAt: TS(now),
     license: {modules: {store: true}, status: 'suspended', trialEnds: null}});
+  // The public court, the same data as live.
+  const pub = require('./public_court.js');
+  set('venues/public', {...pub.venue, crmBuiltAt: TS(now)});
+  set('stadiums/public_1', {...pub.court, venueId: 'public'});
   set('venue_licenses/arena', {plan: 'Pro', monthlyPrice: 149, notes: '', updatedAt: TS(now)});
   set('venue_licenses/carmel', {plan: 'Trial', monthlyPrice: 99, notes: 'לחזור אחרי הניסיון', updatedAt: TS(now)});
   const court = {active: true, location: 'חיפה', openTime: '09:00', closeTime: '00:00', createdAt: day(-200).toISOString()};

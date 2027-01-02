@@ -2,7 +2,7 @@
 // Israel time, booking amounts, the Excel file and the email HTML. No Firebase
 // calls here, so test/preview.js can render them from sample data.
 const ExcelJS = require("exceljs");
-const {notWithCourt, isOwnGame, isTypedPlace, NOT_BOOKED, NOT_CONNECTED_NOTE} = require("./place");
+const {notWithCourt, isOwnGame, NOT_BOOKED, NOT_CONNECTED_NOTE} = require("./place");
 
 const APP_URL = "https://stadium-d5b5f.web.app";
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -71,17 +71,15 @@ const ltr = (s) => `<span dir="ltr" style="unicode-bidi:isolate">${esc(s)}</span
 const sportEmoji = (b) => (/^(tennis|padel)$/i.test(String(b.sport || "")) ? "🎾" : "⚽");
 
 /**
- * {address, mapsUrl} of a booking's court for emails. None for a place the
- * player typed: searching the map for "the court by the school" would send
- * people somewhere else.
+ * {address, mapsUrl} of a booking's court for emails. No map for a court
+ * without any address (the public court): searching for its name alone would
+ * send people somewhere else.
  */
 function courtPlace(court, booking) {
-  if (isTypedPlace(booking)) return {address: "", mapsUrl: ""};
-  const {stadiumName} = booking;
   const c = court || {};
   const address = String(c.address || c.location || "").trim();
-  const query = [stadiumName || c.name || "", c.address || c.location || ""].filter(Boolean).join(" ");
-  const mapsUrl = c.mapsLink || (query ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : "");
+  const query = [booking.stadiumName || c.name || "", address].filter(Boolean).join(" ");
+  const mapsUrl = c.mapsLink || (address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}` : "");
   return {address, mapsUrl};
 }
 

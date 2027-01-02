@@ -30,8 +30,6 @@ function bookingSlot(b) {
     bookingTypeIcon: b.bookingTypeIcon || "",
     bookingTypeColor: b.bookingTypeColor || "",
   };
-  // The city of a place the player typed (own games only).
-  if (b.placeCity) out.placeCity = String(b.placeCity);
   if (typeof b.maxPlayers === "number") out.maxPlayers = b.maxPlayers;
   return out;
 }

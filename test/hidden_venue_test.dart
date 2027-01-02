@@ -1,7 +1,7 @@
 // The owner's "מוסתר" switch: a hidden venue (venues/{id}.active == false)
 // is nowhere for players, and nothing of it is lost.
 import 'package:flutter_test/flutter_test.dart';
-import 'package:stadium_app/games/organize_game_screen.dart';
+import 'package:stadium_app/games/organize_game.dart';
 import 'package:stadium_app/screens/courts_admin_tab.dart';
 import 'package:stadium_app/services/catalog.dart';
 
@@ -24,7 +24,7 @@ void main() {
       expect(hiddenVenues.map((v) => v['id']), ['b']);
       expect(courtShown(stadiumById('b1')!), isFalse);
       expect(courtShown(stadiumById('a1')!), isTrue);
-      expect(organizeCourts().map((c) => c['id']), ['a1']);
+      expect(organizeVenues().map((v) => v['id']), ['a']);
       expect(bookingOn, isFalse);
     }
   });

@@ -165,7 +165,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
           value: _clubId,
           options: [
             (_newClub, tr('מועדון חדש', 'New club')),
-            for (final v in venues) (v['id'] as String, v['name'] as String),
+            for (final v in venues) if (!everyCityVenue(v)) (v['id'] as String, v['name'] as String),
           ],
           onChanged: (v) { if (v != null) _onClubChanged(v); },
         ),

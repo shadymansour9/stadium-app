@@ -626,7 +626,7 @@ class _MatchRoomViewState extends State<MatchRoomView> {
     final code = '${_b['bookingCode'] ?? ''}';
     final over = bookingOver(_b, now);
     final playing = start != null && !over && !now.isBefore(start);
-    final place = ['${_b['stadiumName'] ?? ''}', if (isTypedPlace(_b)) bookingVenueName(_b)].where((s) => s.isNotEmpty).join(' · ');
+    final place = '${_b['stadiumName'] ?? ''}';
     final notWithCourt = bookingNotWithCourt(_b);
     return StadiumCard(
       semanticsId: 'match_header',
