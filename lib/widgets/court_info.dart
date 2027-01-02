@@ -19,6 +19,23 @@ Widget navigateButtons(BuildContext context, Map<String, dynamic> court) {
   ]);
 }
 
+/// "Haifa · Football · Parking": city, sport and what the place offers. The
+/// court's own name too, unless it is the page's [title] or the venue has
+/// [many] (they're chips then).
+String courtPlaceLine(Map<String, dynamic> court, Map<String, dynamic>? venue, String title, {required bool many}) {
+  final name = court['name'] as String? ?? '';
+  return [
+    if (name.isNotEmpty && name != title && !many) name,
+    if (venue != null) cityLabel(venueCityKey(venue)),
+    sportLabel(sportOf(court)),
+    for (final k in courtAmenities(court).take(2)) tr(kAmenities[k]!.$1, kAmenities[k]!.$2),
+  ].join(' · ');
+}
+
+/// The address and the Waze link, added to a message to friends.
+String courtPlaceLines(Map<String, dynamic> court) => !courtHasLocation(court) ? ''
+    : '\n📍 ${courtAddress(court).isNotEmpty ? '${courtAddress(court)} ' : ''}${wazeUri(court)}';
+
 /// Amenity chips ("Free parking", "Showers", ...).
 Widget amenityChips(List<String> keys) => Wrap(spacing: 6, runSpacing: 6, children: [
   for (final k in keys)

@@ -83,9 +83,12 @@ class GameClash implements Exception {
   const GameClash(this.game);
 }
 
-/// Saves the signed-in player's game and gives its id. Throws [GameClash]
+/// A saved game: its id, the join code and the link's secret.
+typedef NewGame = ({String id, String code, String token});
+
+/// Saves the signed-in player's game. Throws [GameClash]
 /// when they already have one then.
-Future<String> createOwnGame({required Map<String, dynamic> court, required DateTime start, required int minutes, required int maxPlayers}) async {
+Future<NewGame> createOwnGame({required Map<String, dynamic> court, required DateTime start, required int minutes, required int maxPlayers}) async {
   final user = FirebaseAuth.instance.currentUser!;
   final col = FirebaseFirestore.instance.collection('bookings');
   // A game past midnight also shows on the day before.
@@ -96,12 +99,14 @@ Future<String> createOwnGame({required Map<String, dynamic> court, required Date
   if (clash != null) throw GameClash(clash);
   final now = DateTime.now();
   final ref = col.doc();
+  final code = (1000 + now.millisecondsSinceEpoch % 9000).toString();
+  final token = newJoinToken();
   await ref.set(ownGameData(
     uid: user.uid, name: user.displayName ?? user.email ?? '', court: court,
     start: start, minutes: minutes, maxPlayers: maxPlayers,
-    code: (1000 + now.millisecondsSinceEpoch % 9000).toString(), token: newJoinToken(), now: now,
+    code: code, token: token, now: now,
   )).timeout(const Duration(seconds: 15));
-  return ref.id;
+  return (id: ref.id, code: code, token: token);
 }
 
 /// "ארגן משחק" on Home: the lime button, unless a game coming up has it

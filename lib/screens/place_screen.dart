@@ -11,6 +11,7 @@ import '../services/court_photos.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart' show courtBookingLink;
+import '../widgets/booking_done_dialog.dart';
 import '../widgets/booking_widgets.dart';
 import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
@@ -18,24 +19,24 @@ import '../widgets/design/design.dart';
 // ==================== A COURT THAT ISN'T CONNECTED ====================
 // DESIGN.md 8 (Court that isn't connected). The venue's owner hasn't agreed
 // to take bookings through the app: never a price, a booking, the store or
-// the school. Players organize their own game here, as on the booking screen:
-// a day, a start time, how many players, and one tap opens the match room.
-// The times are the court's hours, not what is free: that's between the
-// player and the court, as the note says.
+// the school. Otherwise it's the booking screen: a day, a start time, how
+// many players, the button, the window with the code, the links and the QR,
+// and then the match room.
+// The times are the court's hours; the app doesn't know which are taken.
 class PlaceScreen extends StatefulWidget {
   final Map<String, dynamic> court;
   /// All courts of the venue.
   final List<Map<String, dynamic>> courts;
-  /// Saves the game and gives its id (tests pass their own).
-  final Future<String> Function({required Map<String, dynamic> court, required DateTime start, required int minutes, required int maxPlayers}) create;
+  /// Saves the game (tests pass their own).
+  final Future<NewGame> Function({required Map<String, dynamic> court, required DateTime start, required int minutes, required int maxPlayers}) create;
   final Future<bool> Function(BuildContext) account;
   final Widget Function(String id)? room;
+  /// The saved game, as it is on the server.
+  final Stream<Map<String, dynamic>?> Function(String id)? live;
   /// Today, for the tests and the screenshots.
   final DateTime? now;
   const PlaceScreen({super.key, required this.court, this.courts = const [], this.create = createOwnGame,
-    this.account = requireAccount, this.room, this.now});
-
-  static const double coverHeight = 120;
+    this.account = requireAccount, this.room, this.live, this.now});
 
   @override
   State<PlaceScreen> createState() => _PlaceScreenState();
@@ -97,12 +98,31 @@ class _PlaceScreenState extends State<PlaceScreen> {
     if (!start.isAfter(_now)) return setState(() => _time = null);
     setState(() => _busy = true);
     try {
-      final id = await widget.create(court: _court, start: start,
+      final game = await widget.create(court: _court, start: start,
         minutes: slotLengthMinutes(slot['start']!, slot['end']!), maxPlayers: _max);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(tr('המשחק נוצר. עכשיו מזמינים חברים', 'Your game is ready. Now invite your friends'))));
-      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => widget.room?.call(id) ?? MatchRoomScreen(bookingId: id)));
+      setState(() { _busy = false; _time = null; _mine = {..._mine, slot['start']!}; });
+      final name = '${_court['name'] ?? ''}';
+      final day = '${hebrewWeekday(start.weekday, isHebrew)} ${dateKeyOf(start)}';
+      final live = widget.live?.call(game.id)
+          ?? FirebaseFirestore.instance.collection('bookings').doc(game.id).snapshots().map((d) => d.data());
+      await showDialog<void>(context: context, builder: (_) => BookingDoneDialog(
+        title: tr('המשחק נוצר', 'Your game is ready'),
+        court: name, when: '$day · ${slotRange(slot)}',
+        bookingId: game.id, code: game.code, token: game.token, live: live, prompt: widget.live == null,
+        summary: '$name • $day • ${slotRangeLabel(slot)}${courtPlaceLines(_court)}',
+        extras: (dialog, _) => [
+          const SizedBox(height: AppSpace.s12),
+          Align(alignment: AlignmentDirectional.centerStart,
+            child: StatusBadge(label: notBookedLabel, tone: StatusTone.neutral, icon: Icons.info_outline_rounded)),
+          if (courtHasLocation(_court)) ...[
+            const SizedBox(height: AppSpace.s12),
+            navigateButtons(dialog, _court),
+          ],
+        ],
+      ));
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => widget.room?.call(game.id) ?? MatchRoomScreen(bookingId: game.id)));
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -146,8 +166,7 @@ class _PlaceScreenState extends State<PlaceScreen> {
     final minutes = length == null ? 0 : slotLengthMinutes(length['start']!, length['end']!);
     return Scaffold(
       appBar: AppTopBar(
-        title: tr('פרטי המגרש', 'Court details'),
-        showBack: true,
+        title: tr('ארגון משחק', 'Organize a game'),
         actions: [
           Builder(builder: (button) => CircleIconButton(
             icon: sharesLinks ? Icons.share_outlined : Icons.link_rounded,
@@ -165,35 +184,29 @@ class _PlaceScreenState extends State<PlaceScreen> {
         onBook: () { if (picked != null) _organize(picked); },
       ),
       body: BookingLayout(
-        cover: thumb == null ? const MiniPitch() : courtPhoto(thumb),
-        coverHeight: thumb == null ? PlaceScreen.coverHeight : BookingLayout.maxCoverHeight,
+        cover: CourtCover(photos: [if (thumb != null) thumb], photo: (src) => courtPhoto(src)),
         name: name,
-        badge: StatusBadge(label: notConnectedTag, tone: StatusTone.neutral),
-        place: [
-          if (!many && courtName.isNotEmpty && courtName != name && courtName != '${venue?['name'] ?? ''}') courtName,
-          if (venue != null) cityLabel(venueCityKey(venue)),
-          sportLabel(sportOf(_court)),
-        ].join(' · '),
+        // An English page's title may be the venue's English name.
+        place: courtPlaceLine(_court, venue, name, many: many || courtName == '${venue?['name'] ?? ''}'),
         address: courtAddress(_court),
         extras: [
+          if (courtHasLocation(_court)) navigateButtons(context, _court),
           if (many) Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
             for (final o in widget.courts)
               AppChip(label: '${o['name'] ?? ''}', icon: sportIcon(sportOf(o)), selected: o['id'] == _court['id'],
                 semanticsId: 'stadium_card_${o['id']}', onTap: () => _pickCourt(o)),
           ]),
-          if (courtHasLocation(_court)) navigateButtons(context, _court),
           AppNotice(semanticsId: 'not_connected_note', tone: StatusTone.info, text: notConnectedNote),
         ],
         dateStrip: Semantics(identifier: 'place_screen', container: true,
           child: DateStrip(days: _dates, selected: _day, onSelect: _pickDay)),
-        slotsTitle: tr('באיזו שעה?', 'What time?'),
-        legend: false,
         minutesLabel: minutes > 0 ? tr("משחק של $minutes דק'", '$minutes-min game') : '',
         slots: [for (final s in times) _pill(s)],
+        mineLegend: tr('המשחק שלך', 'Your game'),
         slotsEmpty: times.isNotEmpty ? null : EmptyState(
           semanticsId: 'place_no_times',
           icon: Icons.schedule_rounded,
-          title: tr('אין עוד שעות היום', 'No more times today'),
+          title: tr('אין שעות פנויות היום', 'No more times today'),
           actionLabel: tr('לשעות של מחר', "See tomorrow's times"),
           onAction: () => _pickDay(_day + 1),
         ),

@@ -6,7 +6,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../games/games_logic.dart' show mvpTally;
 import '../games/open_games.dart';
 import '../games/safety.dart';
-import '../services/auth_service.dart' show isGuestUser;
 import '../services/booking_logic.dart';
 import '../services/catalog.dart';
 import '../services/contact_share.dart';
@@ -17,7 +16,6 @@ import '../widgets/booking_share_panel.dart';
 import '../widgets/booking_widgets.dart' show notBookedBadge;
 import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
-import '../widgets/push_prompt_banner.dart';
 import 'attendance.dart';
 import 'game_clock.dart';
 import 'match_open.dart';
@@ -1027,12 +1025,6 @@ class _MatchRoomViewState extends State<MatchRoomView> {
                 const SizedBox(height: AppSpace.s12),
               ],
               _header(now),
-              if (bookingNotWithCourt(_b) && !over) ...[
-                const SizedBox(height: AppSpace.s12),
-                AppNotice(semanticsId: 'room_not_connected', tone: StatusTone.info, text: notConnectedNote),
-              ],
-              // There's no "booking done" window here, so reminders are offered in the room.
-              if (isOwnGame(_b) && amIn && !over && !isGuestUser) const PushPromptBanner(),
               if (waiting > 0 && !over) ...[
                 const SizedBox(height: AppSpace.s16),
                 _waitCard(waiting),

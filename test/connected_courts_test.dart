@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:stadium_app/games/organize_game.dart';
 import 'package:stadium_app/screens/place_screen.dart';
@@ -98,6 +99,10 @@ void main() {
       expect(at(DateTime(2027, 1, 4)), ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00']);
       expect(at(DateTime(2027, 1, 5, 18, 0)), ['20:00', '22:00']);
       expect(at(DateTime(2027, 1, 5, 22, 1)), isEmpty);
+      // From the court's own opening time.
+      final eight = {...court, 'openTime': '08:00'};
+      expect([for (final s in organizeTimes(eight, DateTime(2027, 1, 5), DateTime(2027, 1, 4))) s['start']],
+        ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00']);
     });
   });
 
@@ -117,7 +122,6 @@ void main() {
       phone(tester);
       await tester.pumpWidget(app(PlaceScreen(court: public, now: DateTime(2027, 1, 5, 9))));
       expect(find.text('כל הערים · כדורגל'), findsOneWidget);
-      expect(find.text('לא מחובר'), findsOneWidget);
       expect(find.text('Waze'), findsNothing);
       expect(find.text('בעל המגרש? צרו קשר'), findsNothing);
       expect(find.textContaining('₪'), findsNothing);
@@ -155,15 +159,15 @@ void main() {
     final made = <(Object?, DateTime, int, int)>[];
     setUp(made.clear);
     Widget page({Object? fails, bool account = true}) => app(PlaceScreen(court: off, now: now, account: (_) async => account,
-      room: (id) => Scaffold(body: Text('room $id')),
+      room: (id) => Scaffold(body: Text('room $id')), live: (_) => const Stream.empty(),
       create: ({required court, required start, required minutes, required maxPlayers}) async {
         if (fails != null) throw fails;
         made.add((court['id'], start, minutes, maxPlayers));
-        return 'g1';
+        return (id: 'g1', code: '4821', token: 'tok');
       }));
     final button = find.widgetWithText(PrimaryButton, 'ארגן משחק');
 
-    testWidgets('a day, an hour, the players, one tap: the match room', (tester) async {
+    testWidgets('a day, an hour, the players, the button: the window with the code and links, then the match room', (tester) async {
       phone(tester);
       await tester.pumpWidget(page());
       await tester.tap(button); // no hour yet
@@ -179,6 +183,14 @@ void main() {
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(made, [('off1', DateTime(2027, 1, 7, 20), 120, 14)]);
+      for (final s in ['המשחק נוצר', 'לא הוזמן מול המגרש', '4821', 'שלח לחברים בוואטסאפ', 'שלח קישור', 'העתק קישור', 'הבנתי']) {
+        expect(find.text(s), findsOneWidget, reason: s);
+      }
+      expect(find.byType(QrImageView), findsOneWidget);
+      expect(find.textContaining('₪'), findsNothing);
+      expect(find.textContaining('ההזמנה אושרה'), findsNothing);
+      await tester.tap(find.text('הבנתי'));
+      await tester.pumpAndSettle();
       expect(find.text('room g1'), findsOneWidget);
       expect(find.byType(PlaceScreen), findsNothing);
     });

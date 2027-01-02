@@ -114,7 +114,9 @@ class _DateStripState extends State<DateStrip> {
 
 /// Under the slots: free · taken · your booking.
 class SlotLegend extends StatelessWidget {
-  const SlotLegend({super.key});
+  /// The player's own time; "your booking" when null.
+  final String? mine;
+  const SlotLegend({super.key, this.mine});
 
   @override
   Widget build(BuildContext context) {
@@ -131,7 +133,7 @@ class SlotLegend extends StatelessWidget {
       item(dot(c.textDisabled), tr('תפוס', 'Taken')),
       item(Container(width: 10, height: 10, decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(3), border: Border.all(color: c.accentText, width: 1.5))),
-        tr('ההזמנה שלך', 'Your booking')),
+        mine ?? tr('ההזמנה שלך', 'Your booking')),
     ]);
   }
 }
@@ -191,11 +193,7 @@ class BookBar extends StatelessWidget {
 class BookingLayout extends StatelessWidget {
   /// 16:9 photo (or drawn pitch), radius md, at most 300 high.
   final Widget cover;
-  /// The most it takes: less for a drawn pitch, so the times come sooner.
-  final double coverHeight;
   final String name;
-  /// Beside the name ("לא מחובר").
-  final Widget? badge;
   /// "חיפה · כדורגל · דשא סינתטי".
   final String place;
   final String address;
@@ -206,17 +204,15 @@ class BookingLayout extends StatelessWidget {
   final Widget? types;
   /// "משחק של 90 דק'".
   final String minutesLabel;
-  /// Over the times; "שעות פנויות" when null.
-  final String? slotsTitle;
-  /// What the dots mean: only where a time can be taken.
-  final bool legend;
   final List<Widget> slots;
+  /// The legend's words for the player's own time; "your booking" when null.
+  final String? mineLegend;
   /// Instead of the slots (nothing left today, loading).
   final Widget? slotsEmpty;
   /// Price per player, the weekly-slot request.
   final List<Widget> below;
-  const BookingLayout({super.key, required this.cover, this.coverHeight = maxCoverHeight, required this.name, this.badge, required this.place, this.address = '',
-    this.extras = const [], required this.dateStrip, this.types, required this.minutesLabel, this.slotsTitle, this.legend = true, this.slots = const [],
+  const BookingLayout({super.key, required this.cover, required this.name, required this.place, this.address = '',
+    this.extras = const [], required this.dateStrip, this.types, required this.minutesLabel, this.slots = const [], this.mineLegend,
     this.slotsEmpty, this.below = const []});
 
   static const double maxWidth = AppSize.column;
@@ -236,17 +232,14 @@ class BookingLayout extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(horizontal: AppSpace.screen),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              // 16:9, but never taller than [coverHeight] on wide screens
+              // 16:9, but never taller than [maxCoverHeight] on wide screens
               // (the times stay in view).
               ClipRRect(
                 borderRadius: BorderRadius.circular(AppRadius.md),
-                child: SizedBox(height: width * 9 / 16 > coverHeight ? coverHeight : width * 9 / 16, child: cover),
+                child: SizedBox(height: width * 9 / 16 > maxCoverHeight ? maxCoverHeight : width * 9 / 16, child: cover),
               ),
               const SizedBox(height: AppSpace.s16),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: Text(name, style: t.h1, maxLines: 2, overflow: TextOverflow.ellipsis)),
-                if (badge != null) ...[const SizedBox(width: AppSpace.s8), badge!],
-              ]),
+              Text(name, style: t.h1, maxLines: 2, overflow: TextOverflow.ellipsis),
               if (place.isNotEmpty) ...[
                 const SizedBox(height: AppSpace.s4),
                 Text(place, style: t.label, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -271,7 +264,7 @@ class BookingLayout extends StatelessWidget {
               ],
               const SizedBox(height: AppSpace.section),
               Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                Expanded(child: Text(slotsTitle ?? tr('שעות פנויות', 'Available times'), style: t.h2)),
+                Expanded(child: Text(tr('שעות פנויות', 'Available times'), style: t.h2)),
                 Text(minutesLabel, style: t.label),
               ]),
               const SizedBox(height: AppSpace.s12),
@@ -281,7 +274,8 @@ class BookingLayout extends StatelessWidget {
                 Wrap(spacing: AppSpace.s8, runSpacing: AppSpace.s8, children: [
                   for (final s in slots) SizedBox(width: pillW, child: s),
                 ]),
-                if (legend) ...[const SizedBox(height: AppSpace.s12), const SlotLegend()],
+                const SizedBox(height: AppSpace.s12),
+                SlotLegend(mine: mineLegend),
               ],
               for (final b in below) ...[
                 const SizedBox(height: AppSpace.s24),
