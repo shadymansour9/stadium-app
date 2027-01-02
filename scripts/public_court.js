@@ -1,7 +1,6 @@
 // "מגרש ציבורי": a general court for any regular game, until real courts are
-// added. Not connected, no price, 06:00-24:00, shown in every city
-// (regionEn: kEveryCity in lib/services/catalog.dart). Games are two hours
-// and start on any full hour (lib/games/organize_game.dart). Players'
+// added. Not connected, no price, 06:00-24:00 in two-hour games, shown in
+// every city (regionEn: kEveryCity in lib/services/catalog.dart). Players'
 // own games never take a time, so many groups can play at the same hour.
 const createdAt = new Date().toISOString();
 const name = 'מגרש ציבורי';

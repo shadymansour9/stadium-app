@@ -25,19 +25,9 @@ import 'open_games.dart' show newJoinToken;
 const int kOrganizeDays = 14;
 const int kOrganizeMaxPlayers = 30;
 
-/// A game at a court that isn't connected is two hours long and starts on any
-/// full hour, 06:00 to 23:00, whatever hours and slots the court has: the app
-/// doesn't know its real ones.
-const int kOrganizeMinutes = 120;
-const int kOrganizeFirstHour = 6;
-const int kOrganizeLastHour = 23;
-
-/// The start times on [day] that are still ahead.
-List<Map<String, String>> organizeTimes(DateTime day, DateTime now) => [
-  for (var h = kOrganizeFirstHour; h <= kOrganizeLastHour; h++)
-    if (DateTime(day.year, day.month, day.day, h).isAfter(now))
-      {'start': '${h.toString().padLeft(2, '0')}:00', 'end': addMinutes('$h:00', kOrganizeMinutes)},
-];
+/// The start times of [court] on [day] that are still ahead.
+List<Map<String, String>> organizeTimes(Map<String, dynamic> court, DateTime day, DateTime now) =>
+    [for (final s in defaultSlotsForStadium(court)) if (timeOn(day, s['start']!).isAfter(now)) s];
 
 /// "20:00" on [day].
 DateTime timeOn(DateTime day, String time) {
