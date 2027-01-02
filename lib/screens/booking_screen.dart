@@ -11,15 +11,13 @@ import '../services/court_photos.dart';
 import '../services/errors.dart';
 import '../services/lang.dart';
 import '../services/navigation.dart';
-import '../widgets/booking_share_panel.dart';
+import '../widgets/booking_done_dialog.dart';
 import '../widgets/booking_widgets.dart';
 import '../widgets/court_info.dart';
 import '../widgets/design/design.dart';
 import '../widgets/no_show_button.dart';
-import '../widgets/push_prompt_banner.dart';
 import '../home/price_split.dart';
 import '../games/open_games.dart' show newJoinToken;
-import '../services/server_calls.dart' show newJoinLink;
 import '../modules/store_shop.dart';
 
 // ==================== BOOKING SCREEN ====================
@@ -85,17 +83,6 @@ class _BookingScreenState extends State<BookingScreen> {
     final images = _photos.isNotEmpty ? _photos : [if (thumb != null) thumb];
     return Semantics(identifier: 'booking_hero', container: true,
       child: CourtCover(photos: images, photo: (src) => courtPhoto(src)));
-  }
-
-  /// "Haifa · Football · Parking": city, sport and what the place offers.
-  String _placeLine(Map<String, dynamic>? venue, String title) {
-    final court = widget.stadium['name'] as String? ?? '';
-    return [
-      if (court.isNotEmpty && court != title && (widget.courts?.length ?? 0) <= 1) court,
-      if (venue != null) cityLabel(venueCityKey(venue)),
-      sportLabel(_sport),
-      for (final k in courtAmenities(widget.stadium).take(2)) tr(kAmenities[k]!.$1, kAmenities[k]!.$2),
-    ].join(' · ');
   }
 
   void _switchCourt(Map<String, dynamic> court) {
@@ -700,27 +687,16 @@ class _BookingScreenState extends State<BookingScreen> {
       _booking = false;
       _selSlot = null;
     });
-    final live = bookingRef.snapshots();
-    showDialog(context: context, builder: (dialogContext) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: live,
-      builder: (dialogContext, snap) {
-      final c = dialogContext.colors;
-      final t = dialogContext.text;
-      final saved = snap.data?.data();
-      final code = '${saved?['bookingCode'] ?? ''}'.isEmpty ? bookingData['bookingCode'] as String : '${saved!['bookingCode']}';
-      final token = '${saved?['joinToken'] ?? ''}'.isEmpty ? bookingData['joinToken'] as String : '${saved!['joinToken']}';
-      return AlertDialog(
-        scrollable: true,
-        title: Text(tr('ההזמנה אושרה', 'Booking confirmed')),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            padding: const EdgeInsetsDirectional.all(AppSpace.s12),
-            decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(AppRadius.sm)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(widget.stadium['name'] as String, style: t.bodyStrong.copyWith(color: c.accentText)),
-              Text('${_days[_selDay]['name']} $date · ${slotRange(bookedSlot)}', style: t.label),
-            ]),
-          ),
+    final live = bookingRef.snapshots().map((d) => d.data());
+    showDialog(context: context, builder: (_) => BookingDoneDialog(
+      title: tr('ההזמנה אושרה', 'Booking confirmed'),
+      court: widget.stadium['name'] as String,
+      when: '${_days[_selDay]['name']} $date · ${slotRange(bookedSlot)}',
+      bookingId: bookingRef.id, code: code, token: token, live: live,
+      summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label${courtPlaceLines(widget.stadium)}',
+      extras: (dialogContext, code) {
+        final t = dialogContext.text;
+        return [
           if (courtHasLocation(widget.stadium)) ...[
             const SizedBox(height: AppSpace.s12),
             navigateButtons(dialogContext, widget.stadium),
@@ -744,19 +720,9 @@ class _BookingScreenState extends State<BookingScreen> {
             const SizedBox(height: AppSpace.s12),
             Text(tr('התשלום: ₪$typePrice במזומן במגרש', 'Payment: ₪$typePrice cash at the court'), style: t.bodyStrong),
           ],
-          const SizedBox(height: AppSpace.s20),
-          BookingSharePanel(bookingId: bookingRef.id, code: code, token: token,
-              onNewLink: () => newJoinLink(bookingRef.id), summary: '${widget.stadium['name']} • ${_days[_selDay]['name']} $date • $label'
-              '${courtHasLocation(widget.stadium) ? '\n📍 ${courtAddress(widget.stadium).isNotEmpty ? '${courtAddress(widget.stadium)} ' : ''}${wazeUri(widget.stadium)}' : ''}'),
-          // Now that a game is booked, offer the reminders (not on the home).
-          if (!isGuestUser) const PushPromptBanner(),
-        ]),
-        actions: [
-          PrimaryButton(label: tr('הבנתי', 'Got it'), expand: false, semanticsId: 'booking_done',
-            onPressed: () => Navigator.pop(dialogContext)),
-        ],
-      );
-    }));
+        ];
+      },
+    ));
   }
 
   Widget _fixedRequestCard() => StadiumCard(
@@ -905,7 +871,7 @@ class _BookingScreenState extends State<BookingScreen> {
       body: BookingLayout(
         cover: _cover(),
         name: title,
-        place: _placeLine(venue, title),
+        place: courtPlaceLine(widget.stadium, venue, title, many: (widget.courts?.length ?? 0) > 1),
         address: courtAddress(widget.stadium),
         extras: [
           if (courtHasLocation(widget.stadium)) navigateButtons(context, widget.stadium),
