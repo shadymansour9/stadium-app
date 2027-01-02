@@ -92,13 +92,12 @@ void main() {
       expect(bookingNotWithCourt(g), isTrue);
     });
 
-    test('the times: every full hour still ahead, two hours each', () {
-      List<String> at(DateTime now) => [for (final s in organizeTimes(DateTime(2027, 1, 5), now)) '${s['start']}-${s['end']}'];
-      final all = at(DateTime(2027, 1, 4));
-      expect((all.length, all.first, all.last), (18, '06:00-08:00', '23:00-01:00'));
-      expect(all, containsAll(['19:00-21:00', '21:00-23:00', '22:00-00:00']));
-      expect(at(DateTime(2027, 1, 5, 20, 0)), ['21:00-23:00', '22:00-00:00', '23:00-01:00']);
-      expect(at(DateTime(2027, 1, 5, 23, 0)), isEmpty);
+    test('the times: the court hours still ahead', () {
+      final court = {'id': 'p', 'type': 'Football', 'openTime': '06:00', 'closeTime': '00:00', 'slotMinutes': 120};
+      List<String?> at(DateTime now) => [for (final s in organizeTimes(court, DateTime(2027, 1, 5), now)) s['start']];
+      expect(at(DateTime(2027, 1, 4)), ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00']);
+      expect(at(DateTime(2027, 1, 5, 18, 0)), ['20:00', '22:00']);
+      expect(at(DateTime(2027, 1, 5, 22, 1)), isEmpty);
     });
   });
 
